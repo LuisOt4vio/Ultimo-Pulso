@@ -788,7 +788,12 @@ export function sentinel(rig: Rig): Beast {
     tilt = new T.Euler(0, 0, 0, "YXZ");
   function walk(b: Beat) {
     const g = gait.sway(),
-      { going, run } = gait,
+      // Golpeando ele firma o tronco: o balanço do passo não puxa os braços.
+      firm = b.hew ? T.MathUtils.smoothstep(b.hew.lift, 0, 1) * (1 - T.MathUtils.smoothstep(b.hew.loose, 0.35, 1)) : 0,
+      quiet = 1 - 0.9 * firm,
+      going = gait.going * quiet,
+      run = gait.run * quiet,
+      jolt = gait.jolt * quiet,
       { body, arms, elbows } = rig,
       soft = b.calm ? 0.55 : 1,
       still = (1 - going) * soft,
@@ -805,8 +810,11 @@ export function sentinel(rig: Rig): Beast {
         (1 - 0.5 * T.MathUtils.smoothstep(b.hew?.mark.y ?? 0, 0.3, 1.5)),
       // Parado, o peso passa de uma perna para a outra, devagar.
       lean = Math.sin(b.t * 0.62 + 0.5 * Math.sin(b.t * 0.23)) * still * free,
+      // Quem golpeia está com a postura de caça, mesmo que ainda não caçasse.
+      fury = Math.max(b.hunt, T.MathUtils.smoothstep(lift, 0, 1) * (1 - T.MathUtils.smoothstep(loose, 0.1, 1))),
       // O motor vibra parado, mais forte quando ele acorda.
       heave = (0.12 + 0.2 * b.hunt) * Math.sin(b.t * 43) * soft * free;
+    for (const k of ["over", "hip", "shoulder", "dip"] as const) g[k] *= quiet;
     build.limp = 0.75 * (1 - b.hunt);
     // Ficou fora de cena: já aparece com a marreta no lugar.
     carry += ((b.kill ? 0 : b.hunt * (1 - daze)) - carry) * (Math.abs(b.t - last) > 1 ? 1 : 1 - Math.exp(-b.dt * 5));
@@ -820,11 +828,11 @@ export function sentinel(rig: Rig): Beast {
       hang = 1 - daze;
     body.position.set(
       0.085 * g.over * (1 - 0.5 * run) + 0.1 * lean + 0.012 * shake,
-      g.y * soft - 0.03 * Math.abs(lean) + 0.008 * heave - 0.045 * b.hunt + 0.02 * wind - 0.2 * snap - 0.44 * daze + 0.02 * kick,
-      0.06 * b.hunt - 0.1 * wind + 0.16 * snap - 0.1 * daze,
+      g.y * soft - 0.03 * Math.abs(lean) + 0.008 * heave - 0.045 * fury + 0.02 * wind - 0.2 * snap - 0.44 * daze + 0.02 * kick,
+      0.06 * fury - 0.1 * wind + 0.16 * snap - 0.1 * daze,
     );
     body.rotation.set(
-      0.05 + 0.055 * going + 0.1 * run + 0.05 * b.hunt + 0.025 * g.dip * soft - 0.13 * wind + 0.26 * snap + 0.24 * daze - 0.5 * gait.jolt,
+      0.05 + 0.055 * going + 0.1 * run + 0.05 * fury + 0.025 * g.dip * soft - 0.13 * wind + 0.26 * snap + 0.24 * daze - 0.5 * jolt,
       (0.17 + 0.05 * run) * g.hip * soft + b.turn * 0.12 - 0.16 * wind + 0.12 * snap,
       // O quadril cai do lado da perna que está no ar.
       0.05 * g.over * soft - 0.07 * lean - b.turn * 0.1,
@@ -832,15 +840,19 @@ export function sentinel(rig: Rig): Beast {
     // Tronco: torce ao contrário do quadril, tomba para a perna de apoio e
     // despenca um pouco a cada pisada. O ombro partido, à esquerda, cai mais.
     chest.rotation.set(
-      (0.03 + 0.05 * going + 0.1 * run + 0.07 * b.hunt - 0.05 * g.dip * soft - 1.5 * gait.jolt + 0.3 * daze - 0.035 * heave) * free - 0.36 * wind + 0.46 * snap - 0.09 * kick,
+      (0.03 + 0.05 * going + 0.1 * run + 0.07 * fury - 0.05 * g.dip * soft - 1.5 * jolt + 0.3 * daze - 0.035 * heave) * free - 0.36 * wind + 0.46 * snap - 0.09 * kick,
       ((0.3 + 0.1 * run) * g.shoulder * soft - 0.1 * g.hip + b.turn * 0.18 + 0.08 * Math.sin(b.t * 0.41) * still + 0.03 * stall) * free - 0.26 * wind + 0.2 * snap,
       (-0.17 * (1 - 0.35 * run) * g.over * soft + 0.045 + 0.13 * lean - b.turn * 0.08 + 0.02 * shake) * free - 0.06 * wind,
     );
     loin.rotation.set(chest.rotation.x * 0.3, chest.rotation.y * 0.3, chest.rotation.z * 0.35);
     // A cabeça vai na ponta do tronco, embora não seja filha dele.
     rig.head.position.copy(crane).applyEuler(chest.rotation).add(chest.position);
-    rig.head.rotation.x += (2.1 * gait.jolt + 0.05 * g.dip) * soft * free + 0.55 * daze;
-    rig.head.rotation.z += (0.09 * g.over * soft + 0.04 * shake + 0.09 * stall) * free + 0.2 * daze;
+    // Na pancada o rosto sai do caminho dos braços: para o lado da garra e erguido,
+    // sem tirar o olho da vítima.
+    rig.head.position.x -= 0.11 * snap;
+    rig.head.position.y += 0.15 * snap;
+    rig.head.rotation.x += (2.1 * jolt + 0.05 * g.dip) * soft * free + 0.55 * daze - 0.45 * snap;
+    rig.head.rotation.z += (0.09 * g.over * soft + 0.04 * shake + 0.09 * stall) * free + 0.2 * daze + 0.12 * snap;
     // Braço livre: pêndulo pesado, com o cotovelo chegando depois; de perto ele
     // se estica para agarrar.
     const swing = Math.cos(Math.PI * 2 * (gait.phase - 0.05)) * going * soft,
@@ -849,7 +861,7 @@ export function sentinel(rig: Rig): Beast {
     arms[0].rotation.set(
       T.MathUtils.lerp(0.06 + (0.42 + 0.2 * run) * swing - 0.1 * run - 0.1 * lean, -1.12 + 0.16 * swing, claw) + 0.1 * daze,
       T.MathUtils.lerp(0.1 * run, 0.24, claw),
-      T.MathUtils.lerp(-0.1 - 0.1 * going - 0.12 * run - 0.05 * g.over + 0.7 * gait.jolt, -0.2, claw),
+      T.MathUtils.lerp(-0.1 - 0.1 * going - 0.12 * run - 0.05 * g.over + 0.7 * jolt, -0.2, claw),
     );
     elbows[0].rotation.set(T.MathUtils.lerp(-0.16 - 0.16 * going - 0.42 * run + (0.2 + 0.16 * run) * late, -0.42 + 0.14 * Math.sin(b.t * 2.3), claw), 0, 0);
     // Braço do martelo: esticado para trás pelo peso. No golpe quem manda é hew().
@@ -871,11 +883,12 @@ export function sentinel(rig: Rig): Beast {
     kick = Math.exp(-since0 * 8) * Math.sin(since0 * 27);
   }
   // ── Golpe de duas mãos ─────────────────────────────────────────────────
-  // A marreta sai de trás dele, sobe pelas costas e passa por cima da cabeça; as
-  // mãos vão na frente e a cabeça de ferro chega depois, como num machado.
+  // A marreta sobe por fora da cabeça, no braço forte, enquanto a garra se estica
+  // para a vítima; na descida a garra fecha no cabo e a pancada sai com as duas.
+  // Nenhum braço passa pela cabeça: ela é larga demais para o braço da garra.
   const idle = { lift: 0, blow: 0, loose: 0 },
     /** Alcance confortável dos ombros às mãos no fim do golpe. */
-    ARMS = 1,
+    ARMS = 1.05,
     /** Do ombro ao meio da mão que segura a marreta, e ao pulso da mão livre. */
     wielder: Limb = { joints: [f.bones[ARM[1]], fore], tip: wrist.clone().addScaledVector(wrist.clone().normalize(), REACH), bend: new T.Vector3() },
     helper: Limb = { joints: [f.bones[ARM[0]], f.bones[FORE[0]]], tip: claws.position.clone(), bend: new T.Vector3() },
@@ -934,12 +947,12 @@ export function sentinel(rig: Rig): Beast {
     fore.localToWorld(hang.copy(wielder.tip));
     // E para onde o cotovelo já aponta: ele sai e volta daí, sem trocar de lado.
     elbow(wielder);
-    spot(high, 0.16, 1.04, 0.16);
+    spot(high, 0.62, 0.98, 0.02);
     way(top, 0.3, -0.28, -0.91);
     // O golpe acaba de braço esticado: se o alvo está perto, as mãos descem e o
     // cabo aponta para ele, em vez de recuarem para dentro do peito.
     // As mãos passam ao lado da cabeça, que é larga: nunca por dentro dela.
-    spot(hit, 0.72 - 0.22 * h.both, 0.3, 0.12);
+    spot(hit, 0.78 - 0.06 * h.both, 0.3, 0.12);
     along.copy(mark).sub(hit);
     const far = along.length();
     along.divideScalar(far);
@@ -972,7 +985,7 @@ export function sentinel(rig: Rig): Beast {
       reach = T.MathUtils.lerp(-0.1, 1, back);
       set = back;
     } else if (h.blow > 0) {
-      glide(goal, high, spot(over, 0.56, 0.88, 1), hit, h.blow ** 1.7);
+      glide(goal, high, spot(over, 0.72, 0.8, 1.05), hit, h.blow ** 1.7);
       sky.set(Math.cos(b.root.rotation.y) * 0.5, 1, -Math.sin(b.root.rotation.y) * 0.5).normalize();
       arc(heft.aim, top, sky, down, h.blow ** 2.1);
       heft.via.copy(heft.aim);
@@ -1002,9 +1015,16 @@ export function sentinel(rig: Rig): Beast {
     plant(wielder, goal, 1);
     return heft;
   }
+  /** O quanto a garra deixa o que fazia: estica para a vítima e depois pega o cabo. */
+  function poise(b: Beat) {
+    const h = b.hew;
+    if (!h) return 0;
+    const { smoothstep } = T.MathUtils;
+    return Math.max(h.both, smoothstep(h.lift, 0.05, 0.75) * (1 - smoothstep(h.loose, 0.05, 0.8)) * (1 - (b.kill?.pose.left.w ?? 0)));
+  }
   /** Anda com a garra comprida riscando o piso atrás dele, à esquerda. */
   function trail(b: Beat) {
-    const w = b.kill ? 0 : (1 - T.MathUtils.smoothstep(grope, 0.05, 0.5)) * (1 - daze) * (1 - T.MathUtils.smoothstep(b.hew?.both ?? 0, 0, 0.35));
+    const w = b.kill ? 0 : (1 - T.MathUtils.smoothstep(grope, 0.05, 0.5)) * (1 - daze) * (1 - T.MathUtils.smoothstep(poise(b), 0, 0.35));
     scratching = w * Math.min(1, b.drive * 1.3);
     if (w <= 0) return;
     const swing = Math.cos(Math.PI * 2 * (gait.phase - 0.05)) * gait.going,
@@ -1041,30 +1061,33 @@ export function sentinel(rig: Rig): Beast {
     trail(b);
     clasp(b);
     if (!b.kill) spare(b);
-    // O pulso tem motor: entre uma pose e outra ele gira, não teleporta. Com a mão
-    // fechada no cabo quem manda é a marreta.
-    if ((b.hew?.both ?? 0) < 1 && Math.abs(b.t - turned) < 0.2) claws.quaternion.copy(wristWas.rotateTowards(claws.quaternion, 13 * b.dt));
+    // O pulso tem motor: entre uma pose e outra ele gira, não teleporta.
+    if (Math.abs(b.t - turned) < 0.2) claws.quaternion.copy(wristWas.rotateTowards(claws.quaternion, (b.hew?.blow ? 26 : 13) * b.dt));
     wristWas.copy(claws.quaternion);
     turned = b.t;
   }
   /** A garra fecha na ponta do cabo, atrás da outra mão. */
   function clasp(b: Beat) {
-    const both = b.hew?.both ?? 0;
-    if (both <= 0) return;
+    const both = b.hew?.both ?? 0,
+      w = poise(b),
+      open = w * (1 - both);
+    if (w <= 0) return;
     const pole = f.bones[GRIP],
       [upper, lower] = helper.joints;
     pole.updateWorldMatrix(true, false);
     pole.localToWorld(hold.set(0, 0.255, 0));
     along.set(0, -1, 0).transformDirection(pole.matrixWorld);
     const { blow } = b.hew!;
-    helper.bend.set(-1, 0.3 - 0.35 * blow, 0.4 * (1 - blow) - 0.15);
+    // O cotovelo cai para fora; no cabo, mais ainda: o antebraço passa por baixo do queixo.
+    helper.bend.set(-1, -0.55 - 0.35 * both, -0.15 - 0.35 * both);
     upper.updateWorldMatrix(true, true);
     // Vai e volta do cabo pela frente do corpo, saindo de onde a mão já está.
-    lower.localToWorld(hang.copy(helper.tip));
-    helper.bend.normalize().lerpVectors(elbow(helper), helper.bend, T.MathUtils.smoothstep(both, 0, 0.7));
-    helper.joints.forEach((j, i) => j.quaternion.slerp(front[i], T.MathUtils.smoothstep(both, 0, 0.6)));
+    lower.localToWorld(hang.copy(helper.tip)).lerp(spot(over, -0.8, 0.1, 1), w);
+    helper.bend.normalize().lerpVectors(elbow(helper), helper.bend, T.MathUtils.smoothstep(w, 0, 0.7));
+    helper.joints.forEach((j, i) => j.quaternion.slerp(front[i], T.MathUtils.smoothstep(w, 0, 0.6)));
     upper.updateWorldMatrix(true, true);
-    spot(over, -0.3, 0.3, 0.95);
+    // Na volta desce mais, para os dedos abrirem longe do queixo.
+    spot(over, -0.15, b.hew!.loose > 0 ? -0.8 : -0.35, 1.1);
     for (let i = 0; i < 3; i++) {
       // Dedos de lado para o cabo, na direção em que o antebraço chega.
       down.copy(hold).sub(sky.setFromMatrixPosition((i ? lower : upper).matrixWorld));
@@ -1076,11 +1099,14 @@ export function sentinel(rig: Rig): Beast {
     grasp.makeBasis(along, down.negate(), across.negate());
     grip.setFromRotationMatrix(grasp);
     lower.getWorldQuaternion(held).invert();
-    claws.quaternion.slerp(held.multiply(grip), both);
+    // Aberta, a palma vira para a vítima.
+    claws.rotateX(-0.6 * open);
+    // O pulso se vira para o cabo antes de a mão chegar nele.
+    claws.quaternion.slerp(held.multiply(grip), Math.max(both, T.MathUtils.smoothstep(blow, 0.05, 0.8) * w));
     const { lerp } = T.MathUtils;
     for (const { root, tip } of fingers) {
-      f.bones[root].rotation.x = lerp(f.bones[root].rotation.x, 1.15, both);
-      f.bones[tip].rotation.x = lerp(f.bones[tip].rotation.x, 1.45, both);
+      f.bones[root].rotation.x = lerp(lerp(f.bones[root].rotation.x, -0.2, open), 1.15, both);
+      f.bones[tip].rotation.x = lerp(lerp(f.bones[tip].rotation.x, 0.5, open), 1.45, both);
     }
   }
   /** Pernas: cada pé vai para onde a marcha o cravou, e o joelho dobra o que falta. */
@@ -1132,10 +1158,13 @@ export function sentinel(rig: Rig): Beast {
     if (free) rig.head.rotation.z += 0.25 + 0.04 * Math.sin(b.t * 0.53) * still;
     neck.rotation.set(rig.head.rotation.x * 0.3 * free, rig.head.rotation.y * 0.4 * free, rig.head.rotation.z * 0.3 * free);
     // Só a dobradiça da direita segura o queixo: o outro lado despenca.
-    const gape = b.kill?.pose.jaw ?? rig.jaw.rotation.x;
-    rig.jaw.rotation.z = 0.07 + 0.2 * gape + (free ? 0.8 * Math.max(0, -gait.jolt) + 0.02 * stall : 0);
+    // Na pancada ele trava os dentes: o queixo sai da frente do braço da garra.
+    const bite = b.hew ? T.MathUtils.smoothstep(b.hew.blow, 0.2, 0.75) * (1 - T.MathUtils.smoothstep(b.hew.loose, 0.6, 1)) : 0;
+    rig.jaw.rotation.x *= 1 - bite;
+    const gape = (b.kill?.pose.jaw ?? rig.jaw.rotation.x) * (b.kill ? 1 - bite : 1);
+    rig.jaw.rotation.z = 0.07 - 0.17 * bite + 0.2 * gape + (free ? 0.8 * Math.max(0, -gait.jolt) + 0.02 * stall : 0);
     // O queixo também desliza para baixo no trilho: aberto, mostra o triturador.
-    rig.jaw.position.y = jawY - 0.13 * T.MathUtils.smoothstep(gape, 0.3, 0.95);
+    rig.jaw.position.y = jawY + 0.12 * bite - 0.13 * T.MathUtils.smoothstep(gape, 0.3, 0.95);
     // Triturador: quase parado na ronda, ligado de vez na caçada e na morte.
     mill.rotation.z -= b.dt * (b.kill ? 17 : (0.3 + 1.2 * b.alert + 10 * b.hunt + 6 * b.voice) * (1 - daze)) * (b.calm ? 0 : 1);
     // As coxas empurram as tiras do avental que estão na frente delas.

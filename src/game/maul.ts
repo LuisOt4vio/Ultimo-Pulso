@@ -215,13 +215,15 @@ const sentinel: Act = (p, t) => {
     lift: run(t, [0, 0.1], [b.swing - 0.02, 1, "line"]),
     // Em velocidade constante: quem acelera a queda é o corpo (sentinel.ts).
     blow: run(t, [b.swing, 0], [b.hit, 1, "line"], [1.36, 1], [b.again, 0], [end, 1, "line"]),
-    both: run(t, [0.86, 1], [1.12, 0], [1.34, 0], [1.58, 1]),
+    // A garra entra no cabo com a marreta já descendo. Na segunda ela fica no chão,
+    // prendendo a Kai, e ele bate com o braço forte.
+    both: run(t, [b.swing + 0.12, 0], [b.hit - 0.01, 1], [0.86, 1], [1.12, 0]),
     x: c.x + 0.08 + 0.6 * past,
     y: (c.y - 0.04) * (1 - past) + 0.19 * past,
     z: c.z + 0.3 - 0.1 * past,
   };
   // A outra mão se apoia ao lado do corpo dela.
-  put(p.left, -0.95, 0.12, c.z + 0.75, run(t, [0.92, 0], [1.22, 1], [1.32, 1], [1.56, 0]));
+  put(p.left, -0.95, 0.12, c.z + 0.75, run(t, [0.92, 0], [1.22, 1]));
 };
 
 /** Vem a galope no escuro, salta, derruba e sacode a presa. */

@@ -28,7 +28,10 @@ export function hewAt(a: number) {
     lift,
     blow,
     loose,
-    /** A mão livre pega o cabo enquanto ele sobe e larga depois de arrancar. */
-    both: smooth(lift, 0.08, 0.7) * (1 - smooth(loose, 0.2, 0.75)),
+    /**
+     * A garra só fecha no cabo quando ele já passou da cabeça: lá em cima o braço
+     * dela é curto e teria de atravessar o rosto. Larga assim que arranca do piso.
+     */
+    both: smooth(blow, 0.42, 0.97) * (1 - smooth(loose, 0.22, 0.6)),
   };
 }

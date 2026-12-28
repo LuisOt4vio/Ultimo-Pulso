@@ -105,21 +105,24 @@ test("cada morte gira em torno do equipamento de quem mata", () => {
   assert.ok(maul(6, 1.5, false).twist > 1);
 });
 
-test("a marreta sobe e desce com as duas mãos e acerta a Kai", () => {
+test("a marreta sobe, desce sem hesitar e acerta a Kai duas vezes", () => {
   const { swing, hit, last } = beats.sentinel;
   // Tranco da câmera, clarão e som saem no mesmo quadro em que ela bate.
   assert.ok(Math.abs(captureImpact(0) - hit) < 0.004);
   // Arma o golpe por inteiro antes de descer.
   assert.equal(maul(0, swing).hew.lift, 1);
-  for (const [from, to] of [
-    [swing, hit],
-    [1.84, last],
+  // Na primeira a garra fecha no cabo durante a descida, com a cabeça já livre; na
+  // segunda ela está no chão, prendendo a Kai.
+  for (const [from, to, hands] of [
+    [swing, hit, 1],
+    [1.84, last, 0],
   ]) {
+    assert.equal(maul(0, from).hew.both, 0);
+    assert.equal(maul(0, to).hew.both, hands);
     let before = -1;
     for (let t = from; t <= to; t += 1 / 60) {
-      const { blow, both } = maul(0, t).hew;
+      const { blow } = maul(0, t).hew;
       assert.ok(blow >= before, `a marreta volta no meio do golpe: ${t}s`);
-      assert.equal(both, 1, `uma mão só no cabo: ${t}s`);
       before = blow;
     }
     const { cam, hew } = maul(0, to);

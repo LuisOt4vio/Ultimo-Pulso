@@ -110,21 +110,26 @@ test("arrastando, a marreta deita no chão e nunca o atravessa", () => {
 });
 
 /** Um golpe inteiro do menu, quadro a quadro, como o Corruption.ts o anima. */
-function strike(hunt, pace, each) {
+function strike(hunt, pace, each, look = 0, far = 2) {
   const { root, rig, beast } = build(),
     w = beast.weapon,
     [upper, lower] = beast.limbs.right.joints,
     [left, wrist] = beast.limbs.left.joints,
+    // A mão da garra é a junta de onde saem os quatro dedos.
+    claws = wrist.children.find((o) => o.children.length >= 4),
     dt = 1 / 60,
-    mark = new T.Vector3(0, 0.27, 2);
+    mark = new T.Vector3(0, 0.27, far);
   root.position.y = 1.52;
   const beat = { root, t: 5, dt, phase: 0, drive: 0, alert: 1, hunt, snap: 0, wind: 0, voice: 0, calm: false, stunned: false, omen: 0, floor: 0, travel: 0, air: 0, cycle: 2, turn: 0, near: 0 };
   const frame = (a) => {
     beat.t += dt;
     beat.hew = a === undefined ? undefined : { ...clock.hewAt(a), mark };
     for (const j of [upper, lower, left, wrist]) j.quaternion.identity();
-    beast.gait.advance(dt, pace * dt, 0);
-    beat.drive = Math.min(1, pace);
+    rig.head.rotation.set(0, look, 0);
+    // Ele crava os pés para bater: só anda antes da queda e depois de arrancar.
+    const step = a > clock.HEW.swing && a < clock.HEW.free ? 0 : pace;
+    beast.gait.advance(dt, step * dt, 0);
+    beat.drive = Math.min(1, step);
     beast.walk(beat);
     const heft = beast.hew(beat);
     wield.wield(w, root, rig.body, { heft, t: beat.t, drive: beat.drive, wind: 0, snap: 0, slam: 0, attacking: !!beat.hew });
@@ -135,11 +140,13 @@ function strike(hunt, pace, each) {
     const spot = (o, p = new T.Vector3()) => o.localToWorld(p.clone());
     return {
       hew: beat.hew,
+      beast,
+      rig,
       head: spot(w.grip, new T.Vector3(0, -w.length, 0)),
       hand: spot(w.fist),
       // Do meio da outra mão até o cabo.
       gap: w.grip.worldToLocal(spot(wrist, beast.limbs.left.tip)),
-      turns: [upper, lower, left, wrist, w.grip].map((o) => o.getWorldQuaternion(new T.Quaternion())),
+      turns: [upper, lower, left, wrist, w.grip, claws].map((o) => o.getWorldQuaternion(new T.Quaternion())),
     };
   };
   let before;
@@ -156,7 +163,7 @@ function strike(hunt, pace, each) {
 
 test("a martelada não tem emenda: nenhum braço salta de um quadro para o outro", () => {
   for (const [hunt, pace] of [[0, 0], [1, 0], [0, 0.7], [0, 1.6], [0.4, 1], [1, 1.2], [1, 2.6]]) {
-    const names = ["braço da marreta", "antebraço da marreta", "braço livre", "antebraço livre", "marreta"];
+    const names = ["braço da marreta", "antebraço da marreta", "braço livre", "antebraço livre", "marreta", "pulso da garra"];
     const { first, last } = strike(hunt, pace, (now, before, a, dt) => {
       now.turns.forEach((q, i) => {
         const jump = T.MathUtils.radToDeg(q.angleTo(before.turns[i]));
@@ -188,4 +195,69 @@ test("a marreta sobe devagar, cai acelerando e bate no alvo na hora marcada", ()
   });
   assert.ok(rise < 12 && fall > 2 * rise, `sobe a ${rise.toFixed(1)} e cai a ${fall.toFixed(1)} m/s`);
   assert.ok(hit.y < 0.4 && Math.hypot(hit.x, hit.z - 2) < 0.4, "a marreta erra o alvo");
+});
+
+/** Caixa de cada peça da cabeça, no espaço da própria junta, tirada da malha. */
+let shell;
+function skull({ beast, rig }) {
+  if (!shell) {
+    const { position, skinIndex } = mesh(0).attributes,
+      rest = build();
+    rest.root.updateMatrixWorld(true);
+    shell = [rig.head, rig.jaw].map((part, i) => {
+      const id = beast.bones.indexOf(part),
+        bone = [rest.rig.head, rest.rig.jaw][i],
+        axes = [[], [], []];
+      for (let v = 0; v < position.count; v++)
+        if (skinIndex.getX(v) === id) bone.worldToLocal(new T.Vector3().fromBufferAttribute(position, v)).toArray().forEach((n, k) => axes[k].push(n));
+      // Sem os 6% das pontas: antenas, cabos e dentes soltos não são a cabeça.
+      const cut = axes.map((a) => a.sort((x, y) => x - y)).map((a) => [a[Math.floor(a.length * 0.06)], a[Math.floor(a.length * 0.94)]]);
+      return new T.Box3(new T.Vector3(...cut.map((c) => c[0])), new T.Vector3(...cut.map((c) => c[1])));
+    });
+  }
+  return shell;
+}
+/** Distância até uma caixa: negativa é por dentro. */
+const apart = (box, p) => {
+  const c = box.getCenter(new T.Vector3()),
+    h = box.getSize(new T.Vector3()).multiplyScalar(0.5),
+    q = p.clone().sub(c);
+  q.set(Math.abs(q.x) - h.x, Math.abs(q.y) - h.y, Math.abs(q.z) - h.z);
+  return new T.Vector3(Math.max(q.x, 0), Math.max(q.y, 0), Math.max(q.z, 0)).length() + Math.min(Math.max(q.x, q.y, q.z), 0);
+};
+/** A menor folga de cada braço e da marreta até a cabeça. */
+function clearance(now) {
+  const { beast, rig } = now,
+    { left, right } = beast.limbs,
+    w = beast.weapon,
+    spot = (o, p = new T.Vector3()) => o.localToWorld(p.clone()),
+    tips = [],
+    elbow = [left, right].map((l) => spot(l.joints[1])),
+    hand = [left, right].map((l) => spot(l.joints[1], l.tip));
+  left.joints[1].traverse((o) => !o.children.length && tips.push(spot(o)));
+  const rods = {
+      "braço da garra": [[spot(left.joints[0]).lerp(elbow[0], 0.45), elbow[0], 0.08], [elbow[0], hand[0], 0.06]],
+      garra: tips.map((t) => [hand[0], t, 0.03]),
+      "braço da marreta": [[spot(right.joints[0]).lerp(elbow[1], 0.45), elbow[1], 0.1], [elbow[1], hand[1], 0.09]],
+      marreta: [[spot(w.grip, new T.Vector3(0, 0.3, 0)), now.head, 0.03]],
+    };
+  return Object.fromEntries(Object.entries(rods).map(([name, list]) => {
+    let least = 9;
+    for (const [a, b, r] of list)
+      for (let i = 0; i <= 12; i++) {
+        const p = a.clone().lerp(b, i / 12);
+        [rig.head, rig.jaw].forEach((part, j) => (least = Math.min(least, apart(skull(now)[j], part.worldToLocal(p.clone())) - r)));
+      }
+    return [name, least];
+  }));
+}
+
+test("nem os braços nem a marreta atravessam a cabeça dele", () => {
+  const worst = {};
+  for (const [hunt, pace, look, far] of [[1, 0, 0, 2], [1, 0, 0.35, 2], [1, 0, -0.35, 2], [0, 0, 0, 2], [0, 1.2, 0, 2], [1, 2, 0, 2], [1, 0, 0, 2.7]])
+    strike(hunt, pace, (now, _, a) => {
+      for (const [name, gap] of Object.entries(clearance(now)))
+        if (!(name in worst) || gap < worst[name].gap) worst[name] = { gap, a: a.toFixed(2) };
+    }, look, far);
+  for (const [name, { gap, a }] of Object.entries(worst)) assert.ok(gap > 0, `${name} entra ${(-gap * 100).toFixed(0)} cm na cabeça em a=${a}`);
 });

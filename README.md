@@ -2,7 +2,7 @@
 
 Jogo de terror em primeira pessoa para navegador, com sete andares, sete perseguidores e quatro finais.
 
-![O Sentinel, um animatrônico enferrujado, desce a marreta sobre a Sessão 06](.github/capa.webp)
+![O Sentinel, um animatrônico enferrujado, ergue a garra e a marreta diante da Sessão 06](.github/capa.webp)
 
 Você é Kai, a Sessão 07. Acordou dentro da PULSE, a rede subterrânea onde a AETHER guarda o que arrancou das pessoas. Seis sessões tentaram sair antes de você. Uma voz no rádio, Íris, diz que conhece o caminho: para baixo.
 
@@ -50,7 +50,7 @@ O mapa muda a cada campanha nova: passagens, portas lacradas, lâmpadas e objeto
 
 Quando você já tem boa parte dos crachás, um segundo Firewall entra no andar.
 
-O Sentinel é o primeiro Firewall refeito como animatrônico: metal enferrujado, lona rasgada, cabos soltos e uma marreta que ele segura com as duas mãos. Os outros seis ainda têm corpo de cadáver.
+O Sentinel é o primeiro Firewall refeito como animatrônico: metal enferrujado, lona rasgada, cabos soltos e uma marreta que ele ergue com um braço e desce com os dois. Os outros seis ainda têm corpo de cadáver.
 
 Os Firewalls não estão sozinhos. Cada andar tem a sua assombração de corredor, e nem sempre dá para ter certeza do que passou. Elas não matam, mas o susto é alto.
 
