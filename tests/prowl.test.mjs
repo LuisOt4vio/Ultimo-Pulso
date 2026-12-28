@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { prowl, nextStrike, prowlPeriod, STRIKE } from "../src/game/prowl.ts";
+import { prowl, nextStrike, prowlPeriod, strikeSpan, strikeHit } from "../src/game/prowl.ts";
 
 const FRAME = 1 / 60;
 const kinds = [0, 1, 2, 3, 4, 5, 6];
@@ -49,8 +49,9 @@ test("todos recuam, atacam e rugem sem atravessar a câmera", () => {
       far = Math.min(far, p.z);
       roar = Math.max(roar, p.voice);
       struck = Math.max(struck, p.attack);
-      assert.ok(p.attack === -1 || (p.attack >= 0 && p.attack < STRIKE));
+      assert.ok(p.attack === -1 || (p.attack >= 0 && p.attack < strikeSpan(k)));
     }
+    assert.ok(strikeHit(k) < strikeSpan(k) && strikeSpan(k) >= 1.25);
     assert.ok(near <= 0.3, "perto demais da câmera");
     assert.ok(far <= -0.6, "precisa recuar para o escuro");
     assert.ok(roar > 0.65 && struck > 1);

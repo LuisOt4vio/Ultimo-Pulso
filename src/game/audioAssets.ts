@@ -19,7 +19,7 @@ export const audioFiles = {
 export type Growl = "grunt" | "growl" | "roar";
 export type MonsterVoice = Record<Growl, readonly number[]> & { rate: number };
 export const monsterVoices: readonly MonsterVoice[] = [
-  // Sentinel: garganta de gente num corpo enorme, gemendo e se afogando. Todas
+  // Sentinel: alto-falante rasgado num corpo de ferro, com o triturador ligado. Todas
   // passam pela garganta do dono em foley.ts.
   { grunt: [13, 15, 12], growl: [6, 20, 22], roar: [8, 14], rate: 0.8 },
   // Interceptor: cão, rosnados curtos e secos.
@@ -118,7 +118,7 @@ const segments: Record<Asset, readonly Segment[]> = {
     [1.46, 1.28, 0.235],
     [2.53, 1.37, 0.235],
     // O grito inteiro, do ataque ao fim gravado: é o do bote nos corredores.
-    [0.25, 3.92, 0.235],
+    [0.31, 3.86, 0.235],
   ],
   // O arquivo repete cada som duas vezes; fica uma cópia de cada. Cada
   // recorte começa 30 ms antes do ataque e termina quando o som some; os

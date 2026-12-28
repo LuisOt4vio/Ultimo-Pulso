@@ -14,7 +14,7 @@ import { readArchive } from "./game/memories";
 import { useCallback, useRef, useState, useEffect } from "react";
 import { initial, type HUD } from "./game/hud";
 import type { GameScene } from "./game/GameScene";
-import { Breach } from "./Breach";
+import { Breach, steep } from "./Breach";
 
 export default function App() {
   const [config, setConfig] = useState<"general" | "video" | null>(null),
@@ -78,6 +78,12 @@ export default function App() {
       game.current = null;
     };
   }, []);
+  // As pinturas da morte ficam prontas numa folga, bem antes de serem precisas.
+  useEffect(() => {
+    if (ui.status !== "play" || ui.opening) return;
+    const timer = setTimeout(() => steep(ui.floor), 1200);
+    return () => clearTimeout(timer);
+  }, [ui.status, ui.opening, ui.floor]);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.captions = prefs.captions;

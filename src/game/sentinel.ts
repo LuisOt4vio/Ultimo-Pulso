@@ -1,106 +1,114 @@
 import * as T from "three";
-import { Gait } from "./gait";
+import { Gait, type Build } from "./gait";
 import { reach as plant, type Limb } from "./mauler";
 import { arc, type Heft } from "./wield";
 import { Clay, type Bead, type Tone, type V3 } from "./sculpt";
-import {
-  Frame,
-  SOLE,
-  add,
-  chain,
-  coil,
-  dice,
-  drool,
-  hand,
-  knob,
-  palm,
-  placer,
-  plate,
-  rod,
-  seam,
-  tube,
-  type Beast,
-  type Beat,
-  type Grasp,
-  type Rig,
-} from "./beast";
+import { Frame, SOLE, add, dice, drool, knob, plate, rod, tube, type Beast, type Beat, type Detail, type Rig } from "./beast";
 
-// Sentinel: o primeiro que a CAI pôs para vigiar. Foi um homem enorme; hoje é um
-// cadáver inchado que alguém abriu do pescoço ao umbigo, costurou às pressas e
-// ligou de novo. Os pontos não aguentaram a barriga. No lugar de um olho há uma
-// câmera de segurança aparafusada no osso; o outro ainda é dele e não vê nada. A
-// mão direita foi amarrada ao martelo com arame farpado: ele não consegue largar.
+// Sentinel: o primeiro Firewall que a CAI pôs para vigiar. É um animatrônico de
+// metal, lona e cabos: um barril de lona industrial costurada, uma porta
+// corta-fogo arrombada no peito com o rack de rede atrás dela e uma câmera
+// rachada no lugar do olho. Ninguém faz a manutenção dele há anos.
+//
+// LADOS, sempre de quem o encara de frente (+X é a direita, -X a esquerda):
+//   direita  — marreta, ombro aceso, escapamento inteiro, serra, dobradiça boa;
+//   esquerda — ombro partido e mais baixo, garra comprida que arrasta no piso,
+//              escapamento quebrado, mandíbula solta, perna manca, rosto de lona.
+// Nada aqui é espelhado: tests/sentinel.test.mjs confere.
 
-const skin: Tone = { color: 0x4d473a, finish: [0, 0.6] },
-  pale: Tone = { color: 0x595142, finish: [0, 0.56] },
-  livid: Tone = { color: 0x35292e, finish: [0, 0.58] },
-  rot: Tone = { color: 0x3b3c29, finish: [0, 0.52] },
-  black: Tone = { color: 0x16110f, finish: [0, 0.6] },
-  meat: Tone = { color: 0x4a100a, finish: [0, 0.3] },
-  raw: Tone = { color: 0x54150d, finish: [0, 0.34] },
-  gut: Tone = { color: 0x57372c, finish: [0, 0.22] },
-  bile: Tone = { color: 0x3d2a24, finish: [0, 0.2] },
-  tongue: Tone = { color: 0x2c1216, finish: [0, 0.24] },
-  liver: Tone = { color: 0x260a07, finish: [0.6, 0.16] },
-  fat: Tone = { color: 0x5c4622, finish: [0.1, 0.36] },
-  blood: Tone = { color: 0x2a0303, finish: [0, 0.17] },
-  clot: Tone = { color: 0x230403, finish: [0, 0.4] },
-  dry: Tone = { color: 0x1d0403, finish: [0, 0.62] },
-  pit: Tone = { color: 0x080202, finish: [0, 0.4] },
-  bone: Tone = { color: 0x9a8a68, finish: [0.45, 0.5] },
-  tooth: Tone = { color: 0x66542f, finish: [0.7, 0.3] },
-  brown: Tone = { color: 0x43301a, finish: [0.6, 0.36] },
-  gum: Tone = { color: 0x2b1210, finish: [0.3, 0.26] },
-  nail: Tone = { color: 0x2c2217, finish: [0.6, 0.42] },
-  milk: Tone = { color: 0x77705f, finish: [0.8, 0.1] },
-  fog: Tone = { color: 0x5b5a4f, finish: [0.9, 0.09] },
-  haze: Tone = { color: 0x35342e, finish: [1, 0.09] },
-  slime: Tone = { color: 0x2b261b, channel: -1, finish: [0, 0.07] },
-  steel: Tone = { color: 0x77736a, channel: -1, finish: [0.85, 0.42] },
-  iron: Tone = { color: 0x35373a, channel: -1, finish: [0.7, 0.5] },
-  worn: Tone = { color: 0x474139, channel: -1, finish: [0.5, 0.6] },
-  rust: Tone = { color: 0x43251a, channel: -1, finish: [0.25, 0.85] },
-  glass: Tone = { color: 0x05060a, channel: -1, finish: [0, 0.05] },
-  leather: Tone = { color: 0x2a1c12, channel: -4, finish: [0, 0.62] },
-  cloth: Tone = { color: 0x23231f, channel: -4, finish: [0, 0.95] },
-  soaked: Tone = { color: 0x260605, channel: -4, finish: [0, 0.42] },
-  wool: Tone = { color: 0x100d0b, channel: -4, finish: [0, 0.6] },
-  spy: Tone = { color: 0xd01002, channel: 1 },
-  halo: Tone = { color: 0x4a0401, channel: 2 };
+const canvas: Tone = { color: 0x68654f, channel: -4, finish: [0, 0.92] },
+  faded: Tone = { color: 0x56533f, channel: -4, finish: [0, 0.94] },
+  navy: Tone = { color: 0x343a47, channel: -4, finish: [0, 0.92] },
+  oily: Tone = { color: 0x15130f, channel: -4, finish: [0, 0.66] },
+  pit: Tone = { color: 0x060607, channel: -4, finish: [1, 0.95] },
+  thread: Tone = { color: 0xb8a67c, channel: -4, finish: [0, 0.85] },
+  steel: Tone = { color: 0x9b9c9d, channel: -1, finish: [0.8, 0.36] },
+  iron: Tone = { color: 0x565b61, channel: -1, finish: [0.65, 0.46] },
+  dark: Tone = { color: 0x23262a, channel: -1, finish: [0.5, 0.55] },
+  rust: Tone = { color: 0x5e3521, channel: -1, finish: [0.25, 0.85] },
+  blade: Tone = { color: 0xb9b4a6, channel: -1, finish: [0.75, 0.3] },
+  yellow: Tone = { color: 0xb98d17, channel: -1, finish: [0.1, 0.62] },
+  oil: Tone = { color: 0x040404, channel: -1, finish: [0, 0.07] },
+  copper: Tone = { color: 0xb86a35, channel: -1, finish: [0.9, 0.3] },
+  card: Tone = { color: 0xb5ad92, channel: -1, finish: [0, 0.6] },
+  dead: Tone = { color: 0x2b0605, channel: -1, finish: [0, 0.3] },
+  red: Tone = { color: 0x7c1417, channel: -1, finish: [0, 0.45] },
+  crimson: Tone = { color: 0xa30d12, channel: -1, finish: [0, 0.4] },
+  black: Tone = { color: 0x191b1e, channel: -1, finish: [0, 0.45] },
+  blue: Tone = { color: 0x2f5d73, channel: -1, finish: [0, 0.45] },
+  gold: Tone = { color: 0xa67d1c, channel: -1, finish: [0, 0.45] };
+// Luzes: cada canal obedece a glow(), lá embaixo.
+const EYE = 1,
+  RING = 2,
+  CORE = 3,
+  LED = 4,
+  NET = 5,
+  MAW = 6,
+  SPARK = 7;
+const lit = (color: number, channel: number): Tone => ({ color, channel });
 
-/** Do punho ao meio da mão, do cabo ao centro da cabeça do martelo e a folga dela. */
+/** Do punho ao meio da mão, do cabo ao centro da cabeça da marreta, a folga dela e meia cabeça. */
 const REACH = 0.132,
   LENGTH = 1.3,
-  CLEAR = 0.185;
-/** Onde a barriga está: dela saem o rasgo, as tripas e onde a baba pousa. */
-const BELLY_AT: V3 = [0, -0.2, 0.16],
-  BELLY: V3 = [0.54, 0.45, 0.47];
+  CLEAR = 0.185,
+  HALF = 0.25;
+/** A perna que ele arrasta: 0 é a da esquerda de quem o encara. */
+export const LAME = 0;
+
+type Spin = readonly [number, number, number];
+const box = (w: number, h: number, d: number, at: V3, [x, y, z]: Spin = [0, 0, 0]) =>
+  new T.BoxGeometry(w, h, d).rotateX(x).rotateY(y).rotateZ(z).translate(...(at as [number, number, number]));
+/** Disco e aro de frente para quem o encara. */
+const disc = (r: number, deep: number, at: V3, n: number, r2 = r) =>
+  new T.CylinderGeometry(r2, r, deep, n).rotateX(Math.PI / 2).translate(...(at as [number, number, number]));
+const hoop = (r: number, thick: number, at: V3, n: number, from = 0, arc = Math.PI * 2) =>
+  new T.TorusGeometry(r, thick, 5, n, arc).rotateZ(from).translate(...(at as [number, number, number]));
+/** Chapa no plano XY, levada ao lugar. */
+const sheet = (outline: readonly (readonly [number, number])[], thick: number, at: V3, spin: Spin = [0, 0, 0], bevel?: number) =>
+  plate(outline, thick, bevel).rotateX(spin[0]).rotateY(spin[1]).rotateZ(spin[2]).translate(...(at as [number, number, number]));
+
+/** Sorteio fixo por número: falhas e trancos iguais em toda partida. */
+const chance = (n: number) => Math.abs(Math.sin(n * 12.9898 + 4.1) * 43758.5453) % 1;
 
 export function sentinel(rig: Rig): Beast {
   const f = new Frame(rig),
-    H: V3 = [0, 0.69, 0.4],
-    HINGE: V3 = [0, -0.035, 0.012];
+    H: V3 = [-0.04, 0.55, 0.46],
+    /** A mandíbula só tem a dobradiça da direita. */
+    HINGE: V3 = [0.31, -0.03, 0.02];
   const BODY = 0,
     CHEST = f.joint(BODY, 0, 0.2, -0.08, true),
     LOIN = f.joint(BODY, 0, -0.16, -0.06, true),
-    PAUNCH = f.joint(LOIN, 0, -0.02, 0.0, true),
-    NECK = f.joint(CHEST, 0, 0.6, 0.12, true),
+    NECK = f.joint(CHEST, 0, 0.42, 0.08, true),
     HEAD = f.adopt(rig.head, BODY, ...H),
-    JAW = f.adopt(rig.jaw, HEAD, ...add(H, HINGE));
+    JAW = f.adopt(rig.jaw, HEAD, ...add(H, HINGE)),
+    MILL = f.joint(HEAD, ...add(H, [-0.01, -0.1, 0.05]));
   const sides = [-1, 1] as const;
+  /** Ombro, cotovelo e punho de cada lado: o da esquerda cedeu e o braço sobra. */
+  const SHOULDER: V3[] = [
+      [-0.7, 0.1, -0.05],
+      [0.7, 0.3, -0.05],
+    ],
+    ELBOW: V3[] = [
+      [-0.85, -0.53, -0.09],
+      [0.86, -0.27, -0.09],
+    ],
+    WRIST: V3[] = [
+      [-0.86, -1.2, 0.05],
+      [0.88, -0.82, 0.08],
+    ];
   const LEG: number[] = [],
     SHIN: number[] = [],
     PAW: number[] = [],
     TOE: number[] = [],
     ARM: number[] = [],
     FORE: number[] = [];
-  for (const s of sides) {
-    const leg = f.joint(BODY, s * 0.235, -0.36, -0.04),
-      shin = f.joint(leg, s * 0.285, -0.91, 0.08),
-      paw = f.joint(shin, s * 0.285, -1.47, -0.02),
-      toe = f.joint(paw, s * 0.29, -1.47 + SOLE + 0.03, 0.185),
-      arm = f.joint(CHEST, s * 0.6, 0.55, -0.03),
-      fore = f.joint(arm, s * 0.765, -0.06, -0.07);
+  sides.forEach((s, i) => {
+    const leg = f.joint(BODY, s * 0.27, -0.4, -0.04),
+      shin = f.joint(leg, s * 0.31, -0.93, 0.08),
+      paw = f.joint(shin, s * 0.3, -1.47, -0.02),
+      toe = f.joint(paw, s * 0.305, -1.47 + SOLE + 0.03, 0.12),
+      arm = f.joint(CHEST, ...SHOULDER[i]),
+      fore = f.joint(arm, ...ELBOW[i]);
     LEG.push(leg);
     SHIN.push(shin);
     PAW.push(paw);
@@ -112,720 +120,657 @@ export function sentinel(rig: Rig): Beast {
     rig.paws.push(f.bones[paw]);
     rig.arms.push(f.bones[arm]);
     rig.elbows.push(f.bones[fore]);
-  }
-  // Mão livre: grande, gorda e aberta, de quem vai pegar pelo rosto.
-  const WRIST: V3[] = sides.map((s) => [s * 0.785, -0.65, 0.1]),
-    CLAW = f.joint(FORE[0], ...WRIST[0]);
-  const open: Grasp = { size: 1.72, bend: [0.26, 0.42, 0.36], long: 1.2, fan: 0.13, nail: 0.62, fat: 1.24, thumb: [0.55, 0.35] },
-    shut: Grasp = { size: 1.86, bend: [1.15, 1.35, 0.85], long: 1.12, fan: 0.02, nail: 0.42, fat: 1.2, thumb: [1.25, 0.95] };
-  const turn = new T.Quaternion().setFromRotationMatrix(
-      new T.Matrix4().makeBasis(new T.Vector3(0, 0.15, 1).normalize(), new T.Vector3(0, 1, -0.15).normalize(), new T.Vector3(-1, 0, 0)),
-    ),
-    loose = placer(WRIST[0], turn),
-    claw = (x: number, y: number, z: number): V3 => {
-      const p = loose(x, y, z);
-      return [2 * WRIST[0][0] - p[0], p[1], p[2]];
-    },
-    LEFT = palm(f, CLAW, claw, open);
-  // O martelo nasce longe do corpo, para a pele não se misturar com ele.
+  });
+  // Garra livre: quatro dedos de aço, cada um com duas juntas. Dedos para -Y,
+  // palma para trás (-Z): dobrar é girar X para o lado positivo.
+  const CLAW = f.joint(FORE[0], ...WRIST[0]),
+    fingers = (
+      [
+        [-0.085, -0.62, 0.17],
+        [-0.03, -0.2, 0.19],
+        [0.032, 0.18, 0.19],
+        [0.085, 0.6, 0.16],
+      ] as const
+    ).map(([x, fan, long], n) => {
+      const root = add(WRIST[0], [x, -0.13, 0]),
+        mid = add(root, [Math.sin(fan) * long, -Math.cos(fan) * long, 0]);
+      return { n, fan, long, x, root: f.joint(CLAW, ...root), tip: -1, mid };
+    });
+  for (const one of fingers) one.tip = f.joint(one.root, ...one.mid);
+  // A marreta nasce longe do corpo, para a lona não se misturar com ela.
   const at: V3 = [2, 0, 0],
     GRIP = f.joint(BODY, ...at),
-    FIST = f.joint(GRIP, ...at),
-    lock = placer(
-      add(at, [0.05, 0, REACH]),
-      new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(0, -1, 0), new T.Vector3(0, 0, 1), new T.Vector3(-1, 0, 0))),
-    ),
-    RIGHT = palm(f, FIST, lock, shut);
+    FIST = f.joint(GRIP, ...at);
 
-  // ── O que balança: tripas, avental e correntes ──────────────
+  // ── O que balança: cabos, tiras de lona e crachás ───────────
   const ropes = (
     [
-      [-0.055, -0.42, 0.56, 0.44, 0.034],
-      [0.07, -0.43, 0.55, 0.3, 0.031],
-      [0.01, -0.4, 0.58, 0.2, 0.027],
-      [-0.12, -0.38, 0.52, 0.13, 0.025],
+      [-0.24, -0.44, 0.3, 0.27, 0.027, red],
+      [-0.15, -0.46, 0.32, 0.3, 0.025, black],
+      [-0.09, -0.46, 0.27, 0.2, 0.014, blue],
+      [-0.02, -0.46, 0.33, 0.33, 0.017, crimson],
+      [0.07, -0.46, 0.33, 0.24, 0.018, gold],
+      [0.16, -0.46, 0.3, 0.21, 0.02, black],
     ] as const
-  ).map(([x, y, z, fall, r], i) => {
-    const a = f.hang(PAUNCH, [x, y, z], [0.08, 0.05, 0.08], 1 + i * 0.22, i * 1.9, 0.26, 0.1),
-      b = f.hang(a, [x * 1.1, y - fall, z + 0.03], [0.16, 0.09, 0.14], 1.1 + i * 0.22, i * 1.9 - 0.9, 0.36, 0.14);
-    return { a, b, fall, r };
+  ).map(([x, y, z, fall, r, tone], i) => {
+    const a = f.hang(LOIN, [x, y, z], [0.08, 0.05, 0.08], 1 + i * 0.17, i * 1.9, 0.26, 0.1),
+      b = f.hang(a, [x * 1.08, y - fall, z + 0.05], [0.16, 0.09, 0.14], 1.1 + i * 0.17, i * 1.9 - 0.9, 0.36, 0.14);
+    return { a, b, fall, r, tone, low: fall * 0.85 };
   });
   const apron = Array.from({ length: 11 }, (_, i) => {
-    const a = (i / 11) * Math.PI * 2,
+    const a = (i / 11) * Math.PI * 2 + 0.2,
       front = Math.cos(a) > 0.3;
-    return { a, front, id: f.hang(BODY, [Math.sin(a) * 0.37, -0.45, -0.03 + Math.cos(a) * 0.3], [0.07, 0.04, 0.04], 0.9 + (i % 4) * 0.12, i * 1.3, front ? 0.08 : 0.32, 0.05) };
+    return { a, front, id: f.hang(BODY, [Math.sin(a) * 0.43, -0.52, -0.04 + Math.cos(a) * 0.3], [0.07, 0.04, 0.04], 0.9 + (i % 4) * 0.12, i * 1.3, front ? 0.08 : 0.32, 0.05) };
   });
-  const hooks = (
+  const passes = (
     [
-      [0.36, 0.7, 0.13, 4],
-      [-0.42, 0.33, 0.25, 6],
+      [-0.21, 0.02, 0.4, 0.25],
+      [0.17, -0.08, 0.41, -0.35],
+      [0.11, -0.37, 0.41, 0.1],
     ] as const
-  ).map(([x, y, z, n], i) => {
-    const ids: number[] = [];
-    for (let j = 0; j < n; j++)
-      ids.push(f.hang(j ? ids[j - 1] : CHEST, [x, y - j * 0.088, z], [0.12, 0.06, 0.1], 1.9 + i * 0.3, i * 1.7 - j * 0.5, j ? 0.12 : 0.3, j ? Infinity : 0.03));
-    return ids;
-  });
+  ).map(([x, y, z, tilt], i) => ({ tilt, id: f.hang(CHEST, [x, y, z], [0.16, 0.3, 0.14], 1.5 + i * 0.3, i * 2.1, 0.2, 0.12) }));
 
-  // ── Boca: baba grossa e as tiras de carne que ainda prendem a mandíbula ─
+  // Óleo escorrendo da boca, no lugar da baba.
   const at0 = (x: number, y: number, z: number): V3 => add(H, [x, y, z]);
   const wet = drool(
     f,
     HEAD,
     JAW,
-    [-0.041, -0.022, 0.004, 0.027, 0.045].map((x) => ({ from: at0(x, -0.104, 0.12 - 14 * x * x), to: at0(x * 0.95, -0.118, 0.116 - 14 * x * x) })),
+    [],
     (
       [
-        [-0.038, 0.28],
-        [-0.012, 0.44],
-        [0.018, 0.32],
-        [0.042, 0.24],
+        [-0.22, 0.34],
+        [-0.09, 0.48],
+        [0.06, 0.3],
+        [0.17, 0.42],
       ] as const
-    ).map(([x, length]) => {
-      const z = 0.139 - 9 * x * x;
-      return { at: at0(x, -0.166, z + 0.004), run: [at0(x, -0.121, z - 0.022), at0(x, -0.127, z - 0.006), at0(x, -0.146, z + 0.004)], out: [0, 0, 1] as V3, length };
-    }),
-    { slime, blood },
-    0.3,
+    ).map(([x, length]) => ({ at: at0(x, -0.33, 0.235), out: [0, 0, 1] as V3, length })),
+    { slime: oil, blood: oil },
+    0.75,
   );
-  const jawAt = f.place(JAW);
-  const sinews = (
-    [
-      [-1, 0.046, 0.0046],
-      [-1, 0.07, 0.0026],
-      [1, 0.034, 0.0052],
-      [1, 0.05, 0.0024],
-      [1, 0.072, 0.0034],
-    ] as const
-  ).map(([s, z, r]) => {
-    const from = at0(s * (0.071 - 0.2 * (z - 0.03)), s > 0 ? -0.062 : -0.102, z),
-      to = at0(s * (0.076 - 0.2 * (z - 0.03)), -0.142, z + 0.002),
-      id = f.joint(HEAD, ...from);
-    wet.spit.webs.push({ pivot: f.bones[id], tip: new T.Vector3(to[0] - jawAt[0], to[1] - jawAt[1], to[2] - jawAt[2]) });
-    return { id, r };
-  });
 
-  /** Quanto a barriga avança neste ponto. */
-  const front = (x: number, y: number) =>
-    BELLY_AT[2] + BELLY[2] * Math.sqrt(Math.max(0.02, 1 - ((x - BELLY_AT[0]) / BELLY[0]) ** 2 - ((y - BELLY_AT[1]) / BELLY[1]) ** 2));
-  /** Contorno do rasgo: ângulo → ponto, com `out` para fora dele. */
-  const tear = (a: number, out = 0): V3 => {
-    const u = Math.cos(a),
-      y = -0.13 + 0.36 * u,
-      w = 0.128 + 0.03 * Math.sin(a * 3 + 1) + 0.016 * Math.sin(a * 7) - 0.045 * u,
-      x = Math.sin(a) * (w + out),
-      yy = y + u * out;
-    // Acima da barriga quem manda é o peito.
-    return [x, yy, Math.max(front(x, yy), 0.235 - 0.1 * Math.max(0, yy - 0.16))];
-  };
-
-  function carve() {
-    const c = new Clay(f.from);
-    trunk(c);
-    entrails(c);
-    skull(c);
-    limbs(c);
-    rags(c);
-    irons(c);
-    hammer(c);
+  function carve(detail: Detail = 2) {
+    const c = new Clay(f.from),
+      /** Um número para cada nível de detalhe. */
+      n = (low: number, mid: number, high: number) => [low, mid, high][detail],
+      rnd = dice(0x5e17),
+      bolt = (id: number, p: V3, r = 0.014) => {
+        c.solid(id, disc(r, 0.012, p, 6), steel);
+        if (detail) c.solid(id, box(r * 1.5, r * 0.32, 0.004, add(p, [0, 0, 0.006]), [0, 0, rnd() * 3]), dark);
+      },
+      bolts = (id: number, p: V3, r: number, many: number, size = 0.014, from = 0.3) => {
+        for (let i = 0; i < many; i++) {
+          const a = from + (i / many) * Math.PI * 2;
+          bolt(id, add(p, [Math.cos(a) * r, Math.sin(a) * r, 0]), size);
+        }
+      },
+      cable = (id: number, points: V3[], r: number, tone: Tone) => c.solid(id, tube(points, r, n(4, 6, 8), n(5, 9, 14) + points.length), tone),
+      /** Risco fino: rachadura, costura solta, fio. */
+      scratch = (id: number, points: V3[], r: number, tone: Tone) => {
+        for (let i = 1; i < points.length; i++) c.solid(id, rod(points[i - 1], points[i], r, r * 0.8, 4), tone);
+      },
+      sparks = (id: number, p: V3, r: number, way: V3 = [0, 0, 1]) => {
+        for (let i = 0; i < n(5, 8, 11); i++) {
+          const d = new T.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().addScaledVector(new T.Vector3(...way), 0.55).normalize(),
+            l = r * (0.45 + 0.75 * rnd()),
+            a = d.clone().multiplyScalar(r * 0.12);
+          c.solid(id, rod(add(p, a.toArray()), add(p, d.multiplyScalar(l).toArray()), 0.0034, 0.0006, 3), lit(i % 3 ? 0xff7a1c : 0xffd884, SPARK));
+        }
+      },
+      stitches = (id: number, line: V3[], many: number, wide: number, lift = 0.008) => {
+        const path = new T.CatmullRomCurve3(line.map((p) => new T.Vector3(...p)));
+        for (let i = 0; i < many; i++) {
+          const u = (i + 0.5) / many,
+            p = path.getPointAt(u),
+            g = path.getTangentAt(u),
+            q = new T.Vector3(-g.y, g.x, 0).normalize().multiplyScalar(wide),
+            z = p.z + lift;
+          c.solid(id, rod([p.x - q.x, p.y - q.y, z - 0.004], [p.x + q.x, p.y + q.y, z], 0.0042, 0.0042, 4), thread);
+        }
+      },
+      /** Rasgo na lona: o buraco escuro, a haste de aço por baixo e um fio vermelho. */
+      gash = (id: number, p: V3, r: number, spin: Spin) => {
+        const star: [number, number][] = [];
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2,
+            l = r * (i % 2 ? 0.66 + 0.12 * rnd() : 0.95 + 0.25 * rnd());
+          star.push([Math.cos(a) * l * 0.8, Math.sin(a) * l]);
+        }
+        c.solid(id, sheet(star, 0.012, p, spin, 0), pit);
+        const turn = new T.Euler(...spin, "ZYX"),
+          on = (x: number, y: number, z: number): V3 => add(p, new T.Vector3(x, y, z).applyEuler(turn).toArray());
+        c.solid(id, rod(on(-r * 0.25, -r * 0.55, 0.012), on(r * 0.25, r * 0.55, 0.012), r * 0.2, r * 0.2, n(5, 7, 9)), steel);
+        scratch(id, [on(-r * 0.6, -r * 0.1, 0.02), on(0, r * 0.08, 0.034), on(r * 0.6, r * 0.12, 0.018)], 0.005, crimson);
+      },
+      /** Tira de lona em farrapos, pendurada pela borda de cima. */
+      rag = (id: number, p: V3, w: number, l: number, teeth: number, tone: Tone, spin: Spin = [0, 0, 0]) => {
+        const edge: [number, number][] = [
+          [w, 0.03],
+          [-w, 0.03],
+        ];
+        for (let i = 0; i <= teeth * 2; i++) edge.push([-w + (i / (teeth * 2)) * 2 * w, -l * (i % 2 ? 0.75 + 0.35 * rnd() : 0.3 + 0.22 * rnd())]);
+        c.solid(id, sheet(edge, 0.012, p, spin, 0), tone);
+      };
+    trunk();
+    cavity();
+    skull();
+    mandible();
+    arms();
+    legs();
+    drapes();
+    hammer();
     wet.carve(c);
-    for (const { id, r } of sinews)
-      c.fang(id, [[0, 0.012, -0.006, r * 2.6], [0.002, -0.03, 0.003, r * 1.2], [-0.001, -0.09, 0.001, r * 0.6], [0.001, -0.16, 0.002, r * 0.8], [0, -0.214, -0.006, r * 2.6]], meat, 7);
     return c.finish();
-  }
 
-  /** Braços: na mesma massa do tronco, para o ombro não ter emenda. */
-  function reach(c: Clay) {
-    sides.forEach((s, i) => {
-      // ── Braços: osso grosso, músculo de estivador e pele sobrando ───────
-      c.limb(ARM[i], [[0, 0, 0, 0.15], [s * 0.05, -0.17, 0.0, 0.142], [s * 0.115, -0.4, -0.028, 0.105], [s * 0.155, -0.54, -0.038, 0.1]], skin, { k: 0.05, smooth: 3 });
-      c.limb(ARM[i], [[s * 0.02, -0.12, 0.09, 0.06], [s * 0.07, -0.26, 0.085, 0.078], [s * 0.13, -0.45, 0.03, 0.035]], pale, { k: 0.045, smooth: 3 });
-      c.limb(ARM[i], [[s * 0.03, -0.18, -0.09, 0.055], [s * 0.09, -0.34, -0.115, 0.066], [s * 0.15, -0.5, -0.085, 0.04]], skin, { k: 0.045, smooth: 3 });
-      c.mass(FORE[i], [s * 0.004, 0.004, -0.03], [0.088, 0.09, 0.09], skin, { k: 0.04 });
-      c.limb(FORE[i], [[0, 0, 0, 0.095], [s * 0.014, -0.14, 0.035, 0.112], [s * 0.016, -0.34, 0.095, 0.082], [s * 0.02, -0.52, 0.145, 0.064]], skin, { k: 0.045, smooth: 3 });
-      c.limb(FORE[i], [[s * 0.055, -0.04, 0.03, 0.045], [s * 0.066, -0.17, 0.07, 0.052], [s * 0.045, -0.36, 0.12, 0.03]], pale, { k: 0.04, smooth: 3 });
-      if (i) {
-        // Braço do martelo: o antebraço abriu de tanto esforço.
-        c.mass(FORE[i], [0.03, -0.24, 0.15], [0.042, 0.13, 0.05], blood, { k: 0.018, cut: true, turn: [-0.28, 0, 0] });
-        for (let n = 0; n < 4; n++) c.limb(FORE[i], [[-0.012 + n * 0.024, -0.11, 0.105, 0.012], [-0.006 + n * 0.022, -0.24, 0.128 - 0.004 * n, 0.0145], [0.004 + n * 0.014, -0.37, 0.165, 0.0095]], n % 2 ? raw : meat, { k: 0.006, smooth: 3 });
-      } else {
-        // Correia de maca que cortou até o osso.
-        c.limb(FORE[i], Array.from({ length: 11 }, (_, n): Bead => [0.0 + Math.cos((n / 10) * 6.283) * 0.084, -0.43, 0.118 + Math.sin((n / 10) * 6.283) * 0.08, 0.013]), blood, { k: 0.014, cut: true });
+    /** Barril de lona, aberto à força na frente. */
+    function trunk() {
+      c.mass(CHEST, [0, 0.08, -0.05], [0.58, 0.36, 0.36], canvas, { k: 0.1 });
+      c.limb(CHEST, [[-0.6, 0.12, -0.05, 0.15], [-0.32, 0.31, -0.12, 0.19], [0, 0.38, -0.16, 0.2], [0.33, 0.4, -0.12, 0.19], [0.61, 0.32, -0.05, 0.15]], canvas, { k: 0.1, smooth: 2 });
+      c.mass(CHEST, [0.03, 0.46, -0.24], [0.33, 0.17, 0.19], faded, { k: 0.1 });
+      c.mass(LOIN, [0, -0.22, -0.03], [0.62, 0.36, 0.4], canvas, { k: 0.1 });
+      c.mass(BODY, [0, -0.5, -0.04], [0.5, 0.17, 0.33], faded, { k: 0.08 });
+      // A lona sobra e dobra: pregas que descem do ombro e da cintura.
+      for (const [id, a, b, r] of [
+        [CHEST, [-0.46, 0.12, 0.16], [-0.5, -0.2, 0.13], 0.03],
+        [CHEST, [0.47, 0.22, 0.14], [0.51, -0.14, 0.15], 0.034],
+        [CHEST, [0.38, 0.1, 0.24], [0.44, -0.18, 0.23], 0.024],
+        [LOIN, [-0.5, -0.24, 0.02], [-0.36, -0.44, 0.2], 0.03],
+        [LOIN, [0.52, -0.24, 0.04], [0.34, -0.45, 0.22], 0.034],
+        [LOIN, [-0.3, -0.46, 0.26], [0.32, -0.49, 0.25], 0.03],
+        [CHEST, [-0.36, 0.2, -0.36], [0.34, 0.06, -0.4], 0.032],
+        [LOIN, [-0.36, -0.2, -0.36], [0.4, -0.3, -0.34], 0.035],
+      ] as [number, V3, V3, number][])
+        c.limb(id, [[...a, r * 0.7], [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 0.02, (a[2] + b[2]) / 2 + 0.02, r], [...b, r * 0.6]] as unknown as Bead[], faded, { k: 0.05, smooth: 2 });
+      // Remendo escuro na cintura, do lado esquerdo.
+      c.stain(LOIN, [-0.47, -0.27, 0.2], 0.22, navy);
+      const skinned = (id: number, x: number, y: number) => c.touch(id, [x, y, 0.8], [x, y, -0.2]);
+      const patch: V3[] = [-0.54, -0.48, -0.42, -0.36].map((x) => skinned(LOIN, x, -0.09 + 0.02 * Math.cos(x * 9))),
+        seams: V3[] = [0.18, 0.05, -0.1, -0.25, -0.4].map((y) => skinned(CHEST, 0.47 - 0.05 * Math.abs(y), y));
+      const holes = [skinned(CHEST, 0.52, 0.03), skinned(LOIN, 0.5, -0.25), skinned(CHEST, -0.49, 0.06)].map((p, i): V3 => [p[0] + (i < 2 ? 0.012 : -0.012), p[1], p[2] + 0.012]);
+      // A porta arrombada rasgou a frente.
+      c.mass(CHEST, [0, -0.19, 0.36], [0.33, 0.31, 0.36], pit, { k: 0.02, cut: true });
+      c.stain(CHEST, [0, -0.19, 0.04], 0.33, pit);
+      c.stain(LOIN, [0.05, -0.52, 0.3], 0.24, oily, 0.9);
+      c.stain(CHEST, [-0.5, 0.05, 0.05], 0.16, oily, 0.6);
+      c.stain(CHEST, [0.2, 0.3, 0.12], 0.2, oily, 0.75);
+      c.stain(LOIN, [0.42, -0.35, 0.16], 0.13, oily, 0.6);
+      c.bake(n(0.04, 0.026, 0.0185), 0.0025, 24, 0.05);
+      stitches(LOIN, patch, n(4, 6, 8), 0.022);
+      stitches(CHEST, seams, n(7, 11, 15), 0.02);
+      gash(CHEST, holes[0], 0.075, [0, 0.75, 0.3]);
+      gash(LOIN, holes[1], 0.11, [0.1, 0.72, 0.35]);
+      gash(CHEST, holes[2], 0.075, [0, -0.75, -0.35]);
+      // Marcas de garra na lona, à direita.
+      for (let i = 0; i < 3; i++) scratch(CHEST, [[0.565, -0.02 - i * 0.045, 0.13], [0.6, -0.1 - i * 0.045, 0.07]], 0.006, pit);
+      // ── Escapamentos: o da direita inteiro e aceso; o da esquerda partido ─
+      const round = n(8, 12, 18);
+      c.solid(CHEST, rod([0.4, 0.05, -0.24], [0.55, 0.98, -0.36], 0.072, 0.08, round), iron);
+      for (const [y, x] of [[0.56, 0.482], [0.94, 0.543]] as const) c.solid(CHEST, new T.TorusGeometry(0.083, 0.014, 5, round).rotateX(Math.PI / 2).rotateZ(-0.16).translate(x, y, y > 0.8 ? -0.358 : -0.336), dark);
+      c.solid(CHEST, rod([0.548, 0.972, -0.36], [0.551, 0.99, -0.361], 0.066, 0.066, round), lit(0xff3a12, CORE));
+      cable(CHEST, [[-0.36, -0.02, -0.2], [-0.5, 0.36, -0.34], [-0.6, 0.54, -0.32], [-0.75, 0.66, -0.28]], 0.07, iron);
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        c.solid(CHEST, rod([-0.735 + 0.055 * Math.cos(a) * 0.7, 0.648 + 0.055 * Math.cos(a) * 0.7, -0.285 + 0.058 * Math.sin(a)], [-0.8 + 0.09 * Math.cos(a), 0.7 + 0.09 * Math.cos(a), -0.27 + 0.09 * Math.sin(a)], 0.026, 0.002, 4), dark);
       }
-      c.stain(ARM[i], [s * 0.1, -0.22, 0.09], 0.14, livid, 0.7);
-      c.stain(ARM[i], [s * 0.14, -0.45, -0.08], 0.12, rot, 0.6);
-      c.stain(FORE[i], [s * 0.02, -0.1, 0.1], 0.1, i ? dry : livid, 0.75);
-      c.stain(FORE[i], [0, -0.47, 0.13], 0.13, clot, 0.92);
-    });
-  }
+      sparks(CHEST, [-0.79, 0.7, -0.24], 0.13, [-0.3, 0.4, 0.6]);
+      // ── Serra cravada nas costas, atrás da cabeça, à direita ─────────────
+      const teeth: [number, number][] = [],
+        many = n(16, 22, 30);
+      for (let i = 0; i < many; i++) {
+        const a = (i / many) * Math.PI * 2,
+          b = ((i + 0.72) / many) * Math.PI * 2,
+          broken = i % 9 === 4;
+        teeth.push([Math.cos(a) * 0.25, Math.sin(a) * 0.25], [Math.cos(b) * (broken ? 0.252 : 0.295), Math.sin(b) * (broken ? 0.252 : 0.295)]);
+      }
+      c.solid(CHEST, sheet(teeth, 0.012, [0.35, 0.72, -0.12], [-0.1, 0.25, 0.1], 0.002), rust);
+      c.solid(CHEST, disc(0.05, 0.03, [0.35, 0.72, -0.115], 12), iron);
+      // ── Tambores dos ombros ─────────────────────────────────────────────
+      sides.forEach((_, i) => {
+        const p: V3 = i ? [0.66, 0.34, 0.1] : [-0.67, 0.13, 0.1],
+          front = p[2] + 0.085,
+          rim = n(14, 22, 34);
+        c.solid(CHEST, disc(0.235, 0.17, p, rim, 0.225), iron);
+        c.solid(CHEST, hoop(0.2, 0.026, [p[0], p[1], front], rim), iron);
+        c.solid(CHEST, disc(0.18, 0.012, [p[0], p[1], front - 0.002], rim), i ? dark : pit);
+        bolts(CHEST, [p[0], p[1], front + 0.024], 0.2, n(5, 7, 8), 0.013);
+        if (i) {
+          // Aceso: um aro de luz partido em dois arcos, com o cubo no meio.
+          c.solid(CHEST, hoop(0.142, 0.014, [p[0], p[1], front + 0.008], rim, 2.7, 3.7), lit(0xff2a16, RING));
+          c.solid(CHEST, hoop(0.142, 0.014, [p[0], p[1], front + 0.008], n(5, 7, 10), 0.75, 0.75), lit(0xff2a16, RING));
+          c.solid(CHEST, hoop(0.168, 0.008, [p[0], p[1], front + 0.004], rim, 2.6, 3.9), lit(0x8a0c06, RING));
+          c.solid(CHEST, disc(0.082, 0.04, [p[0], p[1], front + 0.01], n(10, 16, 22)), iron);
+          bolt(CHEST, [p[0], p[1], front + 0.034], 0.024);
+          // Trapo de lona largado por cima.
+          c.solid(CHEST, sheet([[-0.2, 0.02], [-0.13, 0.16], [0, 0.215], [0.13, 0.18], [0.19, 0.06], [0.1, 0.09], [0.07, 0.02], [0.02, 0.1], [-0.04, 0], [-0.08, 0.09], [-0.13, -0.02], [-0.15, 0.06]], 0.016, [p[0] - 0.02, p[1] + 0.045, front + 0.042], [-0.12, 0, 0], 0.003), canvas);
+        } else {
+          // Morto e aberto: falta um pedaço da tampa e os cabos caem dele.
+          c.solid(CHEST, hoop(0.142, 0.013, [p[0], p[1], front - 0.004], n(6, 9, 12), 1, 1.6), dead);
+          c.solid(CHEST, hoop(0.142, 0.013, [p[0], p[1], front - 0.004], n(6, 9, 12), 3.9, 1.5), dead);
+          c.solid(CHEST, sheet([[0.05, 0.1], [0.2, 0.19], [0.17, 0.06], [0.24, 0.02], [0.16, -0.03], [0.19, -0.12], [0.04, -0.03]], 0.02, [p[0], p[1], front + 0.018], [0, -0.25, 0]), dark);
+          cable(CHEST, [[p[0] - 0.02, p[1] + 0.02, front], [p[0] - 0.05, p[1] + 0.03, front + 0.07], [p[0] - 0.075, p[1] - 0.1, front + 0.09], [p[0] - 0.09, p[1] - 0.26, front + 0.05]], 0.011, gold);
+          cable(CHEST, [[p[0] + 0.02, p[1] + 0.03, front], [p[0] + 0.05, p[1] + 0.05, front + 0.08], [p[0] + 0.09, p[1] - 0.08, front + 0.09], [p[0] + 0.05, p[1] - 0.32, front + 0.06]], 0.013, red);
+          cable(CHEST, [[p[0] + 0.05, p[1] - 0.05, front], [p[0], p[1] - 0.06, front + 0.06], [p[0] - 0.01, p[1] - 0.2, front + 0.07]], 0.009, black);
+        }
+      });
+      // ── Pescoço: um pistão e cabos esticados até a nuca ─────────────────
+      c.solid(NECK, rod([0, 0.36, -0.06], [-0.01, 0.52, 0.2], 0.085, 0.07, n(8, 12, 16)), dark);
+      c.solid(NECK, rod([-0.01, 0.5, 0.16], [-0.03, 0.57, 0.36], 0.052, 0.052, n(8, 12, 16)), steel);
+      for (const [x, r, tone] of [[-0.14, 0.02, red], [0.13, 0.024, black], [0.19, 0.013, gold], [-0.19, 0.016, black]] as const)
+        cable(NECK, [[x, 0.38, -0.02], [x * 1.25, 0.47, 0.12], [x * 0.9, 0.53, 0.3]], r, tone);
+      cable(CHEST, [[0.26, 0.4, -0.22], [0.42, 0.3, -0.48], [0.5, 0.02, -0.46], [0.3, -0.24, -0.26]], 0.032, black);
+      cable(CHEST, [[-0.24, 0.34, -0.22], [-0.4, 0.18, -0.48], [-0.46, -0.1, -0.44], [-0.26, -0.3, -0.24]], 0.032, black);
+      cable(CHEST, [[-0.1, 0.44, -0.24], [-0.12, 0.2, -0.5], [0.06, -0.1, -0.5], [0.16, -0.36, -0.26]], 0.018, red);
+    }
 
-  const straps: { at: V3; side: V3 }[][] = [];
-  function trunk(c: Clay) {
-    // ── Massa do tronco: ossos largos por baixo de gordura morta ──────────
-    c.mass(CHEST, [0, 0.33, -0.08], [0.47, 0.38, 0.3], skin, { k: 0.1 });
-    c.limb(CHEST, [[-0.58, 0.58, -0.05, 0.15], [-0.33, 0.73, -0.12, 0.18], [0.0, 0.78, -0.17, 0.19], [0.33, 0.72, -0.11, 0.175], [0.58, 0.58, -0.05, 0.15]], skin, { k: 0.1, smooth: 3 });
-    // Corcunda torta: a coluna cedeu com o peso da cabeça.
-    c.mass(CHEST, [-0.05, 0.83, -0.24], [0.32, 0.2, 0.2], skin, { k: 0.1 });
-    c.mass(CHEST, [0, 0.6, 0.06], [0.3, 0.17, 0.2], skin, { k: 0.1 });
-    c.mass(LOIN, [0, -0.1, -0.07], [0.45, 0.32, 0.3], skin, { k: 0.12 });
-    c.mass(BODY, [0, -0.4, -0.06], [0.39, 0.2, 0.27], skin, { k: 0.1 });
-    c.mass(PAUNCH, BELLY_AT, BELLY, pale, { k: 0.08 });
-    c.mass(PAUNCH, [0, -0.44, 0.2], [0.44, 0.19, 0.33], skin, { k: 0.045 });
-    for (const s of sides) {
-      // Peito murcho e caído, dobras das costelas e banha dos flancos.
-      c.mass(CHEST, [s * 0.25, 0.34, 0.12], [0.25, 0.2, 0.13], skin, { k: 0.09, turn: [0.2, 0, s * 0.2] });
-      c.limb(CHEST, [[s * 0.07, 0.24, 0.25, 0.035], [s * 0.2, 0.185, 0.255, 0.058], [s * 0.34, 0.2, 0.19, 0.06], [s * 0.45, 0.27, 0.07, 0.04]], skin, { k: 0.04, smooth: 3 });
-      c.limb(LOIN, [[s * 0.2, 0.02, 0.28, 0.06], [s * 0.42, 0.03, 0.1, 0.1], [s * 0.4, 0.06, -0.16, 0.085], [s * 0.14, 0.05, -0.31, 0.05]], skin, { k: 0.04, smooth: 3 });
-      c.limb(LOIN, [[s * 0.4, -0.16, 0.18, 0.09], [s * 0.45, -0.14, -0.02, 0.115], [s * 0.36, -0.13, -0.2, 0.085], [s * 0.12, -0.14, -0.3, 0.045]], skin, { k: 0.035, smooth: 3 });
-      c.limb(BODY, [[s * 0.36, -0.33, 0.12, 0.08], [s * 0.4, -0.31, -0.06, 0.1], [s * 0.22, -0.34, -0.25, 0.09]], skin, { k: 0.04, smooth: 3 });
-      // Clavículas e ombros.
-      c.limb(CHEST, [[s * 0.07, 0.49, 0.235, 0.022], [s * 0.26, 0.57, 0.175, 0.022], [s * 0.5, 0.63, 0.03, 0.045]], pale, { k: 0.07, smooth: 3 });
-      c.mass(CHEST, [s * 0.585, 0.53, -0.04], [0.17, 0.18, 0.185], skin, { k: 0.08 });
-      c.limb(CHEST, [[s * 0.3, 0.5, -0.32, 0.07], [s * 0.36, 0.28, -0.32, 0.075], [s * 0.2, 0.1, -0.32, 0.06]], skin, { k: 0.07, smooth: 3 });
-    }
-    for (let i = 0; i < 9; i++) {
-      const y = 0.8 - i * 0.1;
-      c.mass(y > 0.05 ? CHEST : LOIN, [0.012 * Math.sin(i * 1.7) - 0.03 * Math.max(0, y), y, -0.352 - 0.045 * Math.max(0, y - 0.5)], [0.03, 0.04, 0.05], skin, { k: 0.075 });
-    }
-    reach(c);
-    // ── Pescoço: não tem; a cabeça sai do meio dos ombros em dobras ───────
-    c.limb(NECK, [[0, 0.6, 0.04, 0.2], [0, 0.65, 0.17, 0.165], [0, 0.68, 0.28, 0.12], [0, 0.69, 0.35, 0.095]], skin, { k: 0.06, smooth: 3 });
-    for (let i = 0; i < 3; i++)
-      c.limb(NECK, [-1, -0.6, 0, 0.6, 1].map((u): Bead => [u * (0.18 - i * 0.024), 0.49 + i * 0.036 + 0.07 * u * u, 0.27 + i * 0.028 - 0.16 * u * u, 0.032 - i * 0.003]), i % 2 ? pale : skin, { k: 0.018, smooth: 3 });
-    // ── O corte: abre do esterno para baixo ───────────────────────────────
-    c.mass(PAUNCH, [0, -0.13, 0.5], [0.115, 0.35, 0.36], pit, { k: 0.02, cut: true });
-    c.mass(PAUNCH, [0.02, -0.26, 0.55], [0.135, 0.22, 0.3], pit, { k: 0.02, cut: true });
-    const n = 48;
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2,
-        b = ((i + 1) / n) * Math.PI * 2,
-        p = tear(a, 0.012),
-        q = tear(b, 0.012),
-        m = tear(a, -0.012),
-        deep = tear(a, -0.02),
-        fold = 0.011 + 0.005 * Math.sin(i * 1.3) + 0.004 * Math.sin(i * 2.9);
-      // Pele virada para fora, sebo em grumos e, por dentro, o músculo.
-      c.limb(PAUNCH, [[p[0], p[1], p[2] + 0.002, fold], [q[0], q[1], q[2] + 0.002, fold]], i % 7 === 2 ? livid : pale, { k: 0.02 });
-      c.mass(PAUNCH, [m[0], m[1], m[2] - 0.017], [0.017 + 0.006 * Math.sin(i * 2.1), 0.017, 0.017 + 0.005 * Math.cos(i * 1.7)], fat, { k: 0.007 });
-      c.mass(PAUNCH, [deep[0], deep[1], deep[2] - 0.052], [0.023, 0.025, 0.027], i % 3 ? raw : meat, { k: 0.018 });
-    }
-    // Rasgos que correm a partir das pontas.
-    for (const [a, l, w] of [[0.42, 0.13, 0.011], [2.5, 0.16, 0.012], [3.7, 0.12, 0.01], [5.2, 0.1, 0.009]] as const) {
-      const from = tear(a, 0.0),
-        to = tear(a + 0.1, l);
-      c.limb(PAUNCH, [[from[0], from[1], from[2] + 0.004, w * 1.7], [(from[0] + to[0]) / 2 + 0.008, (from[1] + to[1]) / 2, front((from[0] + to[0]) / 2, (from[1] + to[1]) / 2) + 0.006, w], [to[0], to[1], to[2] + 0.008, 0.003]], raw, { k: 0.012, cut: true, smooth: 2 });
-    }
-    // Costelas de baixo, partidas e abertas.
-    for (const s of sides)
-      for (let i = 0; i < 3; i++) {
-        const y = 0.2 - i * 0.055,
-          w = 0.12 + i * 0.012;
-        c.limb(CHEST, [[s * (w + 0.05), y + 0.03, 0.16, 0.017], [s * w, y + 0.012, 0.225, 0.016], [s * (w - 0.045), y - 0.006, 0.268 + 0.012 * i, 0.013], [s * (w - 0.075 + 0.01 * i), y - 0.012, 0.285 + 0.02 * i, 0.007]], bone, { k: 0.01, smooth: 3 });
+    /** Porta corta-fogo arrombada, com o rack e o reator do lado de dentro. */
+    function cavity() {
+      // Batentes tortos, com faixa de perigo e dentes nas duas bordas.
+      for (const s of sides) {
+        const x = s * 0.335,
+          lean = s < 0 ? 0.05 : -0.07;
+        c.solid(CHEST, box(0.075, 0.6, 0.1, [x, -0.19, 0.29], [0, s * 0.35, lean]), iron);
+        for (let i = 0; i < n(3, 5, 5); i++) c.solid(CHEST, box(0.078, 0.034, 0.012, [x + lean * -(i - 2) * 0.1, -0.19 + (i - 2) * 0.115, 0.342], [0, s * 0.35, 0.6]), yellow);
+        const rows = n(5, 6, 6);
+        for (let i = 0; i < rows; i++) {
+          const y = 0.06 - (i / (rows - 1)) * 0.46,
+            l = 0.15 + 0.035 * Math.sin(i * 2.3 + s);
+          c.fang(CHEST, [[x - s * 0.02, y, 0.32, 0.034], [x - s * l * 0.55, y - 0.012, 0.385, 0.022], [x - s * (l + 0.03), y - 0.05, 0.375, 0.002]], i % 4 === 2 ? rust : blade, n(4, 6, 8));
+        }
       }
-    // ── Autópsia: o corte em Y, com pontos grossos que ainda seguram ──────
-    const thread = { n: 9, wide: 0.021, r: 0.0036, gap: 0.16 };
-    for (const s of sides) {
-      const line: V3[] = [[s * 0.46, 0.55, 0.14], [s * 0.32, 0.47, 0.22], [s * 0.17, 0.38, 0.27], [s * 0.05, 0.28, 0.28]],
-        skinAt = line.map((p) => c.touch(CHEST, add(p, [0, 0.05, 0.2]), add(p, [0, -0.05, -0.2])));
-      c.limb(CHEST, skinAt.map((p): Bead => [p[0], p[1], p[2] + 0.002, 0.0085]), blood, { k: 0.012, cut: true, smooth: 3 });
-      seam(c, CHEST, line, [0, 0.25, 1], wool, thread);
+      c.solid(CHEST, box(0.68, 0.06, 0.1, [0, 0.12, 0.27], [0.1, 0, 0.03]), iron);
+      c.solid(LOIN, box(0.62, 0.05, 0.09, [0.01, -0.5, 0.27], [-0.15, 0, -0.04]), iron);
+      // A folha da porta, dobrada e pendurada para fora, à direita.
+      c.solid(CHEST, box(0.17, 0.5, 0.022, [0.44, -0.17, 0.39], [0, -1.05, -0.05]), dark);
+      for (let i = 0; i < 4; i++) c.solid(CHEST, box(0.172, 0.035, 0.026, [0.44, -0.33 + i * 0.11, 0.39], [0, -1.05, -0.05]), yellow);
+      // Rack de rede: gavetas tortas com luzes, várias mortas.
+      const slots = n(3, 5, 6);
+      for (let i = 0; i < slots; i++) {
+        const y = 0.04 - (i / (slots - 1)) * 0.44,
+          turn = i === 1 ? -0.28 : 0.05 * Math.sin(i * 4);
+        c.solid(CHEST, box(0.46, 0.055, 0.12, [0.01, y, 0.06], [0, 0, turn]), dark);
+        for (let j = 0; j < n(3, 5, 7); j++) {
+          const x = -0.19 + (j / n(2, 4, 6)) * 0.38,
+            off = (i * 3 + j * 5) % 4 === 0;
+          c.solid(CHEST, box(0.018, 0.012, 0.01, [x, y + x * turn, 0.123], [0, 0, turn]), off ? dead : lit((i + j) % 3 ? 0xff2a12 : 0xffa01e, (i + j) % 2 ? LED : NET));
+        }
+      }
+      for (const [x, tone] of [[-0.2, red], [-0.12, blue], [0.14, black], [0.22, gold]] as const) cable(CHEST, [[x, 0.06, 0.12], [x * 1.2, -0.12, 0.2], [x * 0.7, -0.3, 0.17], [x, -0.46, 0.24]], 0.012, tone);
+      // Reator rachado.
+      const p: V3 = [-0.03, -0.17, 0.2],
+        around = n(14, 24, 36),
+        z = (d: number): V3 => [p[0], p[1], p[2] + d];
+      c.solid(CHEST, disc(0.152, 0.08, z(0), around), dark);
+      c.solid(CHEST, hoop(0.146, 0.017, z(0.044), around), iron);
+      c.solid(CHEST, disc(0.128, 0.006, z(0.043), around), lit(0x6a0805, CORE));
+      c.solid(CHEST, hoop(0.112, 0.009, z(0.05), around), lit(0xff2c18, CORE));
+      c.solid(CHEST, hoop(0.078, 0.007, z(0.052), around), lit(0xff2c18, CORE));
+      c.solid(CHEST, knob(z(0.044), 0.052, 0.052, 0.026, n(8, 12, 16)), lit(0xff6a30, CORE));
+      for (const a of [0.5, 2.6, 3.9, 5.5]) c.solid(CHEST, box(0.05, 0.03, 0.02, add(z(0.05), [Math.cos(a) * 0.115, Math.sin(a) * 0.115, 0]), [0, 0, a]), dark);
+      scratch(CHEST, [add(z(0.066), [0.01, 0.128, 0]), add(z(0.076), [-0.018, 0.05, 0]), add(z(0.08), [0.022, 0.0, 0]), add(z(0.076), [-0.012, -0.05, 0]), add(z(0.066), [0.02, -0.125, 0])], 0.0055, pit);
+      scratch(CHEST, [add(z(0.08), [0.022, 0, 0]), add(z(0.07), [0.09, 0.05, 0]), add(z(0.064), [0.13, 0.045, 0])], 0.0045, pit);
+      // Fios soltos na borda de baixo.
+      sparks(LOIN, [0.12, -0.44, 0.35], 0.1);
     }
-    // ── Livores, podridão e sangue ────────────────────────────────────────
-    c.stain(PAUNCH, [0.3, -0.42, 0.34], 0.24, livid, 0.85);
-    c.stain(PAUNCH, [-0.34, -0.36, 0.3], 0.2, livid, 0.8);
-    c.stain(PAUNCH, [0.36, -0.08, 0.4], 0.17, rot, 0.75);
-    c.stain(PAUNCH, [-0.33, -0.02, 0.42], 0.13, rot, 0.6);
-    c.stain(LOIN, [0.44, -0.1, 0.0], 0.18, livid, 0.7);
-    c.stain(LOIN, [-0.42, 0.0, 0.1], 0.13, rot, 0.6);
-    c.stain(CHEST, [-0.44, 0.44, 0.08], 0.15, livid, 0.65);
-    c.stain(CHEST, [0.2, 0.62, -0.28], 0.2, livid, 0.7);
-    c.stain(CHEST, [-0.25, 0.3, -0.34], 0.2, rot, 0.6);
-    for (const [x, y, r] of [[-0.1, -0.5, 0.17], [0.12, -0.52, 0.16], [0.0, 0.2, 0.09], [0.16, -0.24, 0.1], [-0.17, -0.2, 0.09]] as const) c.stain(PAUNCH, [x, y, front(x, y) + 0.01], r, clot, 0.92);
-    c.stain(NECK, [0.02, 0.56, 0.36], 0.14, clot, 0.9);
-    c.stain(CHEST, [0.03, 0.42, 0.26], 0.19, dry, 0.92);
-    c.stain(CHEST, [0.0, 0.24, 0.3], 0.17, clot, 0.85);
-    c.stain(CHEST, [0.12, 0.33, 0.27], 0.09, clot, 0.8);
-    c.stain(LOIN, [0, -0.2, -0.38], 0.3, livid, 0.7);
-    c.stain(CHEST, [0.42, 0.7, -0.16], 0.18, rot, 0.6);
-    c.stain(CHEST, [-0.24, 0.93, -0.12], 0.16, dry, 0.85);
-    // Correias do antigo colete da segurança: só sobraram as costas e os ombros.
-    for (const path of [
-      [[-0.36, 0.86, 0.03], [-0.38, 0.72, 0.13], [-0.41, 0.52, 0.18], [-0.45, 0.32, 0.17], [-0.48, 0.14, 0.05]],
-      [[-0.36, 0.86, 0.03], [-0.34, 0.88, -0.14], [-0.24, 0.72, -0.38], [0.0, 0.44, -0.4], [0.28, 0.14, -0.36], [0.44, 0.02, -0.2]],
-      [[0.36, 0.84, 0.05], [0.34, 0.86, -0.14], [0.24, 0.7, -0.38], [0.0, 0.44, -0.4], [-0.28, 0.14, -0.36], [-0.44, 0.02, -0.2]],
-    ] as V3[][]) {
-      const line = new T.CatmullRomCurve3(path.map((p) => new T.Vector3(...p)));
-      straps.push(line.getPoints(28).map((p, n) => {
-        const d = new T.Vector3(p.x * 0.6, Math.max(0, p.y - 0.5) * 1.2, p.z + 0.08).normalize().multiplyScalar(0.24);
-        const hit = c.touch(CHEST, [p.x + d.x, p.y + d.y, p.z + d.z], [p.x - d.x, p.y - d.y, p.z - d.z]);
-        const side = d.clone().cross(line.getTangent(n / 28)).setLength(0.02);
-        return { at: hit, side: side.toArray() };
-      }));
-    }
-    // Junta justa: de braço erguido, o flanco não pode ir atrás dele.
-    c.bake(0.0148, 0.0012, 14, 0.026);
-  }
 
-  function entrails(c: Clay) {
-    // ── Dentro dele: o que não cabe mais empurra para fora ────────────────
-    const rnd = dice(0x51f1);
-    c.mass(PAUNCH, [-0.055, 0.06, 0.36], [0.085, 0.075, 0.1], liver, { k: 0.02, turn: [0, 0, 0.4] });
-    c.mass(PAUNCH, [0.075, 0.045, 0.38], [0.06, 0.055, 0.08], meat, { k: 0.02 });
-    // Voltas soltas, cada uma para um lado, umas por cima das outras.
-    for (let i = 0; i < 15; i++) {
-      const u = i / 14,
-        cy = 0.03 - 0.37 * u + 0.03 * (rnd() - 0.5),
-        cx = (rnd() - 0.5) * 0.15 * (0.6 + u),
-        spin = rnd() * Math.PI,
-        long = 0.075 + 0.045 * rnd(),
-        r = 0.021 + 0.015 * rnd(),
-        deep = -0.062 + 0.05 * rnd() + (i % 3 === 0 ? 0.02 : 0);
-      coil(c, PAUNCH, [-1.2, -0.75, -0.2, 0.35, 0.85, 1.2].map((v, j): V3 => {
-        const bow = 0.034 * Math.sin(v * 2.6 + i),
-          x = cx + Math.cos(spin) * v * long - Math.sin(spin) * bow,
-          y = cy + Math.sin(spin) * v * long * 0.75 + Math.cos(spin) * bow;
-        return [x, y, front(cx, cy) + deep - 0.065 * v * v + 0.012 * Math.sin(j * 2 + i)];
-      }), r, [gut, bile, gut, raw, gut][i % 5], 0.005);
-    }
-    for (let i = 0; i < 6; i++) {
-      const x = (rnd() - 0.5) * 0.12,
-        y = -0.02 - 0.28 * rnd();
-      for (let n = 0; n < 5; n++) c.mass(PAUNCH, [x + (rnd() - 0.5) * 0.04, y + (rnd() - 0.5) * 0.04, front(x, y) - 0.05 + 0.014 * rnd()], [0.008 + 0.007 * rnd(), 0.008 + 0.005 * rnd(), 0.01], i % 3 ? fat : liver, { k: 0.01 });
-    }
-    ropes.forEach(({ a, b, fall, r }, i) => {
-      const s = i % 2 ? 1 : -1;
-      coil(c, a, [[-s * 0.03, 0.1, -0.1], [s * 0.016, 0.04, -0.01], [s * 0.034, -0.05, 0.03], [-s * 0.022, -fall * 0.55, 0.04], [0.006, -fall, 0.03]], r, i % 3 === 2 ? bile : gut, 0.005);
-      if (i % 2) {
-        // Alça inteira.
-        coil(c, b, [[0, 0, 0], [s * 0.034, -0.08, 0.0], [s * 0.012, -0.17, 0.01], [-s * 0.034, -0.13, 0.03], [-s * 0.03, 0.02, 0.03]], r * 0.92, gut, 0.005);
-        c.limb(b, [[-s * 0.03, -0.01, 0.024, 0.006], [-s * 0.004, -0.05, 0.016, 0.004], [s * 0.028, -0.05, 0.006, 0.006]], fat, { k: 0.016 });
-      } else {
-        // Ponta rasgada, escorrendo.
-        coil(c, b, [[0, 0, 0], [-s * 0.018, -0.07, 0.012], [s * 0.014, -0.15, 0.004], [0, -0.21, 0.01]], r * 0.86, bile, 0.005);
-        c.mass(b, [0, -0.218, 0.01], [r * 0.62, 0.02, r * 0.62], pit, { k: 0.006, cut: true });
-        c.limb(b, [[r * 0.6, -0.2, 0.012, 0.008], [r * 0.7, -0.27, 0.014, 0.0035], [r * 0.6, -0.33, 0.012, 0.002]], blood, { k: 0.01 });
+    /** Bloco da cabeça: lona do lado esquerdo, chapa do direito e um olho só. */
+    function skull() {
+      c.solid(HEAD, sheet([[-0.33, 0.0], [-0.35, 0.3], [-0.29, 0.48], [-0.1, 0.53], [0.17, 0.52], [0.31, 0.4], [0.35, 0.18], [0.33, -0.01], [0.18, -0.03], [-0.2, -0.03]], 0.34, [0, 0, -0.01], [0, 0, 0], 0.035), dark);
+      c.solid(HEAD, sheet([[-0.26, 0.06], [-0.28, 0.3], [-0.2, 0.44], [0.18, 0.46], [0.27, 0.3], [0.25, 0.05]], 0.14, [0, 0, -0.23], [0, 0, 0], 0.03), iron);
+      // Chapa do rosto: a borda da esquerda é um rasgo.
+      c.solid(HEAD, sheet([[-0.06, 0.5], [0.0, 0.42], [-0.05, 0.33], [0.03, 0.24], [-0.09, 0.12], [-0.03, 0.05], [-0.14, 0.0], [0.33, 0.01], [0.345, 0.18], [0.3, 0.38], [0.17, 0.5]], 0.045, [0, 0, 0.185], [0, 0, 0], 0.012), iron);
+      c.solid(HEAD, box(0.03, 0.3, 0.26, [0.35, 0.18, 0.02], [0, 0, 0.05]), iron);
+      for (let i = 0; i < 3; i++) c.solid(HEAD, box(0.13, 0.014, 0.012, [0.235, 0.06 + i * 0.035, 0.212], [0, 0, 0.06]), pit);
+      scratch(HEAD, [[0.1, 0.5, 0.214], [0.13, 0.44, 0.214], [0.12, 0.4, 0.214], [0.2, 0.37, 0.214]], 0.005, pit);
+      c.solid(HEAD, sheet([[0, 0], [0.05, 0.02], [0.09, -0.02], [0.05, -0.05], [0.02, -0.02]], 0.014, [0.2, 0.47, 0.205], [0, 0, 0], 0), pit);
+      for (const [x, y] of [[0.3, 0.33], [0.31, 0.19], [0.05, 0.03]] as const) bolt(HEAD, [x, y, 0.213]);
+      // Lona esticada por cima do outro lado, rasgada na borda.
+      const rows = 12;
+      for (let i = 0; i < rows; i++) {
+        const y = 0.0 + i * 0.045,
+          top = Math.max(0, y - 0.36),
+          edge = [-0.12, -0.05, -0.02, -0.06, -0.08, 0.0, 0.02, -0.02, -0.05, 0.0, -0.03, -0.08][i];
+        c.limb(HEAD, [[edge, y, 0.207, 0.02], [-0.16, y - 0.006, 0.212, 0.026], [-0.31 + top * 0.5, y, 0.17, 0.034], [-0.355 + top * 0.8, y, 0.03, 0.03], [-0.32 + top * 0.8, y, -0.15, 0.028]], canvas, { k: 0.05, smooth: 2 });
       }
-      c.stain(b, [0, -0.17, 0.01], 0.09, blood, 0.85);
-      c.stain(a, [0, -fall * 0.4, 0.04], 0.07, i % 2 ? livid : blood, 0.7);
-    });
-    c.stain(PAUNCH, [0.03, -0.3, front(0, -0.3)], 0.1, clot, 0.8);
-    c.stain(PAUNCH, [-0.05, -0.08, front(0, -0.08)], 0.06, livid, 0.7);
-    c.bake(0.0098, 0.0007, 40, 0.02);
-  }
+      c.limb(HEAD, [[-0.07, 0.52, 0.16, 0.026], [-0.2, 0.5, 0.1, 0.034], [-0.22, 0.5, -0.12, 0.03]], canvas, { k: 0.04 });
+      c.stain(HEAD, [-0.12, 0.08, 0.22], 0.14, oily, 0.9);
+      c.stain(HEAD, [-0.33, 0.4, 0.06], 0.12, oily, 0.6);
+      c.bake(n(0.026, 0.017, 0.011), 0.0016, 40, 0.02);
+      stitches(HEAD, [[-0.02, 0.5, 0.235], [0.015, 0.42, 0.236], [-0.03, 0.34, 0.236]], n(2, 3, 4), 0.03, 0.002);
+      stitches(HEAD, [[-0.03, 0.12, 0.236], [-0.07, 0.07, 0.236], [-0.13, 0.02, 0.236]], n(2, 3, 4), 0.03, 0.002);
+      // ── A câmera ────────────────────────────────────────────────────────
+      const eye: V3 = [-0.075, 0.275, 0.2],
+        z = (d: number): V3 => [eye[0], eye[1], eye[2] + d],
+        around = n(18, 30, 44);
+      c.solid(HEAD, disc(0.215, 0.09, z(0.045), around, 0.2), iron);
+      c.solid(HEAD, hoop(0.187, 0.024, z(0.088), around), steel);
+      c.solid(HEAD, disc(0.17, 0.01, z(0.082), around), pit);
+      bolts(HEAD, z(0.112), 0.19, n(5, 7, 8), 0.012, 0.6);
+      c.solid(HEAD, disc(0.152, 0.008, z(0.088), around), lit(0x5c0603, EYE));
+      c.solid(HEAD, hoop(0.137, 0.0085, z(0.095), around), lit(0xff2412, EYE));
+      c.solid(HEAD, hoop(0.108, 0.0065, z(0.098), around), lit(0xd01408, EYE));
+      c.solid(HEAD, knob(z(0.088), 0.086, 0.086, 0.03, n(10, 16, 22)), lit(0x9c0d06, EYE));
+      c.solid(HEAD, disc(0.042, 0.012, z(0.118), n(10, 16, 22)), lit(0xff3a1c, EYE));
+      c.solid(HEAD, disc(0.017, 0.01, z(0.127), n(8, 12, 16)), lit(0xffc9ae, EYE));
+      // Vidro rachado e a íris trincada.
+      const crack = (points: [number, number][], r: number) => scratch(HEAD, points.map(([x, y]): V3 => add(z(0.131 - 0.028 * Math.min(1, Math.hypot(x, y) / 0.12)), [x, y, 0])), r, pit);
+      crack([[0.026, 0.15], [0.016, 0.07], [0.04, 0.045], [0.022, 0.012], [0.05, -0.035], [0.03, -0.09], [0.052, -0.14]], 0.0042);
+      crack([[0.016, 0.07], [-0.04, 0.06], [-0.075, 0.09], [-0.13, 0.075]], 0.0036);
+      crack([[0.05, -0.035], [-0.02, -0.055], [-0.06, -0.09], [-0.07, -0.135]], 0.0036);
+      crack([[0.04, 0.045], [0.09, 0.07], [0.135, 0.065]], 0.0034);
+      crack([[0.05, -0.035], [0.1, -0.04], [0.15, -0.075]], 0.0034);
+      // Pálpebras de chapa: a da direita em pé e acesa, a da esquerda caída.
+      const lid = (p: V3, long: number, turn: number, tone: Tone) => {
+        const way = (x: number, y: number, d: number): V3 => add(p, [x * Math.cos(turn) - y * Math.sin(turn), x * Math.sin(turn) + y * Math.cos(turn), d]);
+        c.solid(HEAD, sheet([[-long / 2, -0.042], [-long / 2 + 0.01, 0.045], [long / 2 - 0.02, 0.04], [long / 2 + 0.012, -0.01], [long / 2 - 0.006, -0.04]], 0.07, p, [0, 0, turn], 0.01), dark);
+        c.solid(HEAD, box(long * 0.76, 0.02, 0.012, way(0.004, 0, 0.036), [0, 0, turn]), tone);
+      };
+      lid([0.17, 0.485, 0.31], 0.4, 0.4, lit(0xff2412, CORE));
+      lid([-0.265, 0.355, 0.32], 0.31, -0.72, dead);
+      // Óleo escorrendo do olho.
+      for (const [x, l] of [[-0.05, 0.2], [0.005, 0.15], [0.05, 0.11]] as const) c.fang(HEAD, [[eye[0] + x, 0.13, 0.285, 0.011], [eye[0] + x + 0.003, 0.13 - l * 0.6, 0.262, 0.008], [eye[0] + x + 0.004, 0.13 - l, 0.262, 0.0105]], oil, n(4, 6, 7));
+      // Dobradiça boa, à direita; à esquerda sobraram os fios.
+      c.solid(HEAD, disc(0.06, 0.1, [0.335, -0.02, 0.13], n(10, 16, 22)), iron);
+      bolt(HEAD, [0.335, -0.02, 0.188], 0.03);
+      scratch(HEAD, [[-0.33, 0.0, 0.14], [-0.36, -0.05, 0.17], [-0.32, -0.09, 0.19], [-0.35, -0.13, 0.18]], 0.0055, crimson);
+      scratch(HEAD, [[-0.3, 0.0, 0.17], [-0.32, -0.04, 0.21], [-0.29, -0.08, 0.2]], 0.005, gold);
+      sparks(HEAD, [-0.33, -0.07, 0.2], 0.1, [-0.5, 0, 0.5]);
+      // Cabo solto do lado direito da cabeça.
+      cable(HEAD, [[0.2, 0.47, 0.13], [0.28, 0.56, 0.14], [0.4, 0.5, 0.12], [0.42, 0.34, 0.1]], 0.012, crimson);
+      // ── Arcada de cima: duas fileiras de aço, da ferrugem à ponta ────────
+      const lip = (x: number) => 0.245 - 0.9 * x * x;
+      cable(HEAD, [-0.31, -0.16, 0, 0.16, 0.31].map((x): V3 => [x, -0.012, lip(x)]), 0.024, iron);
+      const fronts = n(9, 11, 11);
+      for (let i = 0; i < fronts; i++) {
+        const u = (i / (fronts - 1)) * 2 - 1,
+          x = u * 0.3,
+          l = 0.17 + 0.05 * Math.sin(i * 2.7 + 1) - 0.03 * u * u,
+          z0 = lip(x) + 0.008;
+        tooth(HEAD, [x, -0.02, z0], [x + 0.012 * Math.sin(i * 1.9), -0.02 - l, z0 + 0.012], 0.03);
+      }
+      const backs = n(6, 9, 10);
+      for (let i = 0; i < backs; i++) {
+        const x = ((i + 0.5) / backs) * 0.54 - 0.27,
+          l = 0.21 + 0.05 * Math.sin(i * 3.1);
+        tooth(HEAD, [x, -0.02, lip(x) - 0.05], [x * 0.96, -0.02 - l, lip(x) - 0.045], 0.024);
+      }
+      // ── Goela: a boca é um triturador ───────────────────────────────────
+      c.solid(HEAD, box(0.5, 0.26, 0.03, [0, -0.13, -0.1]), pit);
+      c.solid(HEAD, disc(0.115, 0.01, [-0.01, -0.1, 0.015], n(12, 18, 24)), lit(0xff2410, MAW));
+      for (const [r, d, shift] of [[0.165, 0.035, 0], [0.14, 0.0, 0.2]] as const) {
+        const ring: [number, number][] = [],
+          count = n(9, 12, 14);
+        for (let i = 0; i < count; i++) {
+          const a = shift + (i / count) * Math.PI * 2,
+            b = a + (0.5 / count) * Math.PI * 2;
+          ring.push([Math.cos(a) * r, Math.sin(a) * r], [Math.cos(b) * r * 0.7, Math.sin(b) * r * 0.7]);
+        }
+        // Coroa de lâminas: dentes para dentro, girando em volta da luz.
+        for (let i = 0; i < count; i++) {
+          const a = shift + (i / count) * Math.PI * 2,
+            to = a + 0.35;
+          c.solid(MILL, rod([Math.cos(a) * r, Math.sin(a) * r, d], [Math.cos(to) * r * 0.42, Math.sin(to) * r * 0.42, d + 0.012], 0.026, 0.002, 4), i % 3 ? blade : rust);
+        }
+        c.solid(MILL, hoop(r, 0.018, [0, 0, d], n(12, 18, 24)), iron);
+      }
+    }
+    /** Dente de aço: ferrugem na raiz e ponta limpa. */
+    function tooth(id: number, from: V3, to: V3, r: number) {
+      const m: V3 = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2 + 0.008];
+      c.fang(id, [[...from, r], [...m, r * 0.72], [...to, 0.0015]] as unknown as Bead[], blade, n(4, 5, 7));
+      if (detail) c.solid(id, rod(from, [from[0] * 0.7 + to[0] * 0.3, from[1] * 0.7 + to[1] * 0.3, from[2] * 0.7 + to[2] * 0.3 + 0.004], r * 1.08, r * 0.5, 6), rust);
+    }
 
-  /** Um dente de gente: coroa de cantos gastos, mais larga embaixo. */
-  function crown(at: V3, w: number, h: number, d: number, yaw: number, lean: number) {
-    const geo = new T.BoxGeometry(1, 1, 1, 3, 3, 3),
-      p = geo.attributes.position,
-      v = new T.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      const round = 0.5 / Math.max(1e-4, Math.pow(Math.abs(v.x) ** 4 + Math.abs(v.y) ** 4 + Math.abs(v.z) ** 4, 0.25)),
-        edge = Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) * 2;
-      v.multiplyScalar(1 + (round * 1.0 - 1) * edge * 0.8);
-      const root = 1 - 0.2 * (0.5 + v.y);
-      p.setXYZ(i, v.x * w * root, v.y * h, v.z * d * (1.15 - 0.3 * (0.5 - v.y)));
+    /** Queixo: pendurado só pela dobradiça da direita. */
+    function mandible() {
+      const p = (x: number, y: number, z: number): V3 => [x - HINGE[0], y - HINGE[1], z - HINGE[2]],
+        lip = (x: number) => 0.215 - 0.9 * x * x;
+      c.solid(JAW, sheet([[-0.3, -0.14], [-0.33, -0.22], [-0.24, -0.36], [0.2, -0.37], [0.31, -0.24], [0.3, -0.13], [0.2, -0.16], [-0.2, -0.17]], 0.06, p(0, 0, 0.19), [0, 0, 0], 0.014), iron);
+      c.solid(JAW, sheet([[-0.28, -0.2], [-0.2, -0.36], [0.18, -0.36], [0.27, -0.22]], 0.2, p(0, 0, 0.06), [0, 0, 0], 0.02), dark);
+      // Ramo da direita, inteiro até a dobradiça; o da esquerda parou no meio.
+      c.solid(JAW, sheet([[0.0, 0.03], [0.16, -0.1], [0.19, -0.26], [0.08, -0.26], [-0.05, -0.02]], 0.05, p(0.325, 0, 0.02), [0, -Math.PI / 2, 0], 0.01), iron);
+      c.solid(JAW, sheet([[0.1, -0.12], [0.13, -0.08], [0.15, -0.14], [0.19, -0.1], [0.19, -0.27], [0.08, -0.27]], 0.045, p(-0.32, 0, 0.02), [0, -Math.PI / 2, 0], 0.008), dark);
+      for (let i = 0; i < 2; i++) c.solid(JAW, box(0.3, 0.01, 0.012, p(0.06, -0.285 - i * 0.03, 0.222), [0, 0, 0.03]), pit);
+      // Remendo de lona no canto esquerdo do queixo.
+      c.solid(JAW, sheet([[-0.335, -0.13], [-0.34, -0.23], [-0.25, -0.375], [-0.1, -0.38], [-0.13, -0.29], [-0.19, -0.27], [-0.17, -0.2], [-0.23, -0.15]], 0.03, p(0, 0, 0.226), [0, 0, 0], 0.008), canvas);
+      stitches(JAW, [p(-0.17, -0.21, 0.24), p(-0.17, -0.27, 0.24), p(-0.12, -0.33, 0.24)], n(2, 3, 4), 0.026, 0.004);
+      const outer = n(8, 10, 11);
+      for (let i = 0; i < outer; i++) {
+        const x = (i / (outer - 1)) * 0.5 - 0.25,
+          l = 0.075 + 0.02 * Math.sin(i * 2.2);
+        tooth(JAW, p(x, -0.16, lip(x) + 0.02), p(x, -0.16 + l, lip(x) + 0.035), 0.02);
+      }
+      const inner = n(6, 8, 9);
+      for (let i = 0; i < inner; i++) {
+        const x = (i / (inner - 1)) * 0.42 - 0.21,
+          l = 0.15 + 0.035 * Math.sin(i * 2.9 + 1);
+        tooth(JAW, p(x, -0.16, lip(x) - 0.03), p(x * 0.97, -0.16 + l, lip(x) - 0.02), 0.024);
+      }
     }
-    geo.rotateZ(lean).rotateY(yaw).translate(at[0], at[1], at[2]);
-    geo.computeVertexNormals();
-    return geo;
-  }
 
-  function skull(c: Clay) {
-    // ── Crânio: a pele secou em cima do osso ──────────────────────────────
-    c.mass(HEAD, [0, 0.08, -0.034], [0.101, 0.106, 0.134], skin, { k: 0.05 });
-    c.mass(HEAD, [0, 0.058, 0.044], [0.09, 0.076, 0.078], skin, { k: 0.045 });
-    c.mass(HEAD, [0, -0.034, 0.046], [0.062, 0.068, 0.07], skin, { k: 0.034 });
-    c.mass(HEAD, [0, -0.03, -0.07], [0.094, 0.08, 0.09], skin, { k: 0.05 });
-    for (const s of sides) {
-      // Sobrancelha pesada, caída para o meio, e a maçã do rosto saltada no osso.
-      c.limb(HEAD, [[s * 0.012, 0.024, 0.119, 0.015], [s * 0.046, 0.036, 0.112, 0.0185], [s * 0.084, 0.03, 0.074, 0.019], [s * 0.096, 0.004, 0.038, 0.014]], skin, { k: 0.026, smooth: 3 });
-      c.limb(HEAD, [[s * 0.03, -0.036, 0.106, 0.013], [s * 0.064, -0.032, 0.088, 0.0185], [s * 0.09, -0.018, 0.044, 0.016], [s * 0.098, -0.002, -0.01, 0.014]], pale, { k: 0.026, smooth: 3 });
-      c.mass(HEAD, [s * 0.122, 0.054, 0.036], [0.028, 0.036, 0.046], skin, { k: 0.036, cut: true });
-      // Bochecha: do lado inteiro, pele murcha; do outro, só o músculo.
-      c.mass(HEAD, [s * 0.066, -0.066, 0.02], [0.03, 0.054, 0.046], s > 0 ? meat : skin, { k: 0.026 });
-      c.mass(HEAD, [s * 0.1, -0.06, 0.05], [0.022, 0.03, 0.044], livid, { k: 0.034, cut: true });
-      // Órbita funda.
-      c.mass(HEAD, [s * 0.044, 0.0, 0.14], [0.029, 0.0205, 0.05], livid, { k: 0.018, cut: true, turn: [0, s * 0.25, -s * 0.24] });
-      for (let i = 0; i < 2; i++) c.limb(HEAD, [[s * 0.006, 0.07 + i * 0.026, 0.126 - i * 0.006, 0.0018], [s * 0.04, 0.08 + i * 0.022, 0.112 - i * 0.004, 0.002], [s * 0.068, 0.074 + i * 0.02, 0.086 - i * 0.002, 0.0012]], livid, { k: 0.008, cut: true, smooth: 2 });
-      c.limb(HEAD, [[s * 0.004, 0.052, 0.13, 0.0024], [s * 0.009, 0.02, 0.137, 0.0032]], livid, { k: 0.008, cut: true });
-    }
-    // Nariz: cortado fora. Sobraram a ponta do osso e o buraco em forma de pera.
-    c.limb(HEAD, [[0, 0.026, 0.12, 0.012], [0.001, 0.006, 0.127, 0.0105], [0.001, -0.004, 0.13, 0.0075]], skin, { k: 0.016, smooth: 3 });
-    for (const s of sides) {
-      c.limb(HEAD, [[s * 0.004, -0.01, 0.134, 0.0064], [s * 0.0092, -0.034, 0.128, 0.0098]], raw, { k: 0.006, cut: true });
-      c.limb(HEAD, [[s * 0.0044, -0.014, 0.125, 0.0052], [s * 0.0088, -0.034, 0.119, 0.0078]], pit, { k: 0.004, cut: true });
-      // O que restou da cartilagem.
-      c.limb(HEAD, [[s * 0.0125, -0.014, 0.119, 0.0036], [s * 0.0195, -0.031, 0.117, 0.0042], [s * 0.017, -0.045, 0.118, 0.0034]], raw, { k: 0.01, smooth: 2 });
-    }
-    c.limb(HEAD, [[0, -0.01, 0.124, 0.0018], [0.0008, -0.042, 0.123, 0.0022]], bone, { k: 0.003 });
-    // ── Sem lábios: a arcada inteira, gengiva e raiz à mostra ─────────────
-    c.mass(HEAD, [0, -0.112, 0.07], [0.054, 0.034, 0.09], pit, { k: 0.007, cut: true });
-    // Do lado da carne viva o rasgo sobe até a dobradiça.
-    c.mass(HEAD, [0.066, -0.094, 0.06], [0.03, 0.03, 0.056], pit, { k: 0.008, cut: true });
-    c.mass(HEAD, [-0.058, -0.104, 0.07], [0.024, 0.024, 0.04], pit, { k: 0.008, cut: true });
-    const arch = (a: number, r: number, y: number, back: number): V3 => [Math.sin(a) * 0.0505, y, back + Math.cos(a) * 0.059 + r];
-    for (let i = -7; i < 7; i++) {
-      const p = arch(i * 0.193, 0, -0.077, 0.06),
-        q = arch((i + 1) * 0.193, 0, -0.077, 0.06);
-      c.limb(HEAD, [[p[0], p[1], p[2] - 0.006, 0.0088], [q[0], q[1], q[2] - 0.006, 0.0088]], gum, { k: 0.008 });
-      // Raiz de cada dente marcando a gengiva.
-      const g = arch((i + 0.5) * 0.193, 0.002, -0.076, 0.06);
-      c.limb(HEAD, [[g[0], g[1] + 0.012, g[2] - 0.006, 0.0026], [g[0], g[1] - 0.006, g[2] - 0.001, 0.0046]], gum, { k: 0.004 });
-    }
-    for (let i = 0; i < 11; i++) {
-      // A pele acaba em farrapos por cima da gengiva.
-      const u = (i + 0.5) / 11,
-        x = -0.054 + u * 0.112,
-        z = 0.119 - 9.5 * x * x,
-        y = -0.057 - 5 * Math.max(0, -x) ** 2,
-        l = 0.006 + 0.012 * Math.abs(Math.sin(i * 2.4));
-      c.limb(HEAD, [[x, y + 0.006, z - 0.002, 0.0056], [x + 0.003 * Math.sin(i * 3), y - l * 0.5, z + 0.002, 0.0034], [x + 0.004 * Math.sin(i * 3), y - l, z + 0.001, 0.0014]], i % 3 === 1 ? raw : skin, { k: 0.008 });
-    }
-    // Pálpebras murchas do olho morto; por baixo, a pele despencou.
-    c.limb(HEAD, [[0.021, -0.001, 0.117, 0.0042], [0.044, 0.0085, 0.1225, 0.0056], [0.068, 0.004, 0.103, 0.0044]], livid, { k: 0.009, smooth: 3 });
-    c.limb(HEAD, [[0.0215, -0.006, 0.116, 0.0036], [0.044, -0.0175, 0.117, 0.0048], [0.068, -0.005, 0.101, 0.0038]], livid, { k: 0.008, smooth: 3 });
-    c.limb(HEAD, [[0.023, -0.0035, 0.1165, 0.0014], [0.044, -0.0128, 0.1205, 0.0016], [0.066, -0.003, 0.1045, 0.0014]], raw, { k: 0.0025, smooth: 3 });
-    // Carne inchada onde a câmera foi enfiada.
-    for (let i = 0; i < 13; i++) {
-      const a = (i / 13) * Math.PI * 2;
-      c.mass(HEAD, [-0.044 + Math.sin(a) * 0.0215, 0.001 + Math.cos(a) * 0.0195, 0.117 - 0.012 * Math.max(0, -Math.sin(a))], [0.0078 + 0.0022 * Math.sin(i * 2.3), 0.0072, 0.0088 + 0.002 * Math.cos(i * 1.9)], i % 3 ? raw : livid, { k: 0.01 });
-    }
-    // Orelhas: só os tocos. Por um deles entra o fio.
-    for (const s of sides) for (let i = 0; i < 5; i++) c.mass(HEAD, [s * (0.104 + 0.002 * Math.sin(i * 2)), 0.016 - i * 0.01, -0.012 + 0.006 * Math.sin(i * 2)], [0.0085, 0.0075, 0.0085], i % 2 ? raw : livid, { k: 0.007 });
-    for (const s of sides) c.mass(HEAD, [s * 0.114, -0.004, -0.006], [0.01, 0.0075, 0.006], pit, { k: 0.004, cut: true });
-    // Couro cabeludo aberto e grampeado.
-    const cut: V3[] = [[-0.1, 0.105, 0.025], [-0.05, 0.128, 0.09], [0.02, 0.135, 0.1], [0.075, 0.135, 0.04]],
-      cutAt = cut.map((p) => c.touch(HEAD, add(p, [p[0] * 0.6, 0.06, p[2] * 0.6]), [0, 0.04, 0]));
-    c.limb(HEAD, cutAt.map((p): Bead => [p[0], p[1], p[2], 0.0052]), blood, { k: 0.006, cut: true, smooth: 3 });
-    seam(c, HEAD, cut, [0, 0.55, 0.8], steel, { n: 13, wide: 0.0078, r: 0.0013, gap: 0.08 });
-    // Cabelo ralo, colado de gordura.
-    const rnd = dice(0x2b1d);
-    for (let i = 0; i < 46; i++) {
-      const a = -2.0 + (i / 45) * 4.0 + (rnd() - 0.5) * 0.3,
-        away = Math.PI + a,
-        path: V3[] = [];
-      let bend = (rnd() - 0.5) * 0.5;
-      for (let j = 0; j < 7; j++) {
-        const down = 0.35 + j * (0.24 + 0.05 * rnd()),
-          b = away + bend * j * 0.2,
-          d = new T.Vector3(Math.sin(b) * Math.sin(down), Math.cos(down), Math.cos(b) * Math.sin(down) * 1.2);
-        bend += (rnd() - 0.5) * 0.25;
-        const hit = c.touch(HEAD, [d.x * 0.24, 0.05 + d.y * 0.24, -0.02 + d.z * 0.26], [0, 0.04, -0.02]);
-        path.push(add(hit, [d.x * 0.001, d.y * 0.001, d.z * 0.001]));
-        if (hit[1] < -0.02 - 0.05 * rnd()) break;
+    function arms() {
+      sides.forEach((s, i) => {
+        const el: V3 = add(ELBOW[i], [-SHOULDER[i][0], -SHOULDER[i][1], -SHOULDER[i][2]]),
+          wr: V3 = add(WRIST[i], [-ELBOW[i][0], -ELBOW[i][1], -ELBOW[i][2]]),
+          along = (v: V3, u: number, x = 0, z = 0): V3 => [v[0] * u + x, v[1] * u, v[2] * u + z],
+          round = n(7, 10, 14);
+        // Manga de lona até quase o cotovelo, com o ferro aparecendo embaixo.
+        c.limb(ARM[i], [[0, 0, 0, 0.12], [...along(el, 0.35, s * 0.02), 0.128], [...along(el, 0.72), 0.108]] as unknown as Bead[], i ? canvas : navy, { k: 0.05, smooth: 2 });
+        c.limb(ARM[i], [[...along(el, 0.2, s * 0.05, 0.05), 0.05], [...along(el, 0.55, -s * 0.01, 0.07), 0.045]] as unknown as Bead[], i ? faded : navy, { k: 0.05 });
+        if (i) {
+          // Antebraço da marreta: também de lona, amarrada no punho.
+          c.limb(FORE[1], [[...along(wr, 0.16), 0.08], [...along(wr, 0.45, 0.01, 0.01), 0.1], [...along(wr, 0.78), 0.078]] as unknown as Bead[], canvas, { k: 0.05, smooth: 2 });
+          c.stain(FORE[1], along(wr, 0.7), 0.1, oily, 0.8);
+        }
+        c.stain(ARM[i], along(el, 0.7), 0.12, oily, 0.75);
+        c.bake(n(0.034, 0.022, 0.0145), 0.002, 30, 0.03);
+        for (let k = 0; k < n(5, 7, 9); k++) {
+          const a = (k / n(5, 7, 9)) * Math.PI * 2,
+            q = along(el, 0.68, Math.cos(a) * 0.1, Math.sin(a) * 0.1);
+          c.solid(ARM[i], rod(q, add(q, [Math.cos(a) * 0.012, -0.07 - 0.05 * rnd(), Math.sin(a) * 0.012]), 0.036, 0.001, 4), i ? canvas : navy);
+        }
+        gash(ARM[i], along(el, 0.38, s * 0.02, 0.135), 0.062, [0.1, s * 0.15, s * 0.4]);
+        c.solid(ARM[i], rod(along(el, 0.6), el, 0.05, 0.045, round), iron);
+        c.solid(ARM[i], rod(along(el, 0.5, -s * 0.06, 0.05), along(el, 0.97, -s * 0.055, 0.05), 0.017, 0.017, 6), steel);
+        c.solid(FORE[i], disc(0.088, 0.13, [0, 0, 0.005], n(10, 16, 24)), iron);
+        c.solid(FORE[i], disc(0.05, 0.02, [0, 0, 0.076], n(8, 12, 18)), steel);
+        bolt(FORE[i], [0, 0, 0.09], 0.024);
+        if (i) {
+          c.solid(FORE[1], rod([0, 0, 0], along(wr, 1), 0.042, 0.04, round), steel);
+          gash(FORE[1], along(wr, 0.45, 0.015, 0.108), 0.05, [-0.25, 0.1, 0.35]);
+          cable(FORE[1], [[0.02, -0.02, 0.07], [0.12, -0.16, 0.05], [0.12, -0.36, 0.1], along(wr, 0.95, 0.045, 0.02)], 0.011, gold);
+          return;
+        }
+        // Antebraço da garra: haste nua, grossa em cima, com pistão e cabos.
+        c.solid(FORE[0], rod(along(wr, 0.02), along(wr, 0.55), 0.056, 0.05, round), iron);
+        c.solid(FORE[0], rod(along(wr, 0.5), along(wr, 1), 0.032, 0.032, round), steel);
+        c.solid(FORE[0], rod(along(wr, 0.06, 0.07, 0.02), along(wr, 0.6, 0.055, 0.02), 0.021, 0.021, 7), dark);
+        c.solid(FORE[0], rod(along(wr, 0.55, 0.055, 0.02), along(wr, 0.96, 0.04, 0.015), 0.011, 0.011, 6), steel);
+        cable(FORE[0], [[-0.06, 0.06, 0.02], [-0.13, -0.1, 0.03], [-0.12, -0.36, 0.09], along(wr, 0.98, -0.06, 0.02)], 0.014, red);
+        cable(FORE[0], [[0.02, -0.02, 0.09], [-0.02, -0.16, 0.1], [0.05, -0.36, 0.14], along(wr, 0.97, 0.03, 0.045)], 0.01, gold);
+        cable(ARM[0], [[-0.09, -0.2, 0.02], [-0.19, -0.36, 0], add(el, [-0.06, 0.05, 0.02])], 0.015, red);
+      });
+      // Garra: um bloco de aço e quatro dedos que terminam em faca.
+      c.solid(CLAW, box(0.225, 0.11, 0.1, [0, -0.065, 0]), iron);
+      c.solid(CLAW, box(0.19, 0.03, 0.12, [0, -0.02, 0]), dark);
+      for (const x of [-0.075, 0.075]) bolt(CLAW, [x, -0.07, 0.054], 0.015);
+      for (const { fan, long, root, tip } of fingers) {
+        const x = Math.sin(fan) * long,
+          y = -Math.cos(fan) * long;
+        c.solid(root, knob([0, 0, 0], 0.03, 0.03, 0.03, n(6, 8, 10)), dark);
+        c.solid(root, rod([0, 0, 0], [x, y, 0], 0.024, 0.019, n(5, 7, 9)), steel);
+        c.solid(tip, knob([0, 0, 0], 0.026, 0.026, 0.026, n(6, 8, 10)), dark);
+        c.fang(tip, [[0, 0, 0, 0.022], [fan * 0.035, -0.09, 0.012, 0.021], [fan * 0.02, -0.21, 0, 0.002]], blade, n(4, 5, 7));
       }
-      if (path.length > 2) c.solid(HEAD, tube(path, 0.0008 + 0.0007 * rnd(), 4, path.length * 3), wool);
+      // Punho da marreta: fechado e amarrado com cabo de aço.
+      c.solid(FIST, box(0.1, 0.16, 0.1, [0, 0, 0.075]), iron);
+      c.solid(FIST, box(0.13, 0.14, 0.06, [0, 0, 0.03]), dark);
+      for (let k = 0; k < 4; k++) c.solid(FIST, box(0.12, 0.032, 0.05, [0, -0.057 + k * 0.038, -0.045]), steel);
+      c.solid(FIST, knob([0, 0, REACH], 0.058, 0.058, 0.058, n(7, 10, 14)), dark);
+      for (let k = 0; k < n(3, 4, 5); k++) c.solid(FIST, new T.TorusGeometry(0.083, 0.0085, 5, n(10, 16, 22)).scale(1, 1.05, 1).rotateX(Math.PI / 2 + 0.12 * Math.sin(k * 2)).translate(0, -0.066 + k * (0.132 / n(2, 3, 4)), 0.02), steel);
+      cable(FIST, [[0.02, -0.1, -0.075], [-0.07, -0.04, -0.075], [0.06, 0.02, -0.095], [-0.03, 0.07, -0.085], [0.08, 0.1, -0.02], [0.09, 0.04, 0.09], [0.05, -0.12, 0.13]], 0.0105, crimson);
     }
-    c.stain(HEAD, [-0.05, -0.03, 0.13], 0.036, blood, 0.9);
-    c.stain(HEAD, [-0.058, -0.052, 0.115], 0.024, blood, 0.95);
-    c.stain(HEAD, [0.01, 0.12, 0.09], 0.045, dry, 0.8);
-    c.stain(HEAD, [0.03, 0.075, 0.125], 0.02, dry, 0.75);
-    c.stain(HEAD, [0.045, 0.0, 0.13], 0.034, livid, 0.85);
-    c.stain(HEAD, [-0.045, 0.005, 0.13], 0.042, dry, 0.7);
-    c.stain(HEAD, [0.0, -0.03, 0.14], 0.024, blood, 0.8);
-    c.stain(HEAD, [0.08, -0.06, 0.06], 0.04, blood, 0.75);
-    c.stain(HEAD, [-0.09, 0.06, 0.03], 0.05, livid, 0.55);
-    c.stain(HEAD, [0.1, 0.08, -0.03], 0.06, rot, 0.6);
-    c.bake(0.0049, 0.0004, 60, 0.014);
 
-    // ── Mandíbula solta, papada e língua ──────────────────────────────────
-    const j = (x: number, y: number, z: number, r: number): Bead => [x - HINGE[0], y - HINGE[1], z - HINGE[2], r],
-      jv = (x: number, y: number, z: number): V3 => [x - HINGE[0], y - HINGE[1], z - HINGE[2]];
-    for (const s of sides) {
-      c.limb(JAW, [j(s * 0.091, -0.036, 0.004, 0.0115), j(s * 0.089, -0.092, 0.01, 0.0145), j(s * 0.071, -0.142, 0.054, 0.0145), j(s * 0.036, -0.16, 0.104, 0.0145), j(0, -0.163, 0.117, 0.0155)], s > 0 ? bone : skin, { k: 0.011, smooth: 3 });
-      // Do lado sem pele, o músculo ainda agarra no osso.
-      c.limb(JAW, [j(s * 0.084, -0.07, 0.012, 0.011), j(s * 0.08, -0.118, 0.036, 0.0125), j(s * 0.064, -0.15, 0.066, 0.009)], s > 0 ? meat : skin, { k: 0.012, smooth: 3 });
-      c.mass(JAW, jv(s * 0.045, -0.172, 0.05), [0.038, 0.02, 0.046], s > 0 ? raw : livid, { k: 0.022 });
+    function legs() {
+      sides.forEach((s, i) => {
+        const round = n(7, 10, 14),
+          cloth = i ? navy : canvas,
+          knee: V3 = [s * 0.04, -0.53, 0.12],
+          ankle: V3 = [-s * 0.01, -0.54, -0.1];
+        c.limb(LEG[i], [[-s * 0.02, 0.02, 0, 0.165], [s * 0.02, -0.18, 0.04, 0.17], [s * 0.032, -0.37, 0.085, 0.14]], cloth, { k: 0.05, smooth: 2 });
+        c.limb(LEG[i], [[s * 0.1, -0.06, 0.08, 0.05], [s * 0.02, -0.26, 0.16, 0.045]], cloth, { k: 0.05 });
+        c.stain(LEG[i], [0, -0.38, 0.14], 0.16, oily, 0.7);
+        c.bake(n(0.036, 0.024, 0.016), 0.0022, 28, 0.03);
+        for (let k = 0; k < n(6, 8, 10); k++) {
+          const a = (k / n(6, 8, 10)) * Math.PI * 2,
+            q: V3 = [s * 0.034 + Math.cos(a) * 0.125, -0.38, 0.085 + Math.sin(a) * 0.125];
+          c.solid(LEG[i], rod(q, add(q, [Math.cos(a) * 0.012, -0.08 - 0.06 * rnd(), Math.sin(a) * 0.012]), 0.042, 0.001, 4), cloth);
+        }
+        gash(LEG[i], [s * 0.045, -0.24, 0.212], 0.07, [0.15, s * 0.12, i ? -0.3 : 0.4]);
+        c.solid(LEG[i], rod([s * 0.02, -0.3, 0.06], knee, 0.06, 0.05, round), iron);
+        cable(LEG[i], [[s * 0.13, -0.3, 0.05], [s * 0.19, -0.44, 0.09], [s * 0.1, -0.56, 0.12]], 0.014, i ? gold : red);
+        c.solid(SHIN[i], disc(0.1, 0.13, [0, 0, 0.03], n(10, 16, 24)), iron);
+        c.solid(SHIN[i], disc(0.06, 0.02, [0, 0, 0.1], n(8, 12, 18)), steel);
+        bolt(SHIN[i], [0, 0, 0.115], 0.028);
+        c.solid(SHIN[i], rod([0, 0, 0], [0, -0.32, -0.06], 0.062, 0.058, round), iron);
+        c.solid(SHIN[i], rod([0, -0.28, -0.052], ankle, 0.038, 0.038, round), steel);
+        c.solid(SHIN[i], rod([s * 0.07, -0.05, -0.03], [s * 0.05, -0.48, -0.11], 0.015, 0.015, 6), steel);
+        cable(SHIN[i], [[-s * 0.07, 0, 0.05], [-s * 0.12, -0.16, 0.04], [-s * 0.08, -0.34, -0.02], [-s * 0.05, -0.5, -0.06]], 0.013, i ? red : blue);
+        if (!i) cable(SHIN[0], [[-0.08, 0.02, 0.02], [-0.16, -0.14, 0.05], [-0.11, -0.3, 0.02]], 0.012, red);
+        // Pé: um sino de chapa e três garras.
+        const foot: [number, number][] = [
+          [-0.1, 0.045],
+          [0.1, 0.045],
+          [0.145, SOLE + 0.012],
+          [-0.145, SOLE + 0.012],
+        ];
+        c.solid(PAW[i], sheet(foot, 0.2, [0, 0, 0.0], [-0.18, 0, 0], 0.012), iron);
+        c.solid(PAW[i], box(0.24, 0.03, 0.27, [0, SOLE + 0.016, 0.01]), dark);
+        for (const x of [-0.07, 0.07]) bolt(PAW[i], [x, -0.02, 0.112], 0.015);
+        for (const [x, turn] of [[-0.09, -0.32], [0, 0], [0.09, 0.32]] as const) {
+          const tip = (d: number, y: number): V3 => [x + Math.sin(turn) * d, y, Math.cos(turn) * d];
+          c.fang(TOE[i], [[...tip(-0.03, 0.012), 0.048], [...tip(0.08, 0.014), 0.04], [...tip(0.21, -0.022), 0.004]] as unknown as Bead[], blade, n(5, 6, 8));
+        }
+      });
     }
-    c.mass(JAW, jv(0, -0.178, 0.105), [0.026, 0.016, 0.018], livid, { k: 0.014 });
-    for (let i = -7; i < 7; i++) {
-      const p = arch(i * 0.193, 0, -0.142, 0.057),
-        q = arch((i + 1) * 0.193, 0, -0.142, 0.057);
-      c.limb(JAW, [j(p[0] * 0.95, p[1], p[2] - 0.005, 0.0088), j(q[0] * 0.95, q[1], q[2] - 0.005, 0.0088)], gum, { k: 0.007 });
-      const g = arch((i + 0.5) * 0.193, 0.001, -0.143, 0.057);
-      c.limb(JAW, [j(g[0] * 0.95, g[1] - 0.01, g[2] - 0.003, 0.0026), j(g[0] * 0.95, g[1] + 0.007, g[2], 0.0042)], gum, { k: 0.003 });
-    }
-    // Pele do queixo, rasgada na borda.
-    c.limb(JAW, [j(-0.02, -0.156, 0.116, 0.0056), j(-0.022, -0.176, 0.122, 0.005), j(-0.018, -0.198, 0.118, 0.0022)], livid, { k: 0.008, smooth: 2 });
-    c.mass(JAW, jv(0, -0.138, 0.05), [0.042, 0.011, 0.05], meat, { k: 0.014 });
-    c.limb(JAW, [j(0, -0.13, 0.02, 0.0165), j(0.004, -0.122, 0.06, 0.017), j(0.009, -0.124, 0.09, 0.0135), j(0.012, -0.129, 0.103, 0.0085)], tongue, { k: 0.008, smooth: 3 });
-    c.stain(JAW, jv(0, -0.16, 0.13), 0.046, blood, 0.9);
-    c.stain(JAW, jv(-0.05, -0.17, 0.07), 0.05, livid, 0.7);
-    c.stain(JAW, jv(0.07, -0.15, 0.05), 0.045, blood, 0.7);
-    c.bake(0.0049, 0.0004, 60, 0.011);
-    // ── Dentes de gente, gastos e manchados ───────────────────────────────
-    for (const lower of [false, true])
-      for (let i = -7; i < 7; i++) {
-        const gone = lower ? i === 3 || i === -5 : i === -3 || i === 4;
-        if (gone) continue;
-        const a = (i + 0.5) * 0.193,
-          far = Math.abs(i + 0.5),
-          w = far < 1 ? 0.0122 : far < 5 ? 0.0112 : 0.0118,
-          h = (far > 2 && far < 3 ? 0.031 : 0.0265) * (0.8 + 0.35 * rnd()),
-          p = arch(a, 0.001, (lower ? -0.139 : -0.079) + (lower ? 0.5 : -0.5) * h, lower ? 0.057 : 0.06);
-        const geo = crown([0, 0, 0], w, h, far > 4 ? 0.011 : 0.0074, 0, (rnd() - 0.5) * 0.14);
-        if (lower) geo.rotateX(Math.PI);
-        geo.rotateY(a * 0.92 + (rnd() - 0.5) * 0.2).translate(...((lower ? jv(p[0] * 0.95, p[1], p[2]) : p) as [number, number, number]));
-        c.solid(lower ? JAW : HEAD, geo, rnd() < 0.36 ? brown : tooth);
-      }
-    // ── Olho morto: leitoso, meio coberto, parado um pouco para o lado ────
-    c.solid(HEAD, knob([0.044, -0.004, 0.0985], 0.0186, 0.0184, 0.0184, 22), milk);
-    c.solid(HEAD, knob([0.0452, -0.0042, 0.1149], 0.0072, 0.0072, 0.0028, 16), fog);
-    c.solid(HEAD, knob([0.0454, -0.0042, 0.1174], 0.0036, 0.0036, 0.0008, 12), haze);
-    // ── Olho novo: câmera de segurança parafusada na órbita ───────────────
-    const lens = (geo: T.BufferGeometry) => geo.scale(0.6, 0.6, 0.62).rotateY(-0.16).rotateX(0.02).translate(-0.0445, 0.001, 0.113),
-      axis = (z0: number, z1: number, r0: number, r1: number, n = 26) => lens(new T.CylinderGeometry(r1, r0, z1 - z0, n).rotateX(Math.PI / 2).translate(0, 0, (z0 + z1) / 2));
-    c.solid(HEAD, axis(-0.014, 0.012, 0.0265, 0.0262), iron);
-    c.solid(HEAD, axis(0.011, 0.0165, 0.0305, 0.0295), rust);
-    c.solid(HEAD, axis(0.0165, 0.032, 0.0222, 0.0212), iron);
-    c.solid(HEAD, lens(new T.TorusGeometry(0.0205, 0.0026, 8, 28).translate(0, 0, 0.032)), iron);
-    c.solid(HEAD, lens(new T.TorusGeometry(0.0225, 0.0011, 6, 26).translate(0, 0, 0.0245)), rust);
-    c.solid(HEAD, lens(new T.SphereGeometry(0.0195, 20, 10, 0, Math.PI * 2, 0, 1.2).rotateX(Math.PI / 2).scale(1, 1, 0.55).translate(0, 0, 0.0225)), glass);
-    c.solid(HEAD, lens(new T.TorusGeometry(0.0098, 0.0013, 6, 24).translate(0, 0, 0.0335)), halo);
-    c.solid(HEAD, lens(knob([0, 0, 0.0332], 0.0056, 0.0056, 0.0022, 14)), spy);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + 0.3;
-      c.solid(HEAD, lens(rod([Math.sin(a) * 0.0262, Math.cos(a) * 0.0262, 0.014], [Math.sin(a) * 0.0262, Math.cos(a) * 0.0262, 0.0188], 0.0031, 0.0029, 6)), i % 3 ? steel : rust);
-    }
-    // O fio sai da câmera, some na têmpora e volta atrás da orelha.
-    c.solid(HEAD, tube([[-0.062, 0.006, 0.112], [-0.084, 0.018, 0.092], [-0.104, 0.024, 0.052], [-0.108, 0.018, 0.012], [-0.108, 0.002, -0.012]], 0.0032, 7), wool);
-    c.solid(HEAD, tube([[-0.104, -0.006, -0.01], [-0.12, -0.03, -0.03], [-0.108, -0.075, -0.06], [-0.075, -0.13, -0.08]], 0.0044, 7), wool);
-    for (const [x, y, z] of [[-0.094, 0.022, 0.074], [-0.107, 0.022, 0.034]] as const) c.solid(HEAD, tube([[x + 0.004, y + 0.009, z], [x - 0.0045, y + 0.007, z], [x - 0.0045, y - 0.007, z], [x + 0.004, y - 0.009, z]], 0.0013, 5, 8), steel);
-  }
 
-  function limbs(c: Clay) {
-    sides.forEach((s, i) => {
-      // ── Pernas: calça encharcada, pés inchados ──────────────────────────
-      c.limb(LEG[i], [[0, 0.03, 0, 0.19], [s * 0.012, -0.18, 0.05, 0.172], [s * 0.04, -0.42, 0.1, 0.128], [s * 0.05, -0.55, 0.12, 0.122]], cloth, { k: 0.06, smooth: 3 });
-      c.limb(SHIN[i], [[0, 0, 0, 0.12], [0, -0.13, -0.045, 0.122], [0, -0.28, -0.07, 0.108], [0, -0.36, -0.08, 0.112]], cloth, { k: 0.04, smooth: 3 });
-      // Dobras do pano: anéis tortos acima e abaixo do joelho.
-      for (const [id, y, z, r, t] of [[LEG[i], -0.44, 0.105, 0.124, 0.12], [LEG[i], -0.36, 0.09, 0.136, -0.1], [SHIN[i], -0.06, -0.015, 0.122, -0.12], [SHIN[i], -0.19, -0.05, 0.116, 0.1], [SHIN[i], -0.33, -0.075, 0.112, -0.08]] as const) {
-        const x = id === LEG[i] ? s * 0.042 : 0;
-        c.limb(id, Array.from({ length: 13 }, (_, n): Bead => [x + Math.cos((n / 12) * 6.283) * r, y + Math.sin((n / 12) * 6.283 + 0.7) * t * 0.35, z + Math.sin((n / 12) * 6.283) * r, 0.013 + 0.007 * Math.sin(n * 2.1 + i)]), n5(id) ? soaked : cloth, { k: 0.022 });
-      }
-      // Joelho: a patela gorda rasgou o pano e aparece em carne viva.
-      c.mass(SHIN[i], [0, 0.012, 0.082], [0.078, 0.086, 0.062], i ? pale : skin, { k: 0.03 });
-      c.mass(SHIN[i], [s * 0.006, 0.006, 0.128], [0.045, 0.052, 0.026], i ? skin : raw, { k: 0.02 });
-      c.limb(SHIN[i], [[-0.055, -0.062, 0.088, 0.018], [0, -0.078, 0.108, 0.02], [0.055, -0.062, 0.088, 0.018]], livid, { k: 0.02, smooth: 2 });
-      c.stain(SHIN[i], [0, 0.0, 0.13], i ? 0.07 : 0.095, i ? livid : clot, 0.85);
-      c.stain(LEG[i], [-s * 0.06, -0.12, 0.17], 0.24, soaked, 0.9);
-      c.stain(SHIN[i], [0, -0.3, 0.0], 0.16, soaked, 0.8);
-      c.limb(SHIN[i], [[0, -0.3, -0.07, 0.084], [0, -0.44, -0.085, 0.068], [0, -0.55, -0.1, 0.068]], skin, { k: 0.02, smooth: 3 });
-      c.stain(SHIN[i], [0, -0.5, -0.06], 0.13, livid, 0.9);
-      const id = PAW[i];
-      c.limb(id, [[0, 0.03, 0, 0.068], [0, SOLE + 0.066, -0.045, 0.064]], skin, { k: 0.034 });
-      c.limb(id, [[0, 0.0, 0.01, 0.066], [s * 0.004, SOLE + 0.07, 0.12, 0.058], [s * 0.014, SOLE + 0.046, 0.215, 0.05]], livid, { k: 0.036, smooth: 3 });
-      c.limb(id, [[-s * 0.04, SOLE + 0.04, 0.1, 0.038], [-s * 0.045, SOLE + 0.036, 0.2, 0.036]], skin, { k: 0.03 });
-      // Dedos num osso próprio: dobram quando ele empurra o chão.
-      const o = add(f.place(id), [-f.place(TOE[i])[0], -f.place(TOE[i])[1], -f.place(TOE[i])[2]]),
-        on = (x: number, y: number, z: number): V3 => [x + o[0], y + o[1], z + o[2]];
-      for (let n = 0; n < 5; n++) {
-        const x = s * (-0.062 + n * 0.033),
-          l = 0.078 - n * 0.01,
-          r = n ? 0.0215 : 0.029;
-        c.limb(TOE[i], [[...on(x, SOLE + 0.036, 0.2 - n * 0.006), r], [...on(x * 1.08, SOLE + 0.034, 0.22 + l * 0.6), r * 0.94], [...on(x * 1.1, SOLE + r * 0.86, 0.22 + l), r * 0.82]], n % 2 ? livid : black, { k: 0.007, smooth: 2 });
-        c.solid(TOE[i], knob(on(x * 1.1, SOLE + r * 1.55, 0.226 + l), r * 0.62, r * 0.18, r * 0.72, 8), nail);
-      }
-      c.stain(id, [0, SOLE + 0.03, 0.26], 0.13, clot, 0.8);
-      c.stain(TOE[i], on(0, SOLE + 0.03, 0.26), 0.13, clot, 0.8);
-    });
-    c.bake(0.0142, 0.0011, 16, 0.036);
-    hand(c, LEFT, f.from, claw, open, { skin: pale, dark: skin, nail, blood });
-    hand(c, RIGHT, f.from, lock, shut, { skin: pale, dark: livid, nail, blood });
-    c.mass(CLAW, [0, 0.01, 0.0], [0.062, 0.05, 0.058], skin, { k: 0.026 });
-    c.stain(CLAW, [0, -0.17, 0.03], 0.13, black, 0.85);
-    c.stain(CLAW, [0, -0.05, 0], 0.09, dry, 0.75);
-    c.stain(CLAW, [0, 0.03, 0.03], 0.06, clot, 0.8);
-    // Algema de contenção: ele arrancou a corrente, não a argola.
-    const cuff = (geo: T.BufferGeometry) => geo.rotateX(-0.27).translate(-0.02, -0.522, 0.147);
-    c.solid(FORE[0], cuff(new T.CylinderGeometry(0.0895, 0.0905, 0.062, 22, 1, true)), worn);
-    for (const y of [-0.031, 0.031]) c.solid(FORE[0], cuff(new T.TorusGeometry(0.0895, 0.0075, 7, 26).rotateX(Math.PI / 2).translate(0, y, 0)), rust);
-    c.solid(FORE[0], cuff(new T.BoxGeometry(0.03, 0.05, 0.03).translate(-0.098, 0, 0)), iron);
-    c.solid(FORE[0], cuff(new T.TorusGeometry(0.018, 0.0052, 6, 16).translate(-0.124, -0.008, 0)), rust);
-    // Faixa podre no punho do martelo, por cima da emenda do pulso.
-    for (let n = 0; n < 7; n++) {
-      const y = -0.6 + n * 0.024,
-        z = 0.168 - n * 0.0068,
-        r = 0.07 + n * 0.0016;
-      c.limb(FORE[1], Array.from({ length: 13 }, (_, j): Bead => {
-        const a = (j / 12) * Math.PI * 2;
-        return [0.02 + Math.cos(a) * r, y + 0.013 * Math.sin(a + n * 1.4), z + Math.sin(a) * r, 0.0128 + 0.002 * Math.sin(j * 1.7 + n)];
-      }), n % 3 === 1 ? soaked : cloth, { k: 0.007 });
+    /** O que fica pendurado: tiras, cabos de rede e os crachás das vítimas. */
+    function drapes() {
+      apron.forEach(({ a, front, id }, i) => {
+        const l = (front ? 0.2 : 0.3) + 0.1 * Math.abs(Math.sin(i * 2.3)),
+          tone = i % 4 === 1 ? navy : i % 3 ? canvas : faded;
+        if (detail < 2) {
+          rag(id, [0, 0.02, 0], 0.14, l, n(2, 3, 3), tone, [0, a, 0]);
+          return;
+        }
+        // Com volume: a lona dobra e cai em pontas.
+        const x = Math.cos(a),
+          z = -Math.sin(a),
+          ox = Math.sin(a),
+          oz = Math.cos(a);
+        for (let k = -2; k <= 2; k++) {
+          const w = k * 0.052,
+            wave = 0.012 * Math.sin(k * 1.4 + i),
+            end = l * (k % 2 ? 0.72 : 1.05 + 0.12 * Math.sin(k * 2.7 + i * 1.9));
+          c.limb(id, [[x * w, 0.05, z * w, 0.024], [x * w * 1.08 + ox * (0.02 + wave), -l * 0.4, z * w * 1.08 + oz * (0.02 + wave), 0.022], [x * w * 1.05 + ox * 0.015, -end, z * w * 1.05 + oz * 0.015, 0.006]], tone, { k: 0.03 });
+        }
+        c.stain(id, [ox * 0.02, -l * 0.9, oz * 0.02], 0.12, oily, 0.7);
+      });
+      if (detail === 2) c.bake(0.0185, 0.0012, 26, 0.03);
+      // Tiras curtas na borda rasgada da porta.
+      for (let i = 0; i < n(4, 6, 7); i++) rag(LOIN, [-0.27 + i * (0.54 / n(3, 5, 6)), -0.52, 0.29], 0.055, 0.12 + 0.06 * rnd(), 1, i % 2 ? canvas : faded, [-0.1, 0, 0.1 * Math.sin(i * 3)]);
+      ropes.forEach(({ a, b, fall, r, tone, low }, i) => {
+        const [x, , z] = f.place(a),
+          [x2, , z2] = f.place(b),
+          end: V3 = [0.02 * Math.sin(i * 2.1), -low, 0.01];
+        cable(a, [[0, 0.05, -0.08], [0, 0, 0], [0.012 * Math.sin(i * 1.7), -fall * 0.5, 0.035], [x2 - x, -fall, z2 - z]], r, tone);
+        c.solid(b, knob([0, 0, 0], r, r, r, 6), tone);
+        cable(b, [[0, 0, 0], [-0.02 * Math.sin(i * 1.7), -low * 0.5, 0.01], end], r, tone);
+        // Metade com o plugue, metade arrancada no cobre.
+        if (i % 2 === 0 && i !== 4) c.solid(b, box(r * 1.9, 0.05, r * 1.5, add(end, [0, -0.02, 0])), card);
+        else for (const k of [-1, 0, 1]) c.solid(b, rod(end, add(end, [k * 0.022, -0.06 - 0.012 * (k + 1), 0.012 * k]), 0.0045, 0.002, 4), copper);
+        if (i === 4) sparks(b, add(end, [0.01, -0.07, 0]), 0.1, [0, -0.6, 0.3]);
+      });
+      passes.forEach(({ tilt, id }, i) => {
+        // Crachá preso no dente pelo cordão. O retrato fica à esquerda, como em
+        // qualquer crachá lido de frente.
+        const y = -0.13,
+          p = (px: number, py: number, d: number): V3 => [px * Math.cos(tilt) - py * Math.sin(tilt), y + px * Math.sin(tilt) + py * Math.cos(tilt), d];
+        scratch(id, [[-0.014, 0.02, -0.01], p(-0.012, 0.052, 0.004)], 0.004, crimson);
+        scratch(id, [[0.014, 0.02, -0.01], p(0.012, 0.052, 0.004)], 0.004, crimson);
+        c.solid(id, box(0.078, 0.105, 0.007, p(0, 0, 0), [0, 0, tilt]), card);
+        c.solid(id, box(0.034, 0.04, 0.003, p(-0.014, 0.018, 0.0045), [0, 0, tilt]), black);
+        for (let k = 0; k < 2; k++) c.solid(id, box(0.05 - k * 0.014, 0.006, 0.003, p(-k * 0.007, -0.018 - k * 0.014, 0.0045), [0, 0, tilt]), dark);
+        if (i !== 1) c.solid(id, box(0.05, 0.012, 0.003, p(0.02, -0.03, 0.006), [0, 0, tilt + 0.9]), red);
+      });
     }
-    c.stain(FORE[1], [0.05, -0.55, 0.2], 0.08, soaked, 0.9);
-    // Toco do pulso, para o punho girar sem abrir fresta.
-    c.mass(FIST, [0.045, 0, REACH + 0.012], [0.064, 0.06, 0.068], skin, { k: 0.026 });
-    c.stain(FIST, [0.03, 0, REACH * 0.6], 0.09, clot, 0.85);
-    c.bake(0.0076, 0.0006, 50, 0.016);
-  }
-  /** Metade das dobras fica escura de sangue. */
-  const n5 = (id: number) => id % 2 === 0;
 
-  function rags(c: Clay) {
-    // ── Avental de couro de açougueiro, em tiras ──────────────────────────
-    apron.forEach(({ a, front: ahead, id }, i) => {
-      const l = (ahead ? 0.33 : 0.54) + 0.17 * Math.abs(Math.sin(i * 2.3)),
-        x = Math.cos(a),
-        z = -Math.sin(a),
-        ox = Math.sin(a),
-        oz = Math.cos(a),
-        out = ahead ? 0.02 : 0.035;
-      for (let n = -2; n <= 2; n++) {
-        const w = n * 0.044,
-          wave = 0.007 * Math.sin(n * 1.1 + i),
-          end = l * (1 - 0.05 * Math.abs(n + (i % 3) - 1) - 0.08 * Math.abs(Math.sin(n * 2.7 + i * 1.9)));
-        c.limb(id, [[x * w, 0.05, z * w, 0.024], [x * w * 1.12 + ox * (out + wave), -l * (0.3 + 0.07 * Math.sin(i * 2.6)), z * w * 1.12 + oz * (out + wave), 0.022], [x * w * 1.12 + ox * (out - wave), -l * (0.68 + 0.09 * Math.sin(i * 1.7 + 1)), z * w * 1.12 + oz * (out - wave), 0.02], [x * w + ox * out, -end, z * w + oz * out, 0.013]], leather, { k: 0.036 });
-      }
-      c.stain(id, [ox * out, -l * 0.95, oz * out], 0.2, soaked, 0.9);
-      if (ahead) c.stain(id, [ox * out, -l * 0.35, oz * out], 0.24, soaked, 0.95);
-    });
-    // Cinta que segura o avental, cavando a banha.
-    c.limb(BODY, Array.from({ length: 25 }, (_, i): Bead => [Math.sin((i / 24) * 6.283) * 0.4, -0.43 + 0.02 * Math.cos((i / 24) * 6.283), -0.03 + Math.cos((i / 24) * 6.283) * 0.31, 0.024]), leather, { k: 0.012 });
-    c.bake(0.0148, 0.0014, 22, 0.034);
-  }
-
-  function irons(c: Clay) {
-    for (const line of straps)
-      for (const u of [-1, 0, 1]) c.limb(CHEST, line.map(({ at: p, side: q }): Bead => [p[0] + q[0] * u, p[1] + q[1] * u, p[2] + q[2] * u, 0.0125]), leather, { k: 0.014 });
-    c.bake(0.0112, 0.001, 30, 0.03);
-    c.solid(CHEST, new T.BoxGeometry(0.062, 0.05, 0.016, 2, 2, 1).rotateX(-0.18).rotateY(-0.3).translate(...add(straps[0][15].at, [0, 0, 0.012])), rust);
-    c.solid(CHEST, new T.TorusGeometry(0.036, 0.007, 7, 20).translate(0.0, 0.44, straps[1][15].at[2] - 0.012), steel);
-    // ── A serra que alguém cravou nele e ninguém tirou ────────────────────
-    const teeth: [number, number][] = [];
-    for (let i = 0; i < 30; i++) {
-      const a = (i / 30) * Math.PI * 2,
-        b = ((i + 0.72) / 30) * Math.PI * 2,
-        broken = i % 11 === 4;
-      teeth.push([Math.cos(a) * 0.27, Math.sin(a) * 0.27], [Math.cos(b) * (broken ? 0.272 : 0.308), Math.sin(b) * (broken ? 0.272 : 0.308)]);
-    }
-    const blade = (geo: T.BufferGeometry) => geo.rotateY(0.62).rotateZ(0.3).translate(-0.27, 1.0, -0.18);
-    c.solid(CHEST, blade(plate(teeth, 0.011, 0.002)), worn);
-    c.solid(CHEST, blade(new T.CylinderGeometry(0.052, 0.052, 0.022, 20).rotateX(Math.PI / 2)), iron);
-    c.solid(CHEST, blade(new T.CylinderGeometry(0.021, 0.021, 0.034, 6).rotateX(Math.PI / 2)), rust);
-    // Carne que fechou em volta da lâmina.
-    for (let i = 0; i < 9; i++) {
-      const u = (i - 4) / 4,
-        p = new T.Vector3(u * 0.21, -0.155 - 0.035 * (1 - u * u), 0).applyEuler(new T.Euler(0, 0.62, 0)).applyAxisAngle(new T.Vector3(0, 0, 1), 0.3);
-      for (const d of [-1, 1]) c.mass(CHEST, [-0.27 + p.x + d * 0.02, 1.0 + p.y, -0.18 + p.z + d * 0.022], [0.032, 0.026 + 0.008 * Math.sin(i * 2), 0.028], i % 3 === 1 ? livid : raw, { k: 0.02 });
-    }
-    c.stain(CHEST, [-0.27, 0.83, -0.1], 0.1, clot, 0.7);
-    c.bake(0.0102, 0.0008, 40, 0.03);
-    // ── Ganchos de açougue ainda presos, com o resto da corrente ──────────
-    hooks.forEach((ids, i) => {
-      const [x, y, z] = f.place(ids[0]);
-      c.fang(CHEST, [[x, y + 0.02, z + 0.008, 0.0088], [x + 0.004, y + 0.055, z + 0.012, 0.0092], [x + 0.008, y + 0.08, z - 0.018, 0.0088], [x + 0.006, y + 0.055, z - 0.052, 0.0076], [x, y + 0.02, z - 0.06, 0.004]], steel, 8);
-      c.solid(CHEST, new T.TorusGeometry(0.017, 0.0055, 6, 16).translate(x, y + 0.008, z + 0.006), rust);
-      for (let n = 0; n < 6; n++) c.mass(CHEST, [x + 0.014 * Math.sin(n * 1.05), y + 0.052 + 0.012 * Math.cos(n * 1.05), z - 0.052], [0.012, 0.011, 0.013], n % 2 ? raw : blood, { k: 0.01 });
-      chain(c, ids, 0.088, 0.0165, steel, rust);
-      if (i) c.solid(ids[ids.length - 1], new T.TorusGeometry(0.03, 0.0075, 7, 18).translate(0, -0.028, 0), rust);
-    });
-    c.bake(0.0072, 0.0006, 50, 0.02);
-  }
-
-  function hammer(c: Clay) {
-    const o = GRIP,
-      L = LENGTH,
-      rnd = dice(0x77aa);
-    // ── Marreta de demolição: cano de ferro e um bloco forjado ────────────
-    c.solid(o, rod([0, 0.36, 0], [0, -L + 0.1, 0], 0.0265, 0.0265, 14), steel);
-    c.solid(o, rod([0, 0.375, 0], [0, 0.345, 0], 0.034, 0.034, 14), rust);
-    c.solid(o, rod([0, -L + 0.27, 0], [0, -L + 0.12, 0], 0.041, 0.046, 12), iron);
-    for (const y of [0.24, 0.15]) c.solid(o, new T.TorusGeometry(0.041, 0.0055, 6, 18).rotateX(Math.PI / 2).translate(0, -L + y, 0), rust);
-    // Cabo enrolado em lona velha.
-    const wrap: V3[] = [];
-    for (let i = 0; i <= 96; i++) wrap.push([Math.cos(i * 0.72) * 0.0275, 0.27 - i * 0.0062, Math.sin(i * 0.72) * 0.0275]);
-    c.solid(o, tube(wrap, 0.0108, 6, 300), cloth);
-    // Cabeça: oito faces, quinas mastigadas e bocas achatadas de tanto bater.
-    const half = 0.25,
-      ring: readonly (readonly [number, number])[] = [[-half, 0.88], [-half + 0.012, 1.1], [-half + 0.05, 1.05], [-half + 0.085, 0.86], [-0.08, 0.84], [0.08, 0.84], [half - 0.085, 0.86], [half - 0.05, 1.05], [half - 0.012, 1.1], [half, 0.88]],
-      pos: number[] = [],
-      index: number[] = [],
-      around = 24;
-    ring.forEach(([z, k]) => {
-      for (let i = 0; i < around; i++) {
-        const a = (i / around) * Math.PI * 2 + Math.PI / 8,
-          flat = Math.cos(Math.PI / 8) / Math.cos(((a - Math.PI / 8) % (Math.PI / 4)) - Math.PI / 8),
-          r = 0.118 * k * Math.min(flat, 1.055) * (1 + (rnd() - 0.5) * (Math.abs(z) > 0.15 ? 0.05 : 0.012));
-        pos.push(Math.cos(a) * r, -L + Math.sin(a) * r, z + (Math.abs(z) > 0.2 ? (rnd() - 0.5) * 0.008 : 0));
-      }
-    });
-    for (let j = 0; j < ring.length - 1; j++)
-      for (let i = 0; i < around; i++) {
-        const a = j * around + i,
-          b = j * around + ((i + 1) % around);
-        index.push(a, b, b + around, a, b + around, a + around);
-      }
-    for (const [j, flip] of [[0, true], [ring.length - 1, false]] as const) {
-      const mid = pos.length / 3;
-      pos.push(0, -L, ring[j][0] + (flip ? -0.006 : 0.006));
-      for (let i = 0; i < around; i++) {
-        const a = j * around + i,
-          b = j * around + ((i + 1) % around);
-        index.push(mid, ...(flip ? [b, a] : [a, b]));
-      }
-    }
-    let block = new T.BufferGeometry();
-    block.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
-    block.setAttribute("uv", new T.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
-    block.setIndex(index);
-    // Quinas vivas: cada face com a própria normal.
-    block = block.toNonIndexed();
-    block.computeVertexNormals();
-    block.setIndex(Array.from({ length: block.attributes.position.count }, (_, i) => i));
-    c.solid(o, block, steel);
-    // Vergalhões soldados por cima: improvisado para abrir porta e gente.
-    for (const [x, z] of [[-0.05, -0.17], [0.055, -0.13], [0.0, -0.205]] as const) c.fang(o, [[x, -L - 0.09, z, 0.0105], [x * 1.1, -L - 0.135, z - 0.004, 0.0095], [x * 1.2, -L - 0.172, z - 0.012, 0.002]], rust, 7);
-    // O que ficou grudado: couro cabeludo, carne e cabelo.
-    c.mass(o, [0.01, -L + 0.02, half + 0.002], [0.085, 0.07, 0.013], blood, { k: 0.02 });
-    c.mass(o, [-0.04, -L - 0.04, half + 0.006], [0.045, 0.035, 0.014], meat, { k: 0.02 });
-    c.mass(o, [0.035, -L + 0.05, half + 0.008], [0.036, 0.028, 0.01], skin, { k: 0.016 });
-    c.limb(o, [[0.06, -L - 0.03, half - 0.01, 0.018], [0.09, -L - 0.07, half - 0.05, 0.015], [0.1, -L - 0.1, half - 0.07, 0.008]], raw, { k: 0.02 });
-    c.mass(o, [0.0, -L - 0.1, 0.1], [0.07, 0.016, 0.1], blood, { k: 0.02 });
-    c.bake(0.0072, 0.0007, 60, 0.02);
-    for (let i = 0; i < 16; i++) {
-      const x = 0.02 + rnd() * 0.05,
-        y = -L + 0.03 + rnd() * 0.05;
-      c.solid(o, tube([[x, y, half + 0.012], [x + (rnd() - 0.5) * 0.03, y - 0.05, half + 0.02 + rnd() * 0.012], [x + (rnd() - 0.5) * 0.06, y - 0.1 - rnd() * 0.05, half + 0.006], [x + (rnd() - 0.5) * 0.08, y - 0.16 - rnd() * 0.05, half + 0.012]], 0.0011, 4, 12), wool);
-    }
-    // ── Arame farpado: a mão e o cabo viraram uma peça só ─────────────────
-    const wire: V3[] = [];
-    for (let i = 0; i <= 90; i++) {
-      const a = i * 0.36,
-        u = i / 90,
-        near = Math.exp(-(((u - 0.5) / 0.24) ** 4)),
-        r = 0.034 + 0.05 * near + 0.004 * Math.sin(i * 1.7);
-      wire.push([Math.cos(a) * r + 0.008 * near, 0.17 - 0.34 * u, Math.sin(a) * r * 0.95 + 0.012 * near]);
-    }
-    const curve = new T.CatmullRomCurve3(wire.map((p) => new T.Vector3(...p)));
-    c.solid(o, tube(wire, 0.0026, 5, 260), rust);
-    for (let i = 0; i < 24; i++) {
-      const p = curve.getPointAt((i + 0.5) / 24),
-        d = new T.Vector3(p.x, 0, p.z).normalize(),
-        t = curve.getTangentAt((i + 0.5) / 24);
-      for (const k of [-1, 1]) {
-        const q = d.clone().multiplyScalar(0.7).addScaledVector(t, 0.5 * k).add(new T.Vector3(0, k * 0.6, 0)).normalize().multiplyScalar(0.0155);
-        c.solid(o, rod([p.x - q.x * 0.4, p.y - q.y * 0.4, p.z - q.z * 0.4], [p.x + q.x, p.y + q.y, p.z + q.z], 0.0019, 0.0004, 5), rust);
-      }
+    /**
+     * Marreta: o cabo desce para -Y e a cabeça fica atravessada nele, ao longo de
+     * Z. Quem bate é a face da frente (+Z), lisa de tanto uso; ver wield.ts.
+     */
+    function hammer() {
+      const o = GRIP,
+        L = LENGTH,
+        round = n(8, 12, 16),
+        side = 0.118,
+        cut = 0.03,
+        block: [number, number][] = [
+          [-side + cut, -side],
+          [side - cut, -side],
+          [side, -side + cut],
+          [side, side - cut],
+          [side - cut, side],
+          [-side + cut, side],
+          [-side, side - cut],
+          [-side, -side + cut],
+        ],
+        slab = (k: number, long: number, z: number, bevel: number) => sheet(block.map(([x, y]) => [x * k, y * k] as const), long, [0, -L, z], [0, 0, 0], bevel);
+      c.solid(o, rod([0, 0.36, 0], [0, -L, 0], 0.0275, 0.0275, round), iron);
+      c.solid(o, rod([0, 0.38, 0], [0, 0.34, 0], 0.036, 0.036, round), rust);
+      c.solid(o, rod([0, -L + 0.26, 0], [0, -L + 0.11, 0], 0.04, 0.052, round), dark);
+      for (const y of [0.235, 0.15]) c.solid(o, new T.TorusGeometry(0.045, 0.007, 5, round).rotateX(Math.PI / 2).translate(0, -L + y, 0), steel);
+      for (let i = 0; i < n(5, 9, 14); i++) c.solid(o, new T.TorusGeometry(0.03, 0.0075, 4, n(7, 9, 12)).rotateX(Math.PI / 2 + 0.2).translate(0, 0.28 - i * (0.5 / n(5, 9, 14)), 0), i % 3 ? faded : oily);
+      c.solid(o, slab(0.96, 0.34, 0, 0.006), dark);
+      // Bocas de aço nas duas pontas: a da frente bate, a de trás está trincada.
+      c.solid(o, slab(1.06, 0.1, HALF - 0.05, 0.014), steel);
+      c.solid(o, slab(1.06, 0.1, -HALF + 0.05, 0.014), steel);
+      scratch(o, [[-0.05, -L + 0.1, HALF + 0.001], [-0.02, -L + 0.05, HALF + 0.001], [-0.045, -L + 0.01, HALF + 0.001]], 0.0035, pit);
+      scratch(o, [[0.127, -L + 0.08, -HALF + 0.03], [0.127, -L + 0.02, -HALF + 0.07], [0.127, -L - 0.05, -HALF + 0.05]], 0.0045, pit);
+      // Faixas de perigo, inclinadas para o mesmo lado em todas as faces.
+      for (const turn of [0, 1, 2, 3])
+        for (let i = 0; i < n(3, 4, 4); i++) {
+          const z = -0.105 + i * (0.21 / n(2, 3, 3)),
+            stripe = sheet([[z - 0.03, -0.085], [z, -0.085], [z + 0.03, 0.085], [z, 0.085]], 0.006, [0, 0, 0.1205], [0, 0, 0], 0);
+          c.solid(o, stripe.rotateY(Math.PI / 2).rotateZ((turn * Math.PI) / 2).translate(0, -L, 0), yellow);
+        }
+      // Óleo batido na boca da frente.
+      for (const [x, y, r] of [[0.03, -0.03, 0.05], [-0.05, -0.06, 0.026], [0.06, 0.045, 0.018]] as const) c.solid(o, knob([x, -L + y, HALF], r, r * 0.8, 0.004, n(6, 8, 10)), oil);
     }
   }
 
   const chest = f.bones[CHEST],
-    paunch = f.bones[PAUNCH],
     neck = f.bones[NECK],
     claws = f.bones[CLAW],
     fore = f.bones[FORE[1]],
-    paunchAt = paunch.position.clone();
+    mill = f.bones[MILL],
+    jawY = rig.jaw.position.y;
+  // O triturador gira solto: para onde parar, parou.
+  mill.name = "solto";
   const wrist = new T.Vector3(...add(WRIST[1], [-f.place(FORE[1])[0], -f.place(FORE[1])[1], -f.place(FORE[1])[2]]));
-  let sag = 0,
-    speed = 0,
-    before = 0,
-    daze = 0,
-    grope = 0;
+  let daze = 0,
+    grope = 0,
+    /** Marreta erguida ao lado da cabeça, pronta: só na caçada. */
+    carry = 0,
+    /** Tranco do motor engasgando. */
+    stall = 0,
+    /** O quanto a garra está riscando o piso. */
+    scratching = 0;
 
-  // ── Marcha: um cadáver de duzentos quilos que não sente dor. Arrasta a perna
-  // de um lado, joga o peso de uma para a outra e o tronco chega atrasado ─────
-  const gait = new Gait({ side: 0.285, ankle: -SOLE, ball: 0.19, heel: 0.1, lame: 1, limp: 0.6 }),
+  // ── Marcha: trezentos quilos de máquina sem manutenção. Arrasta a perna da
+  // esquerda, joga o peso de uma para a outra e o tronco chega atrasado. Quando
+  // caça, o motor acorda inteiro e ele para de mancar ─────────────────────────
+  const build: Build = { side: 0.3, ankle: -SOLE, ball: 0.19, heel: 0.1, lame: LAME, limp: 0.75 },
+    gait = new Gait(build),
     legs = sides.map((s, i) => ({
       joints: [f.bones[LEG[i]], f.bones[SHIN[i]]],
       tip: f.bones[PAW[i]].position.clone(),
@@ -851,23 +796,31 @@ export function sentinel(rig: Rig): Beast {
       free = b.kill?.pose.planted ? 1 - b.kill.pose.face.w : 1,
       // Golpe: joga o peito para trás e desce com o corpo inteiro.
       { lift, blow, loose } = b.hew ?? idle,
-      wind = T.MathUtils.smootherstep(lift, 0, 1) * (1 - T.MathUtils.smoothstep(blow, 0, 0.55)),
+      // O corpo puxa e a marreta vem atrás: o tronco sai antes dela na descida.
+      wind = T.MathUtils.smootherstep(lift, 0, 1) * (1 - T.MathUtils.smoothstep(blow, 0, 0.7)),
       // Quanto mais baixo o alvo, mais ele se dobra.
       snap =
-        T.MathUtils.smoothstep(blow, 0.1, 1) *
-        (1 - T.MathUtils.smootherstep(loose, 0, 0.8)) *
+        T.MathUtils.smoothstep(blow, 0.08, 1) *
+        (1 - T.MathUtils.smootherstep(loose, 0, 0.85)) *
         (1 - 0.5 * T.MathUtils.smoothstep(b.hew?.mark.y ?? 0, 0.3, 1.5)),
       // Parado, o peso passa de uma perna para a outra, devagar.
       lean = Math.sin(b.t * 0.62 + 0.5 * Math.sin(b.t * 0.23)) * still * free,
-      // Enche o peito inteiro, ombros junto, e solta de uma vez.
-      heave = (Math.sin(b.air) + 0.25 * Math.sin(b.air * 2)) * still * free;
+      // O motor vibra parado, mais forte quando ele acorda.
+      heave = (0.12 + 0.2 * b.hunt) * Math.sin(b.t * 43) * soft * free;
+    build.limp = 0.75 * (1 - b.hunt);
+    // Ficou fora de cena: já aparece com a marreta no lugar.
+    carry += ((b.kill ? 0 : b.hunt * (1 - daze)) - carry) * (Math.abs(b.t - last) > 1 ? 1 : 1 - Math.exp(-b.dt * 5));
+    last = b.t;
+    const turnAt = b.t / 3.1,
+      since = (turnAt - Math.floor(turnAt)) * 3.1;
+    stall = b.calm || b.kill || chance(Math.floor(turnAt)) < 0.45 ? 0 : Math.sin(since * 46) * Math.exp(-since * 6) * (1 - 0.6 * b.hunt);
     daze += ((b.stunned && !b.kill ? 1 : 0) - daze) * (1 - Math.exp(-b.dt * 6));
     grope += (b.hunt * T.MathUtils.smoothstep(b.near, 0.25, 0.75) - grope) * (1 - Math.exp(-b.dt * 5));
     const shake = daze * soft * (0.5 * Math.sin(b.t * 31) + 0.5 * Math.sin(b.t * 47)),
       hang = 1 - daze;
     body.position.set(
       0.085 * g.over * (1 - 0.5 * run) + 0.1 * lean + 0.012 * shake,
-      g.y * soft - 0.03 * Math.abs(lean) + 0.008 * heave - 0.045 * b.hunt + 0.02 * wind - 0.2 * snap - 0.44 * daze + 0.02 * shock,
+      g.y * soft - 0.03 * Math.abs(lean) + 0.008 * heave - 0.045 * b.hunt + 0.02 * wind - 0.2 * snap - 0.44 * daze + 0.02 * kick,
       0.06 * b.hunt - 0.1 * wind + 0.16 * snap - 0.1 * daze,
     );
     body.rotation.set(
@@ -877,17 +830,17 @@ export function sentinel(rig: Rig): Beast {
       0.05 * g.over * soft - 0.07 * lean - b.turn * 0.1,
     );
     // Tronco: torce ao contrário do quadril, tomba para a perna de apoio e
-    // despenca um pouco a cada pisada. O martelo puxa o ombro dele para baixo.
+    // despenca um pouco a cada pisada. O ombro partido, à esquerda, cai mais.
     chest.rotation.set(
-      (0.03 + 0.05 * going + 0.1 * run + 0.07 * b.hunt - 0.05 * g.dip * soft - 1.5 * gait.jolt + 0.3 * daze - 0.035 * heave) * free - 0.36 * wind + 0.46 * snap - 0.09 * shock,
-      ((0.3 + 0.1 * run) * g.shoulder * soft - 0.1 * g.hip + b.turn * 0.18 + 0.08 * Math.sin(b.t * 0.41) * still) * free - 0.26 * wind + 0.2 * snap,
-      (-0.17 * (1 - 0.35 * run) * g.over * soft - 0.05 + 0.13 * lean - b.turn * 0.08 + 0.02 * shake) * free - 0.06 * wind,
+      (0.03 + 0.05 * going + 0.1 * run + 0.07 * b.hunt - 0.05 * g.dip * soft - 1.5 * gait.jolt + 0.3 * daze - 0.035 * heave) * free - 0.36 * wind + 0.46 * snap - 0.09 * kick,
+      ((0.3 + 0.1 * run) * g.shoulder * soft - 0.1 * g.hip + b.turn * 0.18 + 0.08 * Math.sin(b.t * 0.41) * still + 0.03 * stall) * free - 0.26 * wind + 0.2 * snap,
+      (-0.17 * (1 - 0.35 * run) * g.over * soft + 0.045 + 0.13 * lean - b.turn * 0.08 + 0.02 * shake) * free - 0.06 * wind,
     );
     loin.rotation.set(chest.rotation.x * 0.3, chest.rotation.y * 0.3, chest.rotation.z * 0.35);
     // A cabeça vai na ponta do tronco, embora não seja filha dele.
     rig.head.position.copy(crane).applyEuler(chest.rotation).add(chest.position);
     rig.head.rotation.x += (2.1 * gait.jolt + 0.05 * g.dip) * soft * free + 0.55 * daze;
-    rig.head.rotation.z += (0.09 * g.over * soft + 0.04 * shake) * free + 0.2 * daze;
+    rig.head.rotation.z += (0.09 * g.over * soft + 0.04 * shake + 0.09 * stall) * free + 0.2 * daze;
     // Braço livre: pêndulo pesado, com o cotovelo chegando depois; de perto ele
     // se estica para agarrar.
     const swing = Math.cos(Math.PI * 2 * (gait.phase - 0.05)) * going * soft,
@@ -906,10 +859,16 @@ export function sentinel(rig: Rig): Beast {
       0.1 + 0.06 * going,
     );
     elbows[1].rotation.set(-0.26 - 0.04 * going - 0.08 * b.hunt + 0.08 * late, 0, 0);
+    if (carry > 0.001) {
+      const { lerp } = T.MathUtils;
+      arms[1].rotation.set(lerp(arms[1].rotation.x, -0.5 + 0.05 * swing, carry), lerp(arms[1].rotation.y, 0, carry), lerp(arms[1].rotation.z, 0.72 + 0.04 * g.over, carry));
+      elbows[1].rotation.x = lerp(elbows[1].rotation.x, -1.6 + 0.06 * late, carry);
+    }
     // O tranco volta pelo cabo quando a marreta bate.
-    if (blow > 0.97 && struck <= 0.97) shock = 1;
+    if (blow > 0.97 && struck <= 0.97) since0 = 0;
     struck = blow;
-    shock *= Math.exp(-b.dt * 11);
+    since0 += b.dt;
+    kick = Math.exp(-since0 * 8) * Math.sin(since0 * 27);
   }
   // ── Golpe de duas mãos ─────────────────────────────────────────────────
   // A marreta sai de trás dele, sobe pelas costas e passa por cima da cabeça; as
@@ -920,71 +879,175 @@ export function sentinel(rig: Rig): Beast {
     /** Do ombro ao meio da mão que segura a marreta, e ao pulso da mão livre. */
     wielder: Limb = { joints: [f.bones[ARM[1]], fore], tip: wrist.clone().addScaledVector(wrist.clone().normalize(), REACH), bend: new T.Vector3() },
     helper: Limb = { joints: [f.bones[ARM[0]], f.bones[FORE[0]]], tip: claws.position.clone(), bend: new T.Vector3() },
-    heft: Heft = { aim: new T.Vector3(), via: new T.Vector3(), k: 0, turn: 0 },
-    [hang, high, over, hit, hold, goal, top, sky, down, along, across] = Array.from({ length: 11 }, () => new T.Vector3()),
-    /** Eixos da mão livre em repouso: indicador, costas dos dedos e palma. */
-    flat = new T.Matrix4().makeBasis(new T.Vector3(0, 0.15, 1).normalize(), new T.Vector3(0, 1, -0.15).normalize(), new T.Vector3(1, 0, 0)).transpose(),
+    heft: Heft = { aim: new T.Vector3(), via: new T.Vector3(), k: 0, turn: 0, edge: 0 },
+    ready: Heft = { aim: new T.Vector3(), via: new T.Vector3(), k: 0, turn: 0, edge: 0 },
+    mark = new T.Vector3(),
+    [hang, high, over, hit, hold, goal, top, sky, down, along, across, crook] = Array.from({ length: 12 }, () => new T.Vector3()),
     grasp = new T.Matrix4(),
     grip = new T.Quaternion(),
-    free = [new T.Quaternion(), new T.Quaternion()],
+    /** Como o pulso da garra estava no quadro anterior. */
+    wristWas = new T.Quaternion(),
+    /**
+     * Braço e antebraço estendidos à frente. Entre pendurado e acima da cabeça há
+     * quase meia-volta: passando por aqui ele nunca escolhe o outro lado.
+     */
+    front = [-1.75, -0.6].map((x) => new T.Quaternion().setFromEuler(new T.Euler(x, 0, 0))),
+    /** Para onde o cotovelo aponta agora, no espaço do peito. */
+    elbow = ({ joints: [upper, lower] }: Limb) => chest.worldToLocal(crook.setFromMatrixPosition(lower.matrixWorld)).sub(upper.position).normalize(),
     /** Ponto e direção no espaço do peito, levados para o mundo. */
     spot = (out: T.Vector3, x: number, y: number, z: number) => chest.localToWorld(out.set(x, y, z)),
     way = (out: T.Vector3, x: number, y: number, z: number) => out.set(x, y, z).transformDirection(chest.matrixWorld),
     /** Curva de três pontos. */
     glide = (out: T.Vector3, a: T.Vector3, via: T.Vector3, z: T.Vector3, k: number) =>
       out.copy(a).multiplyScalar((1 - k) ** 2).addScaledVector(via, 2 * k * (1 - k)).addScaledVector(z, k * k);
-  let shock = 0,
-    struck = 0;
+  let kick = 0,
+    /** Segundos desde a última pancada. */
+    since0 = 9,
+    struck = 0,
+    /** Hora do último quadro, e o quanto os dedos da garra estão deitados. */
+    last = 0,
+    turned = -9,
+    lying = 0;
   function hew(b: Beat) {
-    const h = b.hew;
-    if (!h) return;
+    const h = b.hew,
+      resting = carry >= 0.001;
+    if (resting) {
+      // Erguida ao lado da cabeça, do lado da marreta, com a face para a frente.
+      const { y } = b.root.rotation;
+      ready.aim.set(0.34 * Math.cos(y) - 0.5 * Math.sin(y), 0.78, -0.34 * Math.sin(y) - 0.5 * Math.cos(y)).normalize();
+      way(ready.via, 0.8, -0.2, -0.35);
+      ready.k = ready.edge = T.MathUtils.smootherstep(carry, 0, 1);
+      ready.turn = T.MathUtils.smoothstep(carry, 0.35, 0.75);
+    }
+    if (!h) return resting ? ready : undefined;
     const { smoothstep, smootherstep } = T.MathUtils,
       up = smootherstep(h.lift, 0, 1),
-      back = 1 - smootherstep(h.loose, 0, 1);
+      back = 1 - smootherstep(h.loose, 0, 1),
+      // Caçando, ela volta para o lado da cabeça; senão, para o chão atrás dele.
+      home = carry > 0.5;
+    heft.rest = resting ? ready : undefined;
     b.root.updateMatrixWorld(true);
+    // A cabeça da marreta desce em pé: precisa de meia cabeça de folga do piso.
+    mark.copy(h.mark);
+    mark.y = Math.max(mark.y, b.floor + HALF + 0.02);
     // De onde a mão sairia se ele só estivesse arrastando.
     fore.localToWorld(hang.copy(wielder.tip));
-    spot(high, 0.12, 1, 0.18);
+    // E para onde o cotovelo já aponta: ele sai e volta daí, sem trocar de lado.
+    elbow(wielder);
+    spot(high, 0.16, 1.04, 0.16);
     way(top, 0.3, -0.28, -0.91);
     // O golpe acaba de braço esticado: se o alvo está perto, as mãos descem e o
     // cabo aponta para ele, em vez de recuarem para dentro do peito.
-    spot(hit, 0.72 - 0.6 * h.both, 0.3, 0.12);
-    along.copy(h.mark).sub(hit);
+    // As mãos passam ao lado da cabeça, que é larga: nunca por dentro dela.
+    spot(hit, 0.72 - 0.22 * h.both, 0.3, 0.12);
+    along.copy(mark).sub(hit);
     const far = along.length();
     along.divideScalar(far);
     const fwd = Math.max(0.1, far > LENGTH + ARMS ? far - LENGTH : (ARMS ** 2 - LENGTH ** 2 + far ** 2) / (2 * far));
     across.set(0, -1, 0).addScaledVector(along, along.y).normalize();
     hit.addScaledVector(along, fwd).addScaledVector(across, Math.sqrt(Math.max(0, ARMS ** 2 - fwd ** 2)));
-    down.copy(h.mark).sub(hit).normalize();
-    hit.copy(h.mark).addScaledVector(down, -LENGTH);
-    let reach = 0;
-    if (h.loose > 0) {
+    down.copy(mark).sub(hit).normalize();
+    hit.copy(mark).addScaledVector(down, -LENGTH);
+    let reach = 0,
+      set = 1;
+    heft.late = h.loose > 0 && !home;
+    if (h.loose > 0 && home) {
+      // Arranca do piso e a devolve ao ombro pelo caminho por onde ela veio.
+      glide(goal, hang, spot(over, 0.95, 0.25, 0.85), hit, back);
+      heft.aim.copy(down);
+      way(heft.via, 0.4, 0.5, 0.75);
+      heft.k = back;
+      heft.turn = Math.max(back, ready.turn);
+      heft.edge = Math.max(back, ready.edge!);
+      reach = back;
+      set = back;
+    } else if (h.loose > 0) {
       // Arranca do piso e puxa de volta, varrendo o chão pelo lado.
       glide(goal, hang, spot(over, 0.85, -0.1, 0.75), hit, back);
       heft.aim.copy(down);
       way(heft.via, 0.93, -0.35, 0.1);
       heft.k = back;
-      heft.turn = 1 - smoothstep(h.loose, 0.4, 0.65);
-      reach = -0.1;
+      heft.turn = 1 - smoothstep(h.loose, 0.25, 0.75);
+      heft.edge = smoothstep(back, 0.45, 1);
+      reach = T.MathUtils.lerp(-0.1, 1, back);
+      set = back;
     } else if (h.blow > 0) {
-      glide(goal, high, spot(over, 0.16, 0.86, 1), hit, 1 - (1 - h.blow) ** 1.35);
+      glide(goal, high, spot(over, 0.56, 0.88, 1), hit, h.blow ** 1.7);
       sky.set(Math.cos(b.root.rotation.y) * 0.5, 1, -Math.sin(b.root.rotation.y) * 0.5).normalize();
-      arc(heft.aim, top, sky, down, h.blow ** 1.2);
+      arc(heft.aim, top, sky, down, h.blow ** 2.1);
       heft.via.copy(heft.aim);
-      heft.k = heft.turn = 1;
-      reach = h.blow;
+      heft.k = heft.turn = heft.edge = 1;
+      reach = h.blow ** 1.7;
     } else {
       glide(goal, hang, spot(over, 1, 0.5, 0.5), high, up);
       heft.aim.copy(top);
-      way(heft.via, 0.75, -0.35, -0.55);
-      heft.k = up;
-      heft.turn = b.kill ? 1 : smoothstep(h.lift, 0.45, 0.72);
+      way(heft.via, 0.75, T.MathUtils.lerp(-0.35, 0.6, carry), -0.55);
+      // As mãos vão na frente; a cabeça de ferro demora a sair do lugar.
+      heft.k = smootherstep(h.lift, 0.08, 1);
+      heft.edge = Math.max(up, resting ? ready.edge! : 0);
+      heft.turn = b.kill ? 1 : Math.max(smoothstep(h.lift, 0.3, 0.8), resting ? ready.turn : 0);
+      set = up;
     }
-    wielder.bend.set(1, 0.3 - 0.35 * reach, 0.4 * (1 - reach) - 0.15);
+    wielder.bend.set(1, 0.3 - 0.35 * reach, 0.4 * (1 - reach) - 0.15).normalize();
+    wielder.bend.lerpVectors(crook, wielder.bend, smoothstep(set, 0, 0.7));
+    // Alvo longe demais: o braço chega ao fim do curso aos poucos, sem o cotovelo
+    // travar reto num estalo.
+    along.copy(goal).sub(sky.setFromMatrixPosition(rig.arms[1].matrixWorld));
+    const span = along.length(),
+      whole = fore.position.length() + wielder.tip.length(),
+      soft = 0.86 * whole,
+      give = 0.12 * whole;
+    if (span > soft) goal.copy(sky).addScaledVector(along, (soft + give * (1 - Math.exp((soft - span) / give))) / span);
+    wielder.joints.forEach((j, i) => j.quaternion.slerp(front[i], smoothstep(set, 0, 0.6)));
     plant(wielder, goal, 1);
     return heft;
   }
-  /** A mão livre fecha na ponta do cabo, atrás da outra. */
+  /** Anda com a garra comprida riscando o piso atrás dele, à esquerda. */
+  function trail(b: Beat) {
+    const w = b.kill ? 0 : (1 - T.MathUtils.smoothstep(grope, 0.05, 0.5)) * (1 - daze) * (1 - T.MathUtils.smoothstep(b.hew?.both ?? 0, 0, 0.35));
+    scratching = w * Math.min(1, b.drive * 1.3);
+    if (w <= 0) return;
+    const swing = Math.cos(Math.PI * 2 * (gait.phase - 0.05)) * gait.going,
+      high = 0.37 + 0.012 * Math.sin(b.t * 27) * b.drive;
+    b.root.updateWorldMatrix(true, true);
+    b.root.getWorldQuaternion(rootQ);
+    helper.bend.set(-0.7, 0.2, -1);
+    goal.set(-0.94 + 0.03 * swing, 0, -0.02 - 0.24 * gait.going + 0.13 * swing);
+    b.root.localToWorld(goal);
+    goal.y = b.floor + high;
+    plant(helper, goal, w);
+    claws.parent!.getWorldQuaternion(held).invert();
+    grip.copy(held).multiply(rootQ).multiply(held.setFromEuler(tilt.set(0.7 + 0.06 * gait.going, 0, -0.05)));
+    claws.quaternion.slerp(grip, w);
+    for (const { root, tip, n } of fingers) {
+      f.bones[root].rotation.x = T.MathUtils.lerp(f.bones[root].rotation.x, 0.12 + 0.05 * Math.sin(b.t * 19 + n * 2) * b.drive, w);
+      f.bones[tip].rotation.x = T.MathUtils.lerp(f.bones[tip].rotation.x, -0.2, w);
+    }
+  }
+  /** O braço sobra: perto do piso os dedos deitam nele em vez de atravessar. */
+  function spare(b: Beat) {
+    claws.updateWorldMatrix(true, false);
+    const room = (goal.setFromMatrixPosition(claws.matrixWorld).y - b.floor - 0.03) / 0.53;
+    down.set(0, -1, 0).transformDirection(claws.matrixWorld);
+    const need = room >= 1 ? 0 : Math.max(0, Math.acos(T.MathUtils.clamp(room, -0.2, 1)) - Math.acos(T.MathUtils.clamp(-down.y, -1, 1))),
+      // Gira para o lado que sobe mais rápido: a palma ou as costas da garra. Já
+      // deitada de um lado, fica nele.
+      palm = lying ? lying > 0 : across.set(0, 0, -1).transformDirection(claws.matrixWorld).y >= 0;
+    lying += ((palm ? need : -need) - lying) * (1 - Math.exp(-b.dt * 16));
+    if (Math.abs(lying) < 0.02) lying = 0;
+    else claws.rotateX(lying);
+  }
+  function settle(b: Beat) {
+    trail(b);
+    clasp(b);
+    if (!b.kill) spare(b);
+    // O pulso tem motor: entre uma pose e outra ele gira, não teleporta. Com a mão
+    // fechada no cabo quem manda é a marreta.
+    if ((b.hew?.both ?? 0) < 1 && Math.abs(b.t - turned) < 0.2) claws.quaternion.copy(wristWas.rotateTowards(claws.quaternion, 13 * b.dt));
+    wristWas.copy(claws.quaternion);
+    turned = b.t;
+  }
+  /** A garra fecha na ponta do cabo, atrás da outra mão. */
   function clasp(b: Beat) {
     const both = b.hew?.both ?? 0;
     if (both <= 0) return;
@@ -993,26 +1056,32 @@ export function sentinel(rig: Rig): Beast {
     pole.updateWorldMatrix(true, false);
     pole.localToWorld(hold.set(0, 0.255, 0));
     along.set(0, -1, 0).transformDirection(pole.matrixWorld);
-    helper.bend.set(-1, 0.3 - 0.35 * b.hew!.blow, 0.4 * (1 - b.hew!.blow) - 0.15);
-    helper.joints.forEach((j, i) => free[i].copy(j.quaternion));
+    const { blow } = b.hew!;
+    helper.bend.set(-1, 0.3 - 0.35 * blow, 0.4 * (1 - blow) - 0.15);
     upper.updateWorldMatrix(true, true);
+    // Vai e volta do cabo pela frente do corpo, saindo de onde a mão já está.
+    lower.localToWorld(hang.copy(helper.tip));
+    helper.bend.normalize().lerpVectors(elbow(helper), helper.bend, T.MathUtils.smoothstep(both, 0, 0.7));
+    helper.joints.forEach((j, i) => j.quaternion.slerp(front[i], T.MathUtils.smoothstep(both, 0, 0.6)));
+    upper.updateWorldMatrix(true, true);
+    spot(over, -0.3, 0.3, 0.95);
     for (let i = 0; i < 3; i++) {
       // Dedos de lado para o cabo, na direção em que o antebraço chega.
       down.copy(hold).sub(sky.setFromMatrixPosition((i ? lower : upper).matrixWorld));
       down.addScaledVector(along, -down.dot(along)).normalize();
       across.crossVectors(along, down);
-      plant(helper, goal.copy(hold).addScaledVector(down, -0.925 * REACH).addScaledVector(across, -0.046), 1);
+      top.copy(hold).addScaledVector(down, -0.925 * REACH).addScaledVector(across, -0.046);
+      plant(helper, glide(goal, hang, over, top, both), 1);
     }
-    grasp.makeBasis(along, down.negate(), across).multiply(flat);
+    grasp.makeBasis(along, down.negate(), across.negate());
     grip.setFromRotationMatrix(grasp);
     lower.getWorldQuaternion(held).invert();
     claws.quaternion.slerp(held.multiply(grip), both);
-    // Vai e volta do cabo aos poucos.
-    helper.joints.forEach((j, i) => j.quaternion.slerpQuaternions(free[i], held.copy(j.quaternion), both));
     const { lerp } = T.MathUtils;
-    f.bones[LEFT.knuckle].rotation.z = lerp(f.bones[LEFT.knuckle].rotation.z, 0.95, both);
-    f.bones[LEFT.tip].rotation.z = lerp(f.bones[LEFT.tip].rotation.z, 1.2, both);
-    f.bones[LEFT.thumb].rotation.z = lerp(f.bones[LEFT.thumb].rotation.z, 0.7, both);
+    for (const { root, tip } of fingers) {
+      f.bones[root].rotation.x = lerp(f.bones[root].rotation.x, 1.15, both);
+      f.bones[tip].rotation.x = lerp(f.bones[tip].rotation.x, 1.45, both);
+    }
   }
   /** Pernas: cada pé vai para onde a marcha o cravou, e o joelho dobra o que falta. */
   function tread(b: Beat) {
@@ -1057,27 +1126,18 @@ export function sentinel(rig: Rig): Beast {
     if (need > lean) bone.rotation.x -= (need - lean) * T.MathUtils.smoothstep(need, 0, 0.3);
   }
   function flex(b: Beat) {
-    rig.head.scale.setScalar(1.22);
     const free = b.kill ? 0 : 1,
       still = b.calm ? 0.35 : 1;
-    // O pescoço não sustenta a cabeça: ela tomba e volta aos trancos.
-    if (free) rig.head.rotation.z += 0.1 + 0.05 * Math.sin(b.t * 0.53) * still;
+    // O pescoço não sustenta a cabeça: ela tomba para a esquerda e volta aos trancos.
+    if (free) rig.head.rotation.z += 0.25 + 0.04 * Math.sin(b.t * 0.53) * still;
     neck.rotation.set(rig.head.rotation.x * 0.3 * free, rig.head.rotation.y * 0.4 * free, rig.head.rotation.z * 0.3 * free);
-    // Respira fundo e falha no meio, como quem está se afogando.
-    const air = Math.sin(b.air) + 0.22 * Math.sin(b.air * 6.3) * Math.max(0, Math.cos(b.air));
-    chest.scale.set(1 + 0.014 * air, 1 + 0.008 * air, 1 + 0.026 * air);
-    // A barriga chega atrasada em cada passo: uma mola pesada.
-    const push = rig.body.position.y;
-    const h = Math.min(b.dt, 0.034);
-    speed += (-160 * sag - 7.5 * speed) * h - (push - before) * 7;
-    before = push;
-    sag = T.MathUtils.clamp(sag + speed * h, -0.045, 0.03);
-    const squat = b.kill?.pose.planted ? b.kill.pose.face.w : 0;
-    paunch.position.set(paunchAt.x, paunchAt.y + sag + 0.05 * squat, paunchAt.z);
-    // Ela também joga de lado, sempre um tempo depois do quadril.
-    const slosh = Math.PI * 2 * (gait.phase - 0.16);
-    paunch.position.x += 0.022 * Math.sin(slosh) * gait.going;
-    paunch.rotation.set(-sag * 1.4, 0.1 * Math.cos(slosh) * gait.going, -0.06 * Math.sin(slosh) * gait.going);
+    // Só a dobradiça da direita segura o queixo: o outro lado despenca.
+    const gape = b.kill?.pose.jaw ?? rig.jaw.rotation.x;
+    rig.jaw.rotation.z = 0.07 + 0.2 * gape + (free ? 0.8 * Math.max(0, -gait.jolt) + 0.02 * stall : 0);
+    // O queixo também desliza para baixo no trilho: aberto, mostra o triturador.
+    rig.jaw.position.y = jawY - 0.13 * T.MathUtils.smoothstep(gape, 0.3, 0.95);
+    // Triturador: quase parado na ronda, ligado de vez na caçada e na morte.
+    mill.rotation.z -= b.dt * (b.kill ? 17 : (0.3 + 1.2 * b.alert + 10 * b.hunt + 6 * b.voice) * (1 - daze)) * (b.calm ? 0 : 1);
     // As coxas empurram as tiras do avental que estão na frente delas.
     for (const { a, id } of apron) {
       const i = Math.sin(a) > 0 ? 1 : 0,
@@ -1088,38 +1148,60 @@ export function sentinel(rig: Rig): Beast {
       else if (ahead < -0.05) f.bones[id].rotation.x = Math.max(f.bones[id].rotation.x, thigh * 0.85);
       f.bones[id].rotation.z += Math.sin(a) * 0.3 * Math.max(0, -thigh);
     }
-    paunch.scale.setScalar(1 + 0.012 * air - 0.02 * b.snap);
-    // De joelhos as tripas chegam ao piso.
+    // De joelhos os cabos chegam ao piso.
     if (!b.kill)
-      for (const { a, b: end, fall, r } of ropes) {
+      for (const { a, b: end, fall, r, low } of ropes) {
         lie(f.bones[a], fall, b.floor + r, b.root.rotation.y);
-        lie(f.bones[end], 0.24, b.floor + r, b.root.rotation.y);
+        lie(f.bones[end], low + 0.07, b.floor + r, b.root.rotation.y);
       }
     const k = T.MathUtils.clamp(0.28 + 0.07 * Math.sin(b.t * 1.2) * still - 0.42 * b.hunt - 0.3 * b.wind + 0.75 * b.snap - (b.kill ? 0.35 : 0), -0.3, 1.1);
-    f.bones[LEFT.knuckle].rotation.z = 0.75 * k;
-    f.bones[LEFT.tip].rotation.z = 0.95 * k;
-    f.bones[LEFT.thumb].rotation.z = 0.4 * k;
+    for (const { root, tip, n } of fingers) {
+      // Um dedo de cada vez, como quem testa os motores.
+      const own = k + 0.1 * Math.sin(b.t * 2.6 + n * 1.3) * still * free;
+      f.bones[root].rotation.x = 0.6 * own;
+      f.bones[tip].rotation.x = 0.8 * own;
+    }
     claws.rotation.set(0.12 - 0.3 * b.hunt + 0.05 * Math.sin(b.t * 1.4) * still, 0, 0);
   }
+  /** Brilho de cada canal: o estado dele se lê de longe pelo ombro direito. */
+  function glow(i: number, b: Beat) {
+    const { t, alert, hunt, voice } = b,
+      { lerp } = T.MathUtils,
+      channel = i + 1;
+    if (b.calm) return [0.9, 0.5, 0.7, 0.8, 0.5, 0.25, 0][i];
+    // Atordoado: quase tudo apaga, e o que sobra falha.
+    const power = 1 - 0.88 * daze * (chance(Math.floor(t * 13) + i) > 0.3 ? 1 : 0.4),
+      beat = Math.max(0, Math.sin(b.air * 2)) ** 3;
+    if (channel === EYE) return (0.95 + 0.4 * hunt + 0.35 * voice) * (chance(Math.floor(t * 11)) < 0.06 ? 0.3 : 1) * power;
+    // Fraco na ronda, piscando na dúvida, inteiro na caçada.
+    if (channel === RING) return lerp(lerp(0.26 + 0.05 * Math.sin(t * 2), Math.sin(t * 9) > 0 ? 1.3 : 0.08, alert), 1.7 + 0.12 * Math.sin(t * 37), hunt) * power;
+    if (channel === CORE) return (0.55 + 0.55 * beat + 0.4 * hunt) * power;
+    if (channel === LED || channel === NET) return (chance(Math.floor(t * (channel === LED ? 6 : 11)) + 40 * i) > 0.42 ? 1.1 : 0.1) * power;
+    if (channel === MAW) return b.kill ? 2 : (0.14 + 0.25 * alert + 1.1 * hunt + 0.7 * voice) * power;
+    const spit = chance(Math.floor(t * 17) + 9);
+    return spit > 0.84 ? 9 * (spit - 0.7) : 0.01;
+  }
   const from0 = f.place(FORE[0]),
-    grabs = claw(0, -0.15, 0.04);
+    grabs = add(WRIST[0], [0, -0.2, -0.03]);
   return {
     carve,
     bones: f.bones,
-    // Com a cabeça baixa o queixo fica por cima da barriga: a baba pousa nela.
-    spit: { ...wet.spit, lap: { body: rig.body, at: new T.Vector3(...BELLY_AT), size: new T.Vector3(BELLY[0] + 0.03, BELLY[1] + 0.05, BELLY[2] + 0.03) } },
+    // Com a cabeça baixa o queixo fica por cima do barril: o óleo escorre nele.
+    spit: { ...wet.spit, lap: { body: rig.body, at: new T.Vector3(0, -0.14, 0.02), size: new T.Vector3(0.56, 0.56, 0.42) } },
     limbs: {
       left: { joints: [f.bones[ARM[0]], f.bones[FORE[0]]], tip: new T.Vector3(grabs[0] - from0[0], grabs[1] - from0[1], grabs[2] - from0[2]), bend: new T.Vector3(-1, -0.35, -0.3) },
       right: { joints: [f.bones[ARM[1]], fore], tip: wrist.clone().addScaledVector(wrist.clone().normalize(), REACH), bend: new T.Vector3(1, -0.35, -0.3) },
     },
-    gaze: new T.Vector3(-0.045, 0.007, 0.16),
-    weapon: { grip: f.bones[GRIP], fist: f.bones[FIST], forearm: fore, wrist, arm: wrist.clone().normalize(), reach: REACH, length: LENGTH, clear: CLEAR },
+    gaze: new T.Vector3(-0.075, 0.275, 0.34),
+    weapon: { grip: f.bones[GRIP], fist: f.bones[FIST], forearm: fore, wrist, arm: wrist.clone().normalize(), reach: REACH, length: LENGTH, clear: CLEAR, half: HALF },
     rooted: true,
     gait,
     walk,
     hew,
     tread,
     flex,
-    settle: clasp,
+    settle,
+    drag: () => scratching,
+    glow,
   };
 }

@@ -445,7 +445,8 @@ export function access(map: T.Texture) {
     c.height = h;
     const tex = new T.CanvasTexture(c);
     tex.colorSpace = T.SRGBColorSpace;
-    return [c.getContext("2d")!, tex] as const;
+    // O painel numérico é repintado a cada tecla, sem parar a placa de vídeo.
+    return [c.getContext("2d", { willReadFrequently: true })!, tex] as const;
   }
 
   // Cabine: corrimão nas três paredes, grade de ventilação e visor de andar.

@@ -17,7 +17,8 @@ export function panel() {
   const scopeCanvas = document.createElement("canvas");
   scopeCanvas.width = 256;
   scopeCanvas.height = 64;
-  const sc = scopeCanvas.getContext("2d")!,
+  // Repintada durante a partida: na memória comum, sem parar a placa de vídeo.
+  const sc = scopeCanvas.getContext("2d", { willReadFrequently: true })!,
     scopeMap = new T.CanvasTexture(scopeCanvas);
   scopeMap.colorSpace = T.SRGBColorSpace;
   const scope = new T.Mesh(

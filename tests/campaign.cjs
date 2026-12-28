@@ -285,7 +285,7 @@ async function pursuit() {
     for (let i = 0; i < 40 && g.ui.status === "play"; i++) step();
     check(g.ui.status === "capture", "captura");
     check(
-      g.ui.captureLead >= 0.5 && g.ui.captureLead <= 1.43,
+      g.ui.captureLead >= 0.15 && g.ui.captureLead <= 0.25,
       "espera da captura",
     );
     g.renderCapture(g.ui.captureLead + 0.5);

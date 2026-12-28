@@ -5,8 +5,9 @@ export const CAPTURE = {
   cut: 2.06, // corte seco para o preto
   end: 2.4, // tela de sessão encerrada
   fov: 78, // FOV de gameplay
-  minLead: 0.5,
-  maxLead: 0.6,
+  // Pego: a lanterna falha e o golpe já vem. Só o bastante para o corte.
+  minLead: 0.16,
+  maxLead: 0.22,
 } as const;
 
 interface CapturePulse {
@@ -33,7 +34,7 @@ interface CapturePulse {
 // Sentinel, Interceptor, Warden, Mímico, Vigia, Ceifador, Arconte.
 export const capturePulses: readonly CapturePulse[] = [
   {
-    impact: 0.244,
+    impact: 0.2742,
     punch: 16,
     shake: 1.1,
     roll: 0.7,

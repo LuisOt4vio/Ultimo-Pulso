@@ -143,7 +143,7 @@ const clasp = (p: Maul, gap: number, y: number, z: number, w: number) => {
 const end = CAPTURE.cut;
 /** Marcas que o som e a imagem dividem, por andar. */
 export const beats = {
-  sentinel: { swing: 0.37, hit: 0.56, floor: 0.86, last: end },
+  sentinel: { swing: 0.36, hit: 0.62, floor: 0.92, again: 1.78, last: end },
   hound: { leap: 0.6, hit: 0.78, floor: 1, bites: [1.14, 1.42] },
   warden: { swing: 0.4, hit: 0.62, stop: 1.12, shut: 1.62, last: 1.98 },
   mimic: { off: [0.28, 0.56, 0.8], hit: 0.92, rip: 1.47, snip: 1.99 },
@@ -162,11 +162,11 @@ const sentinel: Act = (p, t) => {
   c.y = EYE - 1.26 * down;
   c.z = -0.45 * run(t, [b.hit, 0], [b.floor, 1, "out"]);
   c.roll =
-    run(t, [b.hit, 0], [0.68, 1.05, "out"], [0.92, 0.5], [1.3, 0.3]) +
+    run(t, [b.hit, 0], [b.hit + 0.12, 1.05, "out"], [0.96, 0.5], [1.3, 0.3]) +
     0.1 * jolt(t, b.floor, 12) * Math.sin(t * 60);
-  c.yaw = run(t, [b.hit, 0], [0.64, -0.75, "out"], [1.02, 0]);
-  c.pitch = run(t, [b.hit, 0], [0.7, -0.4, "out"], [1.02, 0]);
-  c.look = run(t, [b.hit, 1], [0.6, 0.15, "line"], [1.02, 1]);
+  c.yaw = run(t, [b.hit, 0], [b.hit + 0.08, -0.75, "out"], [1.02, 0]);
+  c.pitch = run(t, [b.hit, 0], [b.hit + 0.14, -0.4, "out"], [1.02, 0]);
+  c.look = run(t, [b.hit, 1], [b.hit + 0.04, 0.15, "line"], [1.02, 1]);
   const drop = run(t, [b.hit, 0], [b.floor, 1, "in"]);
   if (t > b.hit)
     p.lamp = {
@@ -182,7 +182,7 @@ const sentinel: Act = (p, t) => {
     [0.2, -0.1],
     [b.swing, -0.22],
     [b.hit, 0.2, "in"],
-    [0.76, 0.34],
+    [0.8, 0.34],
     [0.95, 0.36],
     [1.3, 0.92],
     [1.62, 0.92],
@@ -210,17 +210,18 @@ const sentinel: Act = (p, t) => {
   p.head.z = 0.32 * run(t, [0.95, 0], [1.3, 1]) + 0.03 * Math.sin(t * 47);
   // Marreta: vem de trás das costas, por cima da cabeça, com as duas mãos.
   // Acerta a Kai, segue até o piso ao lado dela e fica lá enquanto ele olha.
-  const past = run(t, [b.hit, 0], [0.76, 1, "out"], [1.6, 1], [1.8, 0]);
+  const past = run(t, [b.hit, 0], [b.hit + 0.2, 1, "out"], [1.4, 1], [b.again, 0]);
   p.hew = {
-    lift: run(t, [0.02, 0.35], [b.swing - 0.03, 1]),
-    blow: run(t, [b.swing, 0], [b.hit, 1, "in"], [1.42, 1], [1.82, 0], [end, 1, "in"]),
-    both: run(t, [0.8, 1], [1, 0], [1.44, 0], [1.6, 1]),
+    lift: run(t, [0, 0.1], [b.swing - 0.02, 1, "line"]),
+    // Em velocidade constante: quem acelera a queda é o corpo (sentinel.ts).
+    blow: run(t, [b.swing, 0], [b.hit, 1, "line"], [1.36, 1], [b.again, 0], [end, 1, "line"]),
+    both: run(t, [0.86, 1], [1.12, 0], [1.34, 0], [1.58, 1]),
     x: c.x + 0.08 + 0.6 * past,
     y: (c.y - 0.04) * (1 - past) + 0.19 * past,
     z: c.z + 0.3 - 0.1 * past,
   };
   // A outra mão se apoia ao lado do corpo dela.
-  put(p.left, -0.95, 0.12, c.z + 0.75, run(t, [0.95, 0], [1.3, 1], [1.44, 1], [1.6, 0]));
+  put(p.left, -0.95, 0.12, c.z + 0.75, run(t, [0.92, 0], [1.22, 1], [1.32, 1], [1.56, 0]));
 };
 
 /** Vem a galope no escuro, salta, derruba e sacode a presa. */
@@ -767,7 +768,7 @@ export const blows: readonly (readonly (readonly [number, Blow])[])[] = [
     [beats.sentinel.hit + 0.08, "ring"],
     [beats.sentinel.floor, "body"],
     [1.12, "growl"],
-    [1.86, "swing"],
+    [beats.sentinel.again, "swing"],
     [end - 0.02, "slam"],
     [end - 0.01, "crunch"],
   ],

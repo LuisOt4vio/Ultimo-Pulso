@@ -1,7 +1,8 @@
+import type { Detail } from "./beast";
 import { corruption } from "./Corruption";
 
-export function firewall(interceptor: boolean) {
-  return corruption(interceptor ? 1 : 0);
+export function firewall(interceptor: boolean, detail?: Detail) {
+  return corruption(interceptor ? 1 : 0, detail);
 }
 export function warden() {
   return corruption(2);

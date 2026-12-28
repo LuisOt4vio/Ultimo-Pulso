@@ -1,6 +1,7 @@
 import * as T from "three";
 import type { Statue } from "./carve";
-import { creatures } from "./creatures";
+import type { Detail } from "./beast";
+import { creatures, cut } from "./creatures";
 import { ghouls } from "./ghoulBody";
 
 // Estoque de corpos esculpidos. A escultura roda numa thread à parte assim
@@ -60,13 +61,15 @@ async function here(name: Statue, geo: T.BufferGeometry) {
     made.index!.array as Uint32Array,
   );
 }
-// Duas esculturas por vez: a página abre sem ocupar todos os núcleos. Quem está
-// na mira (o Firewall do andar) fura a fila.
+// Duas esculturas por vez (uma só em processador pequeno): a página abre sem
+// ocupar todos os núcleos. Quem está na mira (o Firewall do andar) fura a fila.
+const benches =
+  typeof navigator !== "undefined" && navigator.hardwareConcurrency <= 2 ? 1 : 2;
 const waiting: { name: Statue; work: () => Promise<void> }[] = [];
 let first: Statue | undefined,
   busy = 0;
 function next() {
-  while (busy < 2 && waiting.length) {
+  while (busy < benches && waiting.length) {
     const at = waiting.findIndex((job) => job.name === first),
       [job] = waiting.splice(Math.max(0, at), 1);
     busy++;
@@ -124,15 +127,28 @@ const order = (name: Statue) => {
 };
 /** Malha da criatura (vazia até a escultura terminar). */
 export const statue = (name: Statue) => order(name).geo;
+/** Passa esta peça na frente da fila e avisa quando ela sair da oficina. */
+export const rush = (name: Statue) => {
+  first = name;
+  return order(name).ready;
+};
 /**
- * Encomenda tudo; resolve quando as peças estão prontas. O Firewall do andar em
- * que o jogo vai abrir passa na frente: ele não pode chegar atrasado.
+ * Encomenda só o que este andar usa; resolve quando as peças estão prontas. O
+ * Firewall dele passa na frente: não pode chegar atrasado. Os outros seis
+ * esperam a vez (`ahead`), para não disputar o processador com a abertura.
  */
-export function quarry(floor = 0) {
-  first = creatures[floor];
+export function quarry(floor = 0, detail: Detail = 2) {
+  first = cut(floor, detail);
   return Promise.all(
-    [first, "waif" as const, ...creatures, ...ghouls].map(
+    // A malha leve de quem está longe vem por último.
+    [first, "waif" as const, ...ghouls, cut(floor, 0)].map(
       (name) => order(name).ready,
     ),
   );
+}
+/** Com o andar já em jogo, adianta em silêncio o corpo do próximo. */
+export function ahead(floor: number, detail: Detail) {
+  if (floor >= creatures.length) return;
+  order(cut(floor, detail));
+  order(cut(floor, 0));
 }

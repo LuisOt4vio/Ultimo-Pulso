@@ -209,16 +209,18 @@ export class Kit {
     parent.add(s);
     return s;
   }
-  glass(color = 0x9fd8dc, veil = 0.09) {
+  /** `pane`: chapa fina; uma face só, com o véu das duas, custa a metade. */
+  glass(color = 0x9fd8dc, veil = 0.09, pane = false) {
     // O jogo mistura em luz linear, onde um véu claro pesa bem mais no escuro.
-    const opacity = veil ** 1.7;
+    const face = veil ** 1.7,
+      opacity = pane ? 1 - (1 - face) ** 2 : face;
     return this.own(
       new T.MeshBasicMaterial({
         color,
         transparent: true,
         opacity,
         depthWrite: false,
-        side: T.DoubleSide,
+        side: pane ? T.FrontSide : T.DoubleSide,
       }),
     );
   }
@@ -374,7 +376,9 @@ export class Kit {
     const c = document.createElement("canvas");
     c.width = w;
     c.height = h;
-    const p = c.getContext("2d")!,
+    // Pintado na memória comum: na placa, cada repintura fazia o quadro inteiro
+    // esperar por ela, e a cena caía para um terço da velocidade.
+    const p = c.getContext("2d", { willReadFrequently: true })!,
       tex = this.own(new T.CanvasTexture(c)),
       mat = this.glow(0xffffff, tex);
     tex.colorSpace = T.SRGBColorSpace;
@@ -1061,6 +1065,45 @@ function buildPerson(kit: Kit, look: Look, at: Vec, turn: number) {
       upper.rotation.set(-up, -side * twist, side * out);
       fore.rotation.x = -bend;
     },
+    /**
+     * Leva a palma até `at` (no mundo), dobrando o cotovelo, com a mão aberta
+     * virada para a frente do corpo e os dedos para cima. `k` mistura com a
+     * pose que o braço já tinha.
+     */
+    palm(i: number, at: T.Vector3, k = 1) {
+      const { upper, fore, hand } = arms[i],
+        side = i ? 1 : -1,
+        [a, b] = [0.27, 0.245];
+      root.updateMatrixWorld(true);
+      // O punho fica atrás e abaixo da palma.
+      const wrist = new T.Vector3(0, -0.06, -0.021)
+          .applyQuaternion(root.quaternion)
+          .add(at),
+        to = torso.worldToLocal(wrist).sub(upper.position),
+        far = Math.min(a + b - 0.004, Math.max(0.08, to.length())),
+        bend =
+          Math.PI -
+          Math.acos((a * a + b * b - far * far) / (2 * a * b)),
+        rest = new T.Vector3(0, -a - b * Math.cos(bend), b * Math.sin(bend)),
+        was = upper.quaternion.clone(),
+        aim = new T.Quaternion().setFromUnitVectors(
+          rest.normalize(),
+          to.normalize(),
+        );
+      upper.quaternion.copy(was.slerp(aim, k));
+      fore.rotation.x += (-bend - fore.rotation.x) * k;
+      upper.updateMatrixWorld(true);
+      const flat = new T.Matrix4().makeBasis(
+          new T.Vector3(0, 0, -side),
+          new T.Vector3(0, -1, 0),
+          new T.Vector3(-side, 0, 0),
+        ),
+        want = root
+          .getWorldQuaternion(new T.Quaternion())
+          .multiply(new T.Quaternion().setFromRotationMatrix(flat)),
+        base = fore.getWorldQuaternion(new T.Quaternion()).invert();
+      hand.quaternion.identity().slerp(base.multiply(want), k);
+    },
     /** Passada, em radianos do ciclo; `k` é a amplitude. */
     walk(phase: number, k = 1) {
       legs.forEach(({ thigh, shin }, i) => {
@@ -1222,6 +1265,12 @@ function buildArm(kit: Kit, look: ArmLook) {
       0.0024,
       0.009,
     );
+  // Pontos que encostam nas coisas: ponta do indicador e do polegar, meio da
+  // palma e o vão do punho, por onde passa o que ela segura.
+  const point = kit.group(fingers[0][2], [0, -0.004, -0.028]),
+    press = kit.group(tip, [0, 0, -0.034]),
+    pad = kit.group(side, [0, -0.021, -0.06]),
+    grip = kit.group(side, [0, -0.034, -0.09]);
   if (!look.bare) {
     put(
       lie([
@@ -1278,9 +1327,33 @@ function buildArm(kit: Kit, look: ArmLook) {
       thumb.rotation.set(-0.25 - 0.35 * thumbs, -0.75 + 0.5 * thumbs, 0);
       tip.rotation.set(-0.1 - 0.25 * thumbs, 0.1 + 0.75 * thumbs, 0);
     },
+    point,
+    press,
+    pad,
+    grip,
     place(at: Vec, pitch = 0, yaw = 0, roll = 0) {
       root.position.set(...at);
       root.rotation.set(pitch, yaw, roll);
+    },
+    /**
+     * Encosta um ponto da mão em `at` (no espaço de quem segura o braço). Com
+     * vários pontos vale o meio deles: a pinça é ponta de indicador e polegar.
+     */
+    touch(marks: T.Object3D[], at: Vec, pitch = 0, yaw = 0, roll = 0) {
+      root.position.set(0, 0, 0);
+      root.rotation.set(pitch, yaw, roll);
+      root.updateMatrix();
+      const sum = new T.Vector3(),
+        one = new T.Vector3();
+      for (const mark of marks) {
+        one.set(0, 0, 0);
+        for (let o: T.Object3D | null = mark; o; o = o === root ? null : o.parent) {
+          o.updateMatrix();
+          one.applyMatrix4(o.matrix);
+        }
+        sum.add(one);
+      }
+      root.position.set(...at).addScaledVector(sum, -1 / marks.length);
     },
   };
 }

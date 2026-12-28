@@ -1,6 +1,6 @@
 import * as T from "three";
 import { bake, dice, Kit, type Look, type Person, type Vec } from "./cast";
-import { clamp, ease, hop, mix } from "./recall";
+import { CALL, clamp, ease, hop, mix, phoneKey } from "./recall";
 
 /**
  * Encenação das sete memórias, sempre pelos olhos de quem viveu cada uma. Cada
@@ -88,6 +88,71 @@ const cutAt = (t: number, at: number, w = 0.13) =>
 const flicker = (t: number, calm: boolean) =>
   calm ? 1 : Math.sin(t * 43) * Math.sin(t * 17.3) > -0.55 ? 1 : 0.35;
 
+/** Fio espiral de telefone entre dois pontos do mundo, com a barriga do peso. */
+function coil(k: Kit, m: T.Material) {
+  const turns = 26,
+    segs = turns * 7,
+    ribs = 4,
+    geo = new T.BufferGeometry(),
+    count = (segs + 1) * (ribs + 1),
+    pos = new T.BufferAttribute(new Float32Array(count * 3), 3),
+    nor = new T.BufferAttribute(new Float32Array(count * 3), 3),
+    index: number[] = [];
+  for (let j = 0; j < segs; j++)
+    for (let i = 0; i < ribs; i++) {
+      const a = j * (ribs + 1) + i,
+        b = a + ribs + 1;
+      index.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  geo.setAttribute("position", pos);
+  geo.setAttribute("normal", nor);
+  geo.setIndex(index);
+  const mesh = k.put(geo, m);
+  mesh.frustumCulled = false;
+  const way = new T.Vector3(),
+    side = new T.Vector3(),
+    up = new T.Vector3(),
+    out = new T.Vector3(),
+    spot = new T.Vector3();
+  return (a: T.Vector3, b: T.Vector3, sag: number) => {
+    way.subVectors(b, a).normalize();
+    side.set(0, 1, 0).cross(way);
+    if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
+    side.normalize();
+    up.crossVectors(way, side);
+    for (let j = 0; j <= segs; j++) {
+      const u = j / segs,
+        w = u * turns * Math.PI * 2,
+        // As pontas saem retas do aparelho e do fone.
+        r = 0.0075 * Math.min(1, u * 14, (1 - u) * 14);
+      out
+        .copy(side)
+        .multiplyScalar(Math.cos(w))
+        .addScaledVector(up, Math.sin(w));
+      spot.lerpVectors(a, b, u).addScaledVector(out, r);
+      spot.y -= sag * 4 * u * (1 - u);
+      for (let i = 0; i <= ribs; i++) {
+        const v = (i / ribs) * Math.PI * 2,
+          x = Math.cos(v),
+          y = Math.sin(v),
+          n = j * (ribs + 1) + i;
+        nor.setXYZ(
+          n,
+          out.x * x + way.x * y,
+          out.y * x + way.y * y,
+          out.z * x + way.z * y,
+        );
+        pos.setXYZ(
+          n,
+          spot.x + nor.getX(n) * 0.0024,
+          spot.y + nor.getY(n) * 0.0024,
+          spot.z + nor.getZ(n) * 0.0024,
+        );
+      }
+    }
+    pos.needsUpdate = nor.needsUpdate = true;
+  };
+}
 /** Sala retangular; `z` vai de `front` (positivo, atrás da câmera) a `back`. */
 function room(
   k: Kit,
@@ -211,8 +276,8 @@ function signature({
     [1.36, 1.68, 0.07, 1.4],
   ])
     k.box(steel, [x, y, Z + 0.06], [w, h, 0.14]);
-  k.box(k.glass(0xa8dbe0, 0.07), [0, 1.68, Z], [2.7, 1.34, 0.01]);
-  const shine = k.glass(0xd6f6ff, 0.05);
+  k.box(k.glass(0xa8dbe0, 0.07, true), [0, 1.68, Z], [2.7, 1.34, 0.01]);
+  const shine = k.glass(0xd6f6ff, 0.05, true);
   for (const [x, w] of [
     [-0.75, 0.22],
     [-0.42, 0.07],
@@ -233,9 +298,13 @@ function signature({
   // Mesa com o telefone, na frente da cadeira.
   k.box(steel, [0, 0.76, -1.45], [2.3, 0.06, 0.62]);
   k.box(dark, [0, 0.38, -1.6], [2.2, 0.7, 0.3]);
-  const phone = k.group(undefined, [0.02, 0.79, -1.24]);
+  const DESK: Vec = [0.02, 0.79, -1.24],
+    phone = k.group(undefined, DESK),
+    plastic = k.mat(0x2b3235);
   k.box(dark, [0, 0.035, 0], [0.25, 0.07, 0.2], [0.16, 0, 0], phone);
-  k.box(dark, [0, 0.085, -0.065], [0.25, 0.04, 0.05], undefined, phone);
+  // Berço: o cabo do fone deita nele e as duas pontas ficam para fora.
+  k.box(dark, [0, 0.085, -0.065], [0.13, 0.04, 0.05], undefined, phone);
+  k.box(dark, [0, 0.115, -0.118], [0.05, 0.09, 0.02], undefined, phone);
   const cap = k.mat(0x8d938f);
   for (let i = 0; i < 12; i++)
     k.box(
@@ -254,9 +323,21 @@ function signature({
   k.box(lcd.mat, [0, 0.173, -0.098], [0.27, 0.07, 0.004], [-0.3, 0, 0], phone);
   // Fone, no gancho e depois na mão.
   const handset = k.group();
-  k.box(dark, [0, 0, 0], [0.2, 0.024, 0.032], undefined, handset);
-  for (const x of [-0.1, 0.1])
-    k.rod(dark, [x, -0.016, 0], 0.029, 0.034, undefined, handset);
+  k.box(plastic, [0, 0, 0], [0.2, 0.024, 0.032], undefined, handset);
+  for (const x of [-0.1, 0.1]) {
+    k.rod(plastic, [x, -0.016, 0], 0.029, 0.034, undefined, handset);
+    k.rod(dark, [x, -0.034, 0], 0.023, 0.003, undefined, handset);
+  }
+  const cord = coil(k, k.mat(0x1d2325)),
+    plugA = new T.Vector3(DESK[0] + 0.125, DESK[1] + 0.045, DESK[2] - 0.05),
+    plugB = new T.Vector3(),
+    // Como o fone fica na mão que o pegou: igual a quando estava no gancho.
+    clasp = new T.Quaternion()
+      .setFromEuler(new T.Euler(0.22, 0.22, -0.06, "YXZ"))
+      .invert()
+      .multiply(
+        new T.Quaternion().setFromEuler(new T.Euler(-0.52, 0, 0)).invert(),
+      );
   // Braço cirúrgico pendurado, que desce no fim.
   const claw = k.group(undefined, [0, 2.7, -0.42]);
   k.rod(steel, [0, 0.4, 0], 0.05, 1.4, undefined, claw);
@@ -314,12 +395,22 @@ function signature({
   const right = k.arm({
     tone: 0xb7917e,
     right: true,
-    sleeve: { mat: k.mat(0xa3aaa2), from: 0.36, wide: 1.25 },
+    sleeve: { mat: k.mat(0xa3aaa2), from: 0.36, wide: 1.05 },
   });
   c.add(right.root);
   c.add(handset);
-  const digits = "2714903",
-    keys = [7.1, 7.5, 7.9, 8.3, 8.7];
+  const digits = CALL.digits,
+    keys = CALL.at,
+    /** Topo da tecla de cada algarismo discado, no mundo. */
+    tops = [...digits].map((d): Vec => {
+      const [col, row] = phoneKey(+d);
+      return [
+        DESK[0] - 0.045 + col * 0.045,
+        DESK[1] + 0.091 - row * 0.006,
+        DESK[2] - 0.02 + row * 0.034,
+      ];
+    }),
+    HOOK: Vec = [DESK[0], DESK[1] + 0.117, DESK[2] - 0.065];
   return (t, calm) => {
     // Olha o braço mecânico, desce para o telefone, sobe para o vidro.
     const down = ease(t, 2.9, 4.6),
@@ -338,56 +429,80 @@ function signature({
     claw.rotation.y = t * 0.35 + ease(t, 14, 16) * 3;
     // Disca, tira o fone do gancho e leva ao ouvido.
     const dial = ease(t, 5.6, 6.8),
-      press = Math.max(0, ...keys.map((at) => hop(t, at - 0.12, 0.24))),
-      grab = ease(t, 9, 9.6),
-      ear = ease(t, 9.9, 10.9),
+      press = Math.max(0, ...keys.map((at) => 1 - Math.abs(t - at) / 0.09)),
+      grab = ease(t, 8.95, 9.45),
+      close = ease(t, 9.4, 9.62),
+      ear = ease(t, CALL.lift + 0.1, 10.9),
       drop = ease(t, 13.1, 13.8),
       n = keys.filter((at) => t >= at).length;
-    right.curl(mix(0.75, 0.62, grab), mix(0.05, 0.62, grab), 0.6);
-    // Ponta do dedo sobre a tecla; depois, a mão no fone.
-    const button = seen(c, [
-        0.045 + (((n * 7) % 3) - 1) * 0.04,
-        0.935 - 0.022 * press,
-        -1.015 + (n % 3) * 0.03,
-      ]),
-      hook = seen(c, [0.055, 0.945, -1.215]);
-    const at = blend(
-      blend(blend([0.42, -0.62, -0.5], button, dial), hook, grab),
-      [0.2, -0.13, -0.27],
-      ear,
+    // Indicador esticado para discar; a mão se abre e fecha em volta do fone.
+    right.curl(
+      mix(mix(0.75, 0.3, grab), 0.66, close),
+      mix(mix(0.05, 0.3, grab), 0.66, close),
+      mix(0.6, 0.35, grab) + 0.3 * close,
     );
-    right.place(
-      [at[0], at[1] - 0.75 * drop, at[2]],
-      mix(mix(0.1, 0.32, dial), 0.5, ear),
-      mix(0.12, 0.25, ear),
-      mix(-0.1, -1.1, ear),
-    );
-    // O fone acompanha a mão; antes disso fica no gancho, preso à mesa.
-    const held = grab > 0.95;
-    if (held) {
-      handset.position.set(
-        right.root.position.x - 0.035,
-        right.root.position.y + 0.035,
-        right.root.position.z - 0.085,
+    if (grab === 0) {
+      // A ponta do dedo vai de tecla em tecla e afunda no instante do bipe.
+      const next = keys.findIndex((at) => t < at + 0.07),
+        i = next < 0 ? keys.length - 1 : next,
+        go = i ? ease(t, keys[i - 1] + 0.07, keys[i] - 0.05) : 1,
+        [x, y, z] = blend(tops[Math.max(0, i - 1)], tops[i], go),
+        over = 0.03 * (1 - ease(press, 0, 1));
+      right.touch(
+        [right.point],
+        blend([0.42, -0.62, -0.6], seen(c, [x, y + over, z]), dial),
+        mix(0.1, 0.4, dial),
+        0.24,
+        -0.1,
       );
-      handset.rotation.set(0.5, 0.35, 1.25 * ear + 0.05);
     } else {
-      handset.position.set(0.02, 0.905, -1.305);
-      handset.rotation.set(0, 0, 0);
-      c.updateMatrixWorld();
+      const key = tops[tops.length - 1],
+        at = blend(
+          blend(
+            seen(c, [key[0] + 0.03, key[1] + 0.03, key[2] + 0.075]),
+            seen(c, [HOOK[0], HOOK[1] + 0.05 * (1 - close), HOOK[2]]),
+            grab,
+          ),
+          // No ouvido: ponta de cima perto da orelha, a de baixo na boca.
+          [0.17, -0.1, -0.31],
+          ear,
+        );
+      right.touch(
+        [right.grip],
+        [at[0], at[1] - 0.75 * drop, at[2]],
+        mix(mix(0.4, 0.22, grab), 0.5, ear),
+        mix(0.23, 0.18, ear),
+        mix(-0.08, -1.68, ear),
+      );
+    }
+    // O fone acompanha a mão; antes disso fica no gancho, preso à mesa.
+    c.updateMatrixWorld();
+    if (t >= CALL.lift) {
+      right.root.updateMatrixWorld(true);
+      right.grip.getWorldPosition(handset.position);
+      c.worldToLocal(handset.position);
+      handset.quaternion.copy(right.root.quaternion).multiply(clasp);
+    } else {
+      handset.position.set(...HOOK);
+      handset.quaternion.identity();
+      handset.scale.setScalar(1);
+      handset.updateMatrix();
       handset.applyMatrix4(c.matrixWorld.clone().invert());
     }
     handset.scale.setScalar(1);
+    handset.updateMatrixWorld(true);
+    // O fio sai da lateral do aparelho e entra na ponta de baixo do fone.
+    handset.localToWorld(plugB.set(0.128, -0.012, 0));
+    cord(plugA, plugB, mix(0.012, 0.09, ear));
     // Maya aperta o botão e os números somem um a um.
     const push = ease(t, 11.6, 12.5),
-      gone = Math.floor(clamp((t - 12.9) / 1.5) * 8);
+      gone = Math.floor(clamp((t - CALL.cut) / 1.5) * 8);
     maya.reach(0, 0.55 + 0.62 * push, 0.16, 0.9 - 0.72 * push);
     maya.reach(1, 0.04, 0.07, 0.12);
     maya.head.rotation.x = 0.16 * push - 0.1 * ease(t, 13, 14);
     maya.head.rotation.y = calm ? 0 : 0.03 * Math.sin(t * 0.6);
-    const shown = n >= 5 ? 7 : n,
-      text = digits
-        .slice(0, Math.max(0, shown - gone))
+    const text = digits
+        .slice(0, Math.max(0, n - gone))
         .split("")
         .join(" ");
     lcd.draw(text + (t > 12.9), (p) => {
@@ -547,7 +662,7 @@ function tank(s: Stage): Play {
     });
   // Quem passa sem olhar, e quem para.
   const walkers = [MAYA, GUARD, MAYA].map((look) => k.person(look, [0, 0, -3]));
-  const kai = k.person(KAI, [0, 0, -9]);
+  const kai = k.person({ ...KAI, open: true }, [0, 0, -9]);
   const torch = k.glow(0xf4fbff);
   k.put(
     k.ball,
@@ -558,7 +673,9 @@ function tank(s: Stage): Play {
     kai.torso,
   );
   const flare = k.halo(0xdff0ff, 1.5, kai.torso, [0.2, 0, 0.2]);
-  const hits = [8, 8.7, 9.4, 10.4, 11.6];
+  const hits = [8, 8.7, 9.4, 10.4, 11.6],
+    TOUCH: Vec = [-0.17, 1.5, -0.68],
+    contact = new T.Vector3(TOUCH[0], TOUCH[1], -0.725);
   return (t, calm) => {
     const near = ease(t, 0.6, 2.2) - ease(t, 4.2, 5.2),
       far = ease(t, 4.4, 5.4) - ease(t, 6.6, 7.4),
@@ -633,6 +750,11 @@ function tank(s: Stage): Play {
         side * mix(-0.25, -0.05, open),
         side * mix(0.3, 0.05, open),
       );
+      if (open > 0) {
+        const from = h.root.position.toArray();
+        h.touch([h.pad], seen(c, TOUCH), 1.45, side * -0.05, side * 0.05);
+        h.root.position.set(...blend(from, h.root.position.toArray(), open));
+      }
     });
     cracks.forEach((m, i) => {
       m.visible = t > hits[i] && t < 40;
@@ -656,7 +778,9 @@ function tank(s: Stage): Play {
     flare.material.opacity = 1 - 0.93 * ease(t, 14.6, 16);
     kai.walk(come * 17, 1 - ease(t, 15.4, 16.1));
     kai.reach(1, 0.7, 0.1, 0.9);
-    kai.reach(0, 0.2 + 1.32 * meet, 0.02, 0.6 - 0.15 * meet, 0.04 * meet);
+    kai.reach(0, 0.2, 0.02, 0.6);
+    // As duas palmas se encontram no mesmo ponto, uma de cada lado do vidro.
+    kai.palm(0, contact, meet);
     const beat = Math.max(...[17, 17.85, 18.7].map((at) => hop(t, at, 0.5)), 0);
     const strobe =
         t > 7.4 && t < 12.6 && !calm
@@ -840,8 +964,9 @@ function triage(s: Stage): Play {
     [-0.33, 1.05, 0.05, 0.56],
     [0.33, 1.05, 0.05, 0.56],
   ])
-    k.box(steel, [x, y, -1.66], [w, h, 0.07], undefined, duct);
-  const hatch = k.group(duct, [0.33, 1.05, -1.62]);
+    // Moldura funda: o nicho tem onde a cápsula se apoiar.
+    k.box(steel, [x, y, -1.62], [w, h, 0.15], undefined, duct);
+  const hatch = k.group(duct, [0.33, 1.05, -1.53]);
   k.box(shell, [-0.32, 0, 0], [0.62, 0.52, 0.03], undefined, hatch);
   for (let i = 0; i < 5; i++)
     k.box(
@@ -936,8 +1061,7 @@ function triage(s: Stage): Play {
       ]);
       light(rim, 0xff3a22, 5, [0, 2.5, -8]);
     } else {
-      const put = ease(t, 11.2, 12.8),
-        shut = ease(t, 13.2, 14.1),
+      const shut = ease(t, 13.2, 14.1),
         turn = ease(t, 14.7, 15.4);
       board.visible = false;
       eye(
@@ -947,33 +1071,53 @@ function triage(s: Stage): Play {
         -0.18 + 0.2 * turn,
         calm ? 0 : 0.06 * turn,
       );
-      flask.position.set(0, mix(0.98, 1.02, put), mix(-1.33, -1.64, put));
-      flask.rotation.set(0.25 * (1 - put), 0, Math.PI / 2 - 0.25);
-      flask.visible = shut < 0.85;
-      hatch.rotation.y = -2.1 * (1 - shut);
+      // Entra pelo vão e desce até deitar no fundo do nicho.
+      const lay = ease(t, 12.2, 12.8),
+        tilt = 0.25 * (1 - lay);
+      flask.position.set(
+        0,
+        mix(0.98, 1.0, ease(t, 11.2, 12.2)) - 0.141 * lay,
+        mix(-1.33, -1.615, ease(t, 11.2, 12.3)),
+      );
+      flask.rotation.set(tilt, 0, Math.PI / 2 - tilt);
+      flask.visible = shut < 0.97;
       // As duas mãos levam o cilindro; a direita fecha a tampa.
       const off = ease(t, 12.8, 13.3);
       left.curl(mix(0.42, 0.2, off), undefined, 0.4);
       right.curl(mix(0.42, 0.1, off), undefined, 0.4);
-      left.place(
-        [
-          -0.1 - 0.06 * off,
-          -0.17 - 0.55 * Math.max(off, turn),
-          -0.33 - 0.27 * put + 0.2 * off,
-        ],
-        0.12,
-        -0.25,
-        0.9,
+      // Cada palma segura uma ponta; soltam só depois que ela assentou.
+      const end = (side: number): Vec => {
+        const [x, y, z] = flask.position.toArray();
+        return seen(c, [
+          30 + x + side * 0.062 * Math.cos(tilt),
+          y - side * 0.062 * Math.sin(tilt) + 0.047,
+          z + 0.024,
+        ]);
+      };
+      const l = end(-1),
+        r = end(1);
+      left.touch(
+        [left.pad],
+        [l[0] - 0.08 * off, l[1] - 0.6 * ease(t, 13, 13.6), l[2] + 0.22 * off],
+        0.3,
+        -0.35,
+        0.5,
       );
-      right.place(
-        [
-          mix(0.1, 0.2 - 0.2 * shut, off),
-          -0.17 - 0.02 * off - 0.6 * ease(t, 14.1, 14.7),
-          -0.33 - 0.27 * put + 0.02 * off,
-        ],
-        mix(0.12, 0.9, off),
-        0.25,
-        -0.9 * (1 - off),
+      // A direita empurra a tampa pela borda, do lado de fora, até fechar.
+      hatch.rotation.y = -2.1 * (1 - shut);
+      hatch.updateWorldMatrix(true, false);
+      const edge = seen(
+          c,
+          hatch.localToWorld(new T.Vector3(-0.5, -0.1, 0.02)).toArray(),
+        ),
+        reach = ease(t, 12.9, 13.3),
+        at = blend(r, edge, reach);
+      right.touch(
+        [right.pad],
+        [at[0], at[1] - 0.6 * ease(t, 14.15, 14.7), at[2]],
+        mix(0.3, 1.0, reach),
+        mix(0.35, 0.15, reach),
+        -0.5 * (1 - reach),
       );
       const gain = ease(t, 14.9, 17.9);
       guards.forEach((g, i) => {
@@ -1066,7 +1210,7 @@ function mirror(s: Stage): Play {
   for (const y of [0.14, 2.76])
     k.box(steel, [-0.06, y, 0], [0.16, 0.12, 2.8], undefined, nook);
   k.box(
-    k.glass(0x8fc3d6, 0.05),
+    k.glass(0x8fc3d6, 0.05, true),
     [-0.02, 1.45, 0],
     [0.01, 2.6, 2.7],
     undefined,
@@ -1111,6 +1255,10 @@ function mirror(s: Stage): Play {
         p.stroke();
       }
   });
+  const PANE = 1.6,
+    /** Onde a mão dela bate, ao lado do rosto. */
+    CRACK = M[2] - 0.2,
+    mine = new T.Vector3();
   const broken = k.put(
     new T.PlaneGeometry(1.5, 1.5),
     k.own(
@@ -1120,7 +1268,7 @@ function mirror(s: Stage): Play {
         depthWrite: false,
       }),
     ),
-    [1.585, 1.5, M[2]],
+    [1.585, 1.5, CRACK],
     undefined,
     [0, -Math.PI / 2, 0],
   );
@@ -1170,6 +1318,19 @@ function mirror(s: Stage): Play {
       mix(0.1, -0.05, me.touch),
       0.1,
     );
+    if (me.touch > 0) {
+      const from = right.root.position.toArray();
+      right.touch(
+        [right.pad],
+        seen(c, [PANE - 0.012, 1.5, c.position.z + 0.2]),
+        1.45,
+        -0.05,
+        0.05,
+      );
+      right.root.position.set(
+        ...blend(from, right.root.position.toArray(), me.touch),
+      );
+    }
     // A equipe para com o punho dela e volta a andar com a voz do rádio.
     const go = ease(t, 6.2, 10.5);
     squad.forEach((p, i) => {
@@ -1198,6 +1359,9 @@ function mirror(s: Stage): Play {
       0.02,
     );
     twin.reach(0, 0.08 + 1.5 * slam, 0.05, 0.2 + 0.75 * slam, 0.05);
+    // A palma dela já espera, do outro lado do vidro, onde a minha vai tocar.
+    twin.palm(1, mine.set(PANE + 0.03, 1.5, c.position.z + 0.2), ahead.touch);
+    twin.palm(0, mine.set(PANE + 0.03, 1.5, CRACK), slam);
     twin.head.rotation.x = 0.1 - 0.05 * ahead.touch;
     twin.head.rotation.z = 0.28 * ease(t, 13.8, 14.6);
     broken.visible = t > 15.4;
@@ -1261,7 +1425,13 @@ function tags(s: Stage): Play {
     });
   /** Risco em diagonal, revelado por escala. */
   const scratch = k.glow(0xe9f6f7);
-  const plate = (n: number, size: number, parent: T.Object3D) => {
+  const plate = (
+    n: number,
+    size: number,
+    parent: T.Object3D,
+    /** No pescoço: a corrente cai pelos lados e volta para quem a usa. */
+    worn = false,
+  ) => {
     const g = k.group(parent),
       shape = new T.Shape(),
       w = 0.5,
@@ -1302,28 +1472,35 @@ function tags(s: Stage): Play {
       );
       return holder;
     });
-    k.pipe(
-      bead,
-      [
-        [0, 0.66, 0.03],
-        [0.06, 1.2, 0],
-        [0.03, 2.4, -0.05],
-      ],
-      0.022,
-      g,
-      6,
-    );
-    k.pipe(
-      bead,
-      [
-        [0, 0.66, 0.03],
-        [-0.07, 1.25, 0],
-        [-0.02, 2.4, -0.05],
-      ],
-      0.022,
-      g,
-      6,
-    );
+    for (const x of [-1, 1])
+      k.pipe(
+        bead,
+        worn
+          ? x > 0
+            ? [
+                [0, 0.66, 0.05],
+                [0.45, 0.86, 0.12],
+                [1.15, 0.2, 0.7],
+                [1.7, -1.6, 2.2],
+                [1.9, -4.6, 4.8],
+              ]
+            : // Deste lado ela passa por trás da mão que segura a placa.
+              [
+                [0, 0.66, 0.05],
+                [-0.45, 0.84, -0.1],
+                [-1.1, 0.1, -0.9],
+                [-1.7, -2, -1],
+                [-2.2, -5, -0.6],
+              ]
+          : [
+              [0, 0.66, 0.03],
+              [x * 0.065, 1.22, 0],
+              [x * 0.025, 2.4, -0.05],
+            ],
+        0.022,
+        g,
+        6,
+      );
     g.scale.setScalar(size);
     return { g, marks };
   };
@@ -1380,7 +1557,7 @@ function tags(s: Stage): Play {
     hang?.g.position.set(0.2, -0.24, 0.16);
     return { g, hang };
   });
-  const own = plate(7, 0.052, c);
+  const own = plate(7, 0.052, c, true);
   const sleeve = k.mat(0x181b23),
     look = {
       glove: "half" as const,
@@ -1389,15 +1566,21 @@ function tags(s: Stage): Play {
     left = k.arm(look),
     right = k.arm({ ...look, right: true });
   c.add(left.root, right.root);
-  const knife = k.group(right.root);
-  k.box(
-    k.mat(0xb9c4c8),
-    [0, -0.012, -0.17],
-    [0.003, 0.02, 0.1],
-    undefined,
-    knife,
-  );
-  k.box(dark, [0, -0.014, -0.09], [0.014, 0.024, 0.09], undefined, knife);
+  // Estilete preso entre o polegar e o indicador; a origem é a pinça.
+  const knife = k.group(right.root),
+    grey = k.mat(0x23282a),
+    /** Inclinação do cabo na vista dela: para cima e para a direita. */
+    slant = new T.Quaternion().setFromUnitVectors(
+      new T.Vector3(0, 0, 1),
+      new T.Vector3(0.5, 0.16, 0.85).normalize(),
+    );
+  k.box(k.mat(0xb9c4c8), [0, 0, -0.045], [0.0025, 0.011, 0.05], undefined, knife);
+  k.box(grey, [0, 0, 0.025], [0.008, 0.012, 0.095], undefined, knife);
+  const nib = k.group(knife, [0, -0.004, -0.07]);
+  const T_line = new T.Matrix4(),
+    ONE = new T.Vector3(1, 1, 1),
+    pinA = new T.Vector3(),
+    pinB = new T.Vector3();
   return (t, calm) => {
     const lower = ease(t, 4.8, 5.8),
       lean = ease(t, 11.6, 13.4),
@@ -1422,20 +1605,44 @@ function tags(s: Stage): Play {
       (m, i) =>
         (m.scale.x = Math.max(0.0001, ease(t, cuts[i], cuts[i] + 0.35))),
     );
-    left.curl(0.62, 0.5, 0.75);
-    left.place([-0.09, -0.115 - 0.55 * lower, -0.24], 0.75, -0.42, -0.5);
+    // Polegar e indicador seguram a placa pela borda de baixo.
+    left.curl(0.7, 0.46, 0.55);
+    left.touch(
+      [left.point, left.press],
+      [-0.03, -0.04 - 0.55 * lower, -0.297],
+      0.95,
+      -0.45,
+      -0.25,
+    );
     const n = cuts.filter((a) => t > a - 0.3).length - 1,
       k2 = n < 0 ? 0 : ease(t, cuts[n], cuts[n] + 0.35);
-    right.curl(0.85, 0.55, 0.8);
-    right.place(
+    // A ponta da lâmina corre em cima do próprio risco.
+    right.curl(0.72, 0.46, 0.55);
+    const line = own.marks[Math.max(0, n)];
+    own.g.updateMatrix();
+    line.updateMatrix();
+    const tipAt = local
+      .set(0.8 * k2, 0, 0.02)
+      .applyMatrix4(T_line.compose(line.position, line.quaternion, ONE))
+      .applyMatrix4(own.g.matrix)
+      .toArray();
+    right.place([0, 0, 0], 0.8, 0.5, 0.15);
+    right.root.updateMatrixWorld(true);
+    knife.position
+      .copy(right.root.worldToLocal(right.point.getWorldPosition(pinA)))
+      .add(right.root.worldToLocal(right.press.getWorldPosition(pinB)))
+      .multiplyScalar(0.5);
+    knife.quaternion.copy(right.root.quaternion).invert().multiply(slant);
+    right.touch(
+      [nib],
       [
-        0.1 + 0.032 * k2 - 0.015 * swing,
-        -0.055 - 0.032 * k2 - 0.016 * Math.max(0, n) - 0.7 * ease(t, 3.8, 4.5),
-        -0.13,
+        tipAt[0] + 0.004,
+        tipAt[1] - 0.6 * ease(t, 3.8, 4.5),
+        tipAt[2] + 0.03 * (1 - swing),
       ],
-      0.42,
-      0.52,
-      -0.15,
+      0.8,
+      0.5,
+      0.15,
     );
     drawers.forEach(({ g, hang }, i) => {
       const from = i < 6 ? 6.1 + i * 0.8 : 15.6,
@@ -1920,7 +2127,8 @@ function heir(s: Stage): Play {
       undefined,
       keyRing,
     );
-  const v = new T.Vector3();
+  const v = new T.Vector3(),
+    turned = new T.Quaternion();
   return (t, calm) => {
     const go = ease(t, 0, 7.6),
       kneel = ease(t, 7.4, 8.4),
@@ -1934,7 +2142,7 @@ function heir(s: Stage): Play {
           0.22 * kneel -
           0.1 * ease(t, 13.4, 15) +
           breath(t, calm) +
-          (calm ? 0 : 0.014 * Math.abs(Math.sin(go * 13))),
+          (calm ? 0 : 0.014 * Math.abs(Math.sin(go * 19))),
         mix(1.2, Z + 1.95, go) - 0.35 * ease(t, 13.5, 18.5),
       ],
       (calm ? 0.4 : 1) *
@@ -1976,18 +2184,21 @@ function heir(s: Stage): Play {
     girl.head.rotation.x = 0.35 * (ease(t, 8.8, 9.6) - ease(t, 11.2, 12));
     girl.root.rotation.y = Math.PI * 0.9 * ease(t, 12.3, 13.2);
     c.updateMatrixWorld();
-    if (take < 0.5)
-      v.set(0.075, -0.118 + 0.46 * (offer - 1), -0.69).applyMatrix4(
-        c.matrixWorld,
-      );
-    else {
-      girl.root.updateMatrixWorld(true);
-      girl.arms[1].hand.getWorldPosition(v);
-      v.y -= 0.03;
-      v.z += 0.07;
-    }
+    // Da palma dourada para o punho dela, sem salto no meio.
+    v.set(0.075, -0.118 + 0.46 * (offer - 1), -0.69).applyMatrix4(
+      c.matrixWorld,
+    );
     keyRing.position.copy(v);
-    keyRing.rotation.y = 0.4;
+    keyRing.rotation.set(0, 0.4, 0);
+    if (take > 0) {
+      const { hand: fist } = girl.arms[1];
+      girl.root.updateMatrixWorld(true);
+      keyRing.position.lerp(
+        fist.localToWorld(v.set(-0.032, -0.088, 0.012)),
+        take,
+      );
+      keyRing.quaternion.slerp(fist.getWorldQuaternion(turned), take);
+    }
     keyRing.visible = t > 7.4 && !sit;
     const plugIn = ease(t, 14.4, 16.6);
     queen.reach(0, 0.62, 0.12, 0.75);

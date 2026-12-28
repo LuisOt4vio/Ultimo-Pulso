@@ -18,6 +18,11 @@ export type Weapon = {
   reach: number;
   length: number;
   clear: number;
+  /**
+   * Meia cabeça, em quem martela: no golpe a face da frente (+Z da arma) vai na
+   * direção do movimento. Sem isto a ponta fica sempre deitada de lado.
+   */
+  half?: number;
 };
 /** Golpe próprio do corpo: a arma sai do arrasto, passa por `via` e chega em `aim`. */
 export type Heft = {
@@ -27,6 +32,12 @@ export type Heft = {
   k: number;
   /** Pegada: 0 puxando atrás, 1 com o polegar para o lado da ponta pesada. */
   turn: number;
+  /** Martelo: 0 cabeça deitada no piso, 1 com a face virada para o golpe. */
+  edge?: number;
+  /** Já bateu e está voltando para o arrasto. */
+  late?: boolean;
+  /** De onde ela sai quando não vinha arrastando: erguida ao lado da cabeça. */
+  rest?: Heft;
 };
 export type Swing = {
   heft?: Heft;
@@ -76,12 +87,15 @@ export function arc(out: T.Vector3, from: T.Vector3, via: T.Vector3, to: T.Vecto
 
 /** Põe a arma na mão; devolve o quanto ela raspa no chão (0–1). */
 export function wield(w: Weapon, root: T.Object3D, body: T.Object3D, s: Swing) {
-  const { length, clear, reach: palm } = w,
+  const { length, reach: palm, half } = w,
     { t, drive, slam, tool, stage, heft } = s,
     wind = heft ? 0 : s.wind,
     snap = heft ? 0 : s.snap;
   // Tudo no espaço do mundo: o piso é y = 0. A ponta da arma fica sempre
   // deitada (eixo longo na horizontal) e nunca desce abaixo do chão.
+  const edge = half ? (heft ? (heft.edge ?? 0) : Math.max(Math.min(1, s.wind * 1.5), s.snap)) : 0,
+    // De pé, a cabeça do martelo pede meia cabeça de folga do piso.
+    clear = half ? T.MathUtils.lerp(w.clear, half + 0.02, edge) : w.clear;
   root.updateMatrixWorld(true);
   w.forearm.localToWorld(wristW.copy(w.wrist));
   armW.copy(w.arm).transformDirection(w.forearm.matrixWorld);
@@ -122,6 +136,7 @@ export function wield(w: Weapon, root: T.Object3D, body: T.Object3D, s: Swing) {
     pose.set(dx * z - dz * x, y, dz * z + dx * x).normalize();
     aim.lerp(pose, tool.w).normalize();
   }
+  if (heft?.rest) arc(aim, pose.copy(aim), heft.rest.via, heft.rest.aim, heft.rest.k);
   if (heft) arc(aim, pose.copy(aim), heft.via, heft.aim, heft.k);
   // Trava no piso: se a ponta fosse descer abaixo do chão, sobe o ângulo.
   // O punho fecha em volta do cabo: fica sempre de lado para ele, na
@@ -147,6 +162,17 @@ export function wield(w: Weapon, root: T.Object3D, body: T.Object3D, s: Swing) {
   side.set(0, 1, 0).cross(aim);
   if (side.lengthSq() < 1e-6) side.copy(right);
   side.normalize();
+  if (edge > 0) {
+    // Martelo: a cabeça sai de deitada para ficar no plano do golpe. Na subida e
+    // na descida a referência é o lado dele, que não vira quando o cabo passa a
+    // prumo por cima da cabeça.
+    const back = heft?.late;
+    if (!back) {
+      pose.copy(right).negate().addScaledVector(aim, right.dot(aim)).normalize();
+      side.lerp(pose, T.MathUtils.smoothstep(edge, 0, 0.35)).normalize();
+    }
+    side.applyQuaternion(turnW.setFromAxisAngle(upward, (back ? 0.5 : -0.5) * Math.PI * edge));
+  }
   across.crossVectors(upward, side).normalize();
   if (s.twist) {
     turnW.setFromAxisAngle(upward, s.twist);
@@ -173,5 +199,5 @@ export function wield(w: Weapon, root: T.Object3D, body: T.Object3D, s: Swing) {
             0.5,
           )));
   const touching = handW.y - clear < length && !s.attacking ? 1 : 0;
-  return touching * Math.min(1, drive * 1.3);
+  return touching * (1 - edge) * Math.min(1, drive * 1.3);
 }

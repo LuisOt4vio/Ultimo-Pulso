@@ -1,5 +1,6 @@
 // Roteiro de câmera da abertura: os últimos segundos da Sessão 06 e o despertar
 // da 07, no próprio mapa da campanha. Lógica pura (sem Three.js nem DOM).
+import { HEW } from "./hew.ts";
 import { at, cell, center, isSealed, lift, open, start, N } from "./maze.ts";
 
 export interface Track {
@@ -207,13 +208,23 @@ const LANE = (t: number) =>
   crater.side * ease(t, cue.dash - 0.1, cue.dash + 0.55) -
   (crater.side + 0.3) * ease(t, cue.blow, cue.land);
 /** Golpe no piso: ergue, desce, fica cravada um instante e solta. */
+const slam = line([
+  [cue.dash - 0.35, 0],
+  [cue.dash + 0.42, HEW.top],
+  [cue.blow - 0.32, HEW.swing],
+  [cue.blow, HEW.hit],
+  [cue.crawl[0] - 0.35, HEW.free],
+  [cue.crawl[0] + 0.5, HEW.end],
+]);
 const SLAM = (t: number) =>
-  t < cue.dash - 0.35 || t >= cue.crawl[0] + 0.35
-    ? -1
-    : 0.4 +
-      0.153 * ease(t, cue.dash - 0.35, cue.dash + 0.45) +
-      0.157 * clamp((t - cue.blow + 0.26) / 0.26) ** 2 +
-      0.27 * ease(t, cue.crawl[0] - 0.35, cue.crawl[0] + 0.35);
+  t < cue.dash - 0.35 || t >= cue.crawl[0] + 0.5 ? -1 : slam(t);
+/** Na última tomada: ergue, segura no alto e desce; o corte vem antes do impacto. */
+const finish = line([
+  [1.3, 0],
+  [2.15, HEW.top],
+  [2.52, HEW.swing],
+  [2.87, HEW.hit],
+]);
 /** Lanterna dela, recuada `back` metros, com o facho aberto. */
 const held = (
   p: { x: number; z: number },
@@ -609,11 +620,7 @@ export function filmPose(
       pose.roll = live * 0.3 * slump;
       pose.pitch = 0.13 + 0.17 * slump + 0.1 * ease(t, 1.3, 2.3);
       pose.dread = 0.9;
-      // Ergue, segura no alto e desce; o corte vem antes do impacto.
-      pose.strike =
-        t < 1.35
-          ? -1
-          : 0.4 + 0.155 * ease(t, 1.35, 2.15) + 0.15 * ease(t, 2.55, 2.88);
+      pose.strike = t < 1.3 ? -1 : finish(t);
       pose.mark = { x: p.x, y: 0.5, z: p.z };
       pose.black = t >= 2.86 ? 1 : 0;
       const side = 0.75,

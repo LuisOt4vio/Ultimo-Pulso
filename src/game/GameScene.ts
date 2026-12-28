@@ -111,8 +111,8 @@ import {
   torchSpace,
 } from "./visuals";
 import { initial, type HUD } from "./hud";
-import { creatures } from "./creatures";
-import { carved, quarry } from "./quarry";
+import { cut } from "./creatures";
+import { ahead, carved, quarry } from "./quarry";
 import { Haunting, type Sight } from "./haunting";
 import {
   MIN_HORROR_GAP,
@@ -142,13 +142,15 @@ function readFloor() {
 // Semente da planta desta campanha. Fica fora dos saves antigos: quem já
 // tinha uma partida guardada só ganha uma planta nova.
 const mapKey = "neon-pulse-map";
+/** Peso da malha dos Firewalls em cada nível de texturas. */
+const weights = { low: 0, medium: 1, high: 2 } as const;
 /**
  * De quão longe e de que altura o menu vê cada Firewall, e quanta luz ele pede.
  * O Sentinel, de perto e na altura do rosto: ele não cabe no quadro. O Vigia
  * abre os braços: de longe, ou a mão cai em cima dos botões.
  */
 const framing = [
-  [0.78, 0.62, 1],
+  [0.84, 0.68, 1.1],
   [1, 0.51, 1.15],
   [1.12, 0.47, 1.25],
   [0.84, 0.54, 1],
@@ -334,6 +336,7 @@ export class GameScene {
     if (old.textures !== p.textures) {
       disposeSurfaces();
       this.scenery?.textures(p.textures);
+      for (const f of this.hunters) f?.refine(weights[p.textures]);
     }
     if (old.reach !== p.reach) this.scenery?.reach(p.reach);
     const shadow = this.light.shadow;
@@ -398,7 +401,7 @@ export class GameScene {
   private deferred = "";
   private target = -1;
   private makeHunter(i: number) {
-    const model = i >= 3 ? protocol(i) : i === 2 ? warden() : firewall(i === 1);
+    const model = i >= 3 ? protocol(i) : i === 2 ? warden() : firewall(i === 1, weights[this.video.textures]);
     model.root.traverse((o) => {
       if (o instanceof T.Mesh && !o.material.transparent) o.castShadow = true;
     });
@@ -436,6 +439,10 @@ export class GameScene {
   // Cada andar monta só o seu Firewall; os anteriores são descartados ao trocar
   // de andar, e a ala auxiliar é recriada no mesmo lugar (sem custo no boot).
   private foes: (ReturnType<GameScene["makeHunter"]> | undefined)[] = [];
+  /** A malha do Firewall deste andar no peso do ajuste gráfico. */
+  private get body() {
+    return cut(this.floor, weights[this.video.textures]);
+  }
   private disposeHunter(hunter: GameScene["hunters"][number]) {
     const { root, optics } = hunter;
     this.scene.remove(root, optics.mesh);
@@ -486,6 +493,12 @@ export class GameScene {
   // direto no canvas: são programas diferentes. Compila os dois e espera o
   // link aqui, atrás do menu, e não no primeiro quadro depois da abertura.
   private warmScenery() {
+    this.compile();
+    for (const program of this.renderer.info.programs ?? [])
+      program.getUniforms();
+  }
+  /** Só pede a compilação; `compiled` diz quando a placa terminou. */
+  private compile() {
     const target = (this.warmTarget ??= new T.WebGLRenderTarget(8, 8)),
       previous = this.renderer.getRenderTarget();
     for (const output of [target, null]) {
@@ -493,8 +506,11 @@ export class GameScene {
       this.renderer.compile(this.scene, this.view);
     }
     this.renderer.setRenderTarget(previous);
-    for (const program of this.renderer.info.programs ?? [])
-      program.getUniforms();
+  }
+  private get compiled() {
+    return (this.renderer.info.programs ?? []).every((p) =>
+      (p as unknown as { isReady(): boolean }).isReady(),
+    );
   }
   // Um desenho mínimo com o modelo visível força upload de geometria,
   // instâncias, óptica e variantes de shader/sombra antes de entrar em cena.
@@ -538,7 +554,7 @@ export class GameScene {
     root.position.set(p.x, 1.52, p.z);
     root.rotation.set(0, 0, 0);
     root.visible = true;
-    hunter.animate(0, 0, 10, 0);
+    hunter.animate(0, 0, 2, 0);
     ghosts.forEach(({ body }, i) => {
       body.position.set(p.x - 0.8 + i * 0.5, 0, p.z + 1);
       body.visible = true;
@@ -630,6 +646,8 @@ export class GameScene {
   private stamp = 0;
   /** Quanto a abertura já esperou, no escuro, pelo corpo do Firewall. */
   private introWait = 0;
+  private rehearsed = false;
+  private darkDrawn = false;
   readonly intro: IntroClock = {
     elapsed: 0,
     shot: -1,
@@ -748,7 +766,6 @@ export class GameScene {
     this.view.add(this.badges.rig);
     this.scene.add(this.badges.group, this.probes.mesh, this.edge.mesh);
     this.scene.add(...this.haunting.roots);
-    void quarry(this.floor);
     this.resize();
     this.setup();
     this.configure();
@@ -820,6 +837,7 @@ export class GameScene {
       .lerp(new T.Color(0xeaf2ff), 0.3);
     if (this.floor !== this.built || this.mapSeed !== this.builtSeed) {
       loadFloor(this.floor, this.mapSeed);
+      void quarry(this.floor, weights[prefs().textures]);
       if (this.built >= 0) {
         const old = this.foes[this.built];
         if (old) this.disposeHunter(old);
@@ -1338,10 +1356,13 @@ export class GameScene {
           lids: 0,
         });
         this.introWait = 0;
+        this.rehearsed = this.darkDrawn = false;
         this.gates06 = gates(this.track06);
         this.strike06();
         this.set06 = filmSet(this.track06);
         this.scene.add(this.set06.group);
+        // Os materiais do filme compilam enquanto a tela ainda está preta.
+        this.compile();
         this.filmAt = -1;
         this.ui.torch = false;
       } else this.arrive();
@@ -1664,8 +1685,8 @@ export class GameScene {
         this.audio?.keypad(false);
         this.alertNear();
       } else if (result.action !== "none") {
-        if (result.action === "digit" && result.pin !== u.pin)
-          this.audio?.click();
+        if (result.action !== "digit" || result.pin !== u.pin)
+          this.audio?.key();
         u.pin = result.pin;
         u.denied = false;
         pad.setState("typing", u.pin.length);
@@ -1998,7 +2019,7 @@ export class GameScene {
     }
     // A lanterna falha sobre a última imagem do jogo. Com a tela já preta, a
     // cena é desenhada parada, para o primeiro quadro não custar uma travada.
-    if (elapsed < 0.17 || t >= CAPTURE.cut) return;
+    if (elapsed < 0.15 || t >= CAPTURE.cut) return;
     const calm = this.reduceMotion,
       clock = Math.max(CAPTURE.start, t),
       pose = maul(this.floor, clock, calm),
@@ -2252,6 +2273,7 @@ export class GameScene {
 
   private arrive(seenIntro = false) {
     this.entry.open(this.time);
+    ahead(this.floor + 1, weights[prefs().textures]);
     this.lines = [...beats[this.floor].slice(seenIntro ? 1 : 0)];
 
     if (this.floor !== 0) this.lines.push(["ÍRIS", levels[this.floor].intro]);
@@ -2344,6 +2366,7 @@ export class GameScene {
         flash: 0,
       });
       this.ui.recall = true;
+      this.darkDrawn = false;
       this.ui.msg = "";
       this.theatre.playMemory(this.floor);
       this.warmTheatre();
@@ -2389,6 +2412,25 @@ export class GameScene {
     this.ride();
     this.send();
   }
+  /**
+   * O ajuste automático da partida, para as memórias: se a placa não acompanha,
+   * a imagem encolhe um pouco. O filtro não muda no meio da cena, porque trocar
+   * de programa ali travaria. Vem antes do desenho: mudar o tamanho limpa a tela.
+   */
+  private easeRecall(elapsed: number) {
+    if (!this.video.adaptive || this.recall.black >= 0.999 || elapsed > 0.25)
+      return;
+    this.frames++;
+    this.sample += elapsed;
+    if (this.sample < 0.65) return;
+    const fps = this.frames / this.sample,
+      goal = Math.min(50, (this.pacer.limit.fps || Infinity) * 0.9),
+      floor = Math.max(this.minimumScale, 0.75);
+    this.stalls = this.sample = this.frames = 0;
+    if (fps >= goal || this.quality <= floor) return;
+    this.quality = Math.max(floor, this.quality * (fps < 30 ? 0.8 : 0.9));
+    this.resize();
+  }
   /** Um passo do filme; os sons tocam no quadro em que o relógio os cruza. */
   private tickRecall(step: number) {
     const clock = this.recall,
@@ -2413,8 +2455,8 @@ export class GameScene {
     this.dialogue.tick(clock.elapsed, this.ui.muted ? undefined : this.audio);
     // Um salto de tomada não despeja de uma vez os sons que ficaram para trás.
     if (clock.elapsed - before < 1.2)
-      for (const [at, noise] of reel.noises)
-        if (before < at && clock.elapsed >= at) this.audio?.filmHit(noise);
+      for (const [at, noise, note] of reel.noises)
+        if (before < at && clock.elapsed >= at) this.audio?.filmHit(noise, note);
     this.drawTheatre();
   }
   private drawTheatre() {
@@ -2425,6 +2467,7 @@ export class GameScene {
       const pose = stage.memory(this.recall.elapsed, this.reduceMotion);
       this.recall.black = pose.black;
       this.recall.flash = this.reduceMotion ? 0 : (pose.flash ?? 0);
+      if (this.unseen(pose.black)) return;
     } else
       stage.descend(
         this.rideTime,
@@ -3724,7 +3767,7 @@ export class GameScene {
   }
   // Abertura em cena: a câmera segue o roteiro de coldOpen.ts, com o Sentinel,
   // as lâmpadas e a cela do próprio andar. Nada aqui mexe em regras da partida.
-  private playFilm(elapsed: number, dt: number) {
+  private playFilm(elapsed: number, dt: number, mute = this.ui.muted) {
     const f = this.hunters[0],
       track = this.track06!,
       pose = poseAt(track, elapsed, this.reduceMotion),
@@ -3778,7 +3821,7 @@ export class GameScene {
           : "idle",
       elapsed < story.denied ? typed : 0,
     );
-    const audio = this.ui.muted ? undefined : this.audio;
+    const audio = mute ? undefined : this.audio;
     if (Number.isFinite(pose.foe))
       this.footfalls(f, dt, Math.min(pose.foe, 20), 0, false, audio);
     if (audio) {
@@ -3787,7 +3830,13 @@ export class GameScene {
         if (Math.floor(elapsed / beat) !== Math.floor(before / beat))
           audio.step("run");
       }
-      audio.breathing(pose.running, elapsed < story.start[4] ? 0.95 : 0, dt);
+      // Da corrida até a lanterna apagar ela ofega; depois prende o ar.
+      const panting = elapsed < story.dark;
+      audio.breathing(panting, elapsed < story.start[4] ? 0.95 : 0, dt, 4);
+      if (elapsed < story.swap)
+        audio.pulse(
+          0.62 + 0.38 * T.MathUtils.clamp(1.25 - Math.min(pose.foe, 20) / 14, 0, 1),
+        );
       audio.drag(
         Number.isFinite(pose.foe) ? (f.state.scrape ?? 0) : 0,
         Math.min(pose.foe, 20),
@@ -3798,7 +3847,7 @@ export class GameScene {
       for (const g of this.gates06)
         if (cue(g.at + g.fall)) audio.filmHit("slam");
       if (cue(story.trip + 0.38)) audio.filmHit("fall");
-      for (const at of story.type) if (cue(at)) audio.click();
+      for (const at of story.type) if (cue(at)) audio.key();
       if (cue(story.denied)) audio.keypad(false);
       for (const [at] of story.pound) if (cue(at)) audio.filmHit("wall");
       // Ruge ao armar o golpe; aço no piso; o corpo dela no chão.
@@ -3828,7 +3877,17 @@ export class GameScene {
         if (cue(story.wake + at)) audio.step("sneak");
     }
     this.hidden = false;
-    this.render();
+    if (!this.unseen(pose.black)) this.render();
+  }
+  /**
+   * Com a tela toda preta por cima, desenhar o andar só entope a placa e trava
+   * a volta da imagem. Cada trecho preto desenha um quadro, para ter o que abrir.
+   */
+  private unseen(black: number) {
+    const dark = black >= 0.999,
+      skip = dark && this.darkDrawn;
+    this.darkDrawn = dark;
+    return skip;
   }
   private strike06() {
     this.set06?.dispose();
@@ -3863,7 +3922,7 @@ export class GameScene {
         (!this.reduceMotion && !document.hidden)
       ) {
         // O retrato parado só vale depois que o corpo dele ficou pronto.
-        const ready = carved(creatures[this.floor]);
+        const ready = carved(this.body);
         this.renderMenu(now);
         this.hidden = ready;
       }
@@ -3881,10 +3940,22 @@ export class GameScene {
         step = T.MathUtils.clamp(elapsed, 0, 0.1);
       // Quem clica rápido demais não pode ver a perseguição sem o monstro: a
       // tela segue preta até o corpo dele ficar pronto, com limite.
+      // O primeiro desenho é o mais pesado (a placa conhece tudo ali): ele é
+      // ensaiado neste preto, mudo, para som e imagem começarem juntos.
+      const rehearse =
+        clock.shot < 0 && !this.rehearsed && !clock.hold && this.compiled;
+      if (rehearse) {
+        this.rehearsed = true;
+        this.playFilm(0, 0, true);
+        this.filmAt = -1;
+        this.intro.black = 1;
+        this.introWait += step;
+        return;
+      }
       const late =
         clock.shot < 0 &&
         this.introWait < 8 &&
-        !carved(creatures[this.floor]);
+        (!carved(this.body) || !this.compiled);
       if (late) this.introWait += step;
       else clock.elapsed += step;
       clock.hold = this.keys.has("Space") ? clock.hold + step / 0.65 : 0;
@@ -3925,13 +3996,13 @@ export class GameScene {
     }
     this.hidden = false;
     if (this.theatre && !this.stageReady) {
-      this.stageReady = (this.renderer.info.programs ?? []).every((p) =>
-        (p as unknown as { isReady(): boolean }).isReady(),
-      );
+      this.stageReady = this.compiled;
       return;
     }
-    if (this.ui.recall)
+    if (this.ui.recall) {
+      this.easeRecall(elapsed);
       return this.tickRecall(T.MathUtils.clamp(elapsed, 0, 0.1));
+    }
     const dt = Math.min(0.2, elapsed);
     if (dt < 0) return;
     this.time += dt;

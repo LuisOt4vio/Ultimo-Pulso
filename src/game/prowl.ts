@@ -2,6 +2,8 @@
 // ataca o vidro e ruge, num laço sem emenda. Só números: quem mexe o corpo é a
 // mesma animação da partida (Corruption.ts), em velocidade normal.
 
+import { HEW } from "./hew.ts";
+
 export type Prowl = {
   /** Metros na direção em que ele olha; negativo é para longe da câmera. */
   z: number;
@@ -45,10 +47,16 @@ type Part = {
   lookY: readonly Key[];
   voice: readonly Key[];
   attacks: readonly number[];
+  /** Quanto dura cada bote. */
+  span: number;
   hunt: readonly [number, number];
 };
 /** Duração do bote: preparação, golpe e repique cabem aqui. */
 export const STRIKE = 1.25;
+/** O bote de cada um: a martelada do Sentinel é mais longa que os outros. */
+export const strikeSpan = (k: number) => parts[k].span;
+/** Quando o bote acerta, contado do começo dele: a trilha do menu cresce até aí. */
+export const strikeHit = (k: number) => (k ? 0.42 : HEW.hit);
 
 // O roteiro comum em segundos; cada Firewall muda ritmo, força e trejeitos.
 function part(
@@ -57,11 +65,12 @@ function part(
   push: number,
   roar: number,
   twice = false,
+  span = STRIKE,
 ): Part {
   const s = (n: number) => n * pace;
   const hit = s(9.6);
-  const second = hit + STRIKE + 0.12;
-  const over = twice ? second + STRIKE : hit + STRIKE;
+  const second = hit + span + 0.12;
+  const over = (twice ? second : hit) + span;
   return {
     period: over + s(8.4),
     walk: [
@@ -128,11 +137,12 @@ function part(
       [over + s(8.4), 0],
     ],
     attacks: twice ? [hit, second] : [hit],
+    span,
     hunt: [s(7.2), over + s(2.2)],
   };
 }
 const parts: Part[] = [
-  part(1.18, 0.9, 0.24, 1), // Sentinel: pesado, sem pressa
+  part(1.18, 0.9, 0.24, 1, false, HEW.end + 0.05), // Sentinel: pesado, sem pressa
   part(0.86, 1, 0.22, 0.92, true), // Interceptor: dentada dupla
   part(1.12, 0.8, 0.18, 0.85), // Warden
   part(0.94, 0.85, 0.24, 0.9), // Mímico
@@ -157,8 +167,8 @@ export function prowl(k: number, time: number, cycle: number): Prowl {
   const z = track(p.walk, t);
   const speed =
     (track(p.walk, wrap(t + 0.03)) - track(p.walk, wrap(t - 0.03))) / 0.06;
-  const start = p.attacks.find((at) => t >= at && t < at + STRIKE);
-  const end = p.attacks[p.attacks.length - 1] + STRIKE;
+  const start = p.attacks.find((at) => t >= at && t < at + p.span);
+  const end = p.attacks[p.attacks.length - 1] + p.span;
   let lookX = track(p.lookX, t),
     lookY = track(p.lookY, t),
     roll = 0;
@@ -180,7 +190,8 @@ export function prowl(k: number, time: number, cycle: number): Prowl {
   roll += 0.012 * Math.sin(t * 38) * force;
   let shake = 0.5 * force;
   for (const at of p.attacks)
-    shake = Math.max(shake, bump(t, at + 0.3, at + 1));
+    // A câmera treme na pancada; a marreta é a única que demora a chegar.
+    shake = Math.max(shake, k ? bump(t, at + 0.3, at + 1) : bump(t, at + HEW.hit - 0.12, at + HEW.hit + 0.5));
   return {
     z,
     drive: Math.min(1, Math.abs(speed) / 0.5),

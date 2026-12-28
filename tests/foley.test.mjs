@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { breath, cook, drown, flutter, lungs, scrape, scuff, stomp, throats, tread, treads } from "../src/game/foley.ts";
+import { breath, cook, drown, engine, flutter, lungs, scrape, scuff, stomp, throats, tread, treads } from "../src/game/foley.ts";
 
 const rate = 24000;
 const dice = (seed = 7) => () => {
@@ -30,7 +30,7 @@ const share = (x, lo, hi) => {
 };
 
 test("todo som sai limpo: sem número inválido, sem estourar e terminando em silêncio", () => {
-  for (const x of [stomp(rate, dice()), scuff(rate, dice()), breath(rate, "in", dice()), breath(rate, "out", dice())]) {
+  for (const x of [stomp(rate, dice()), scuff(rate, dice()), breath(rate, "in", dice()), breath(rate, "out", dice()), engine(rate, "in", dice()), engine(rate, "out", dice())]) {
     assert.ok(x.every(Number.isFinite));
     assert.ok(peak(x) > 0.5 && peak(x) <= 0.93);
     assert.ok(Math.abs(x.at(-1)) < 0.002);
@@ -41,7 +41,7 @@ test("a pisada é um baque: forte no começo, grave, e some antes da próxima", 
   const x = stomp(rate, dice(3));
   assert.ok(rms(x, 0, 0.12) > 8 * rms(x, 0.5, 0.8));
   assert.ok(share(x, 30, 260) > 0.35);
-  // Tem pele batendo, não só o grave de tambor.
+  // Tem ferro batendo, não só o grave de tambor.
   assert.ok(share(x, 500, 3000) > 0.03);
 });
 
@@ -51,11 +51,21 @@ test("duas pisadas nunca são iguais", () => {
   assert.ok(a.some((v, i) => Math.abs(v - b[i]) > 0.05));
 });
 
-test("ele puxa o ar crescendo e solta caindo", () => {
-  const pull = breath(rate, "in", dice(5)),
-    push = breath(rate, "out", dice(5));
-  assert.ok(rms(pull, 0.7, 1.1) > 1.6 * rms(pull, 0.05, 0.3));
-  assert.ok(rms(push, 0.1, 0.5) > 1.6 * rms(push, 1.1, 1.5));
+test("fôlego e motor crescem ao puxar e caem ao soltar", () => {
+  for (const make of [breath, engine]) {
+    const pull = make(rate, "in", dice(5)),
+      push = make(rate, "out", dice(5));
+    assert.ok(rms(pull, 0.7, 1.1) > 1.6 * rms(pull, 0.05, 0.3));
+    assert.ok(rms(push, 0.1, 0.5) > 1.6 * rms(push, 1.1, 1.5));
+  }
+});
+
+test("o Sentinel é máquina: pisada seca, sem bolha na voz e motor sem apito", () => {
+  assert.equal(throats[0].wet, 0);
+  assert.ok(throats[0].grind);
+  for (const way of ["in", "out"]) assert.ok(share(engine(rate, way, dice(12)), 3500, 8000) < 0.12);
+  // Chapa ressoa no meio, onde a carne só abafava.
+  assert.ok(share(stomp(rate, dice(6)), 150, 1200) > 0.1);
 });
 
 test("a marreta raspa sem apito agudo e dá a volta sem estalo", () => {
@@ -67,7 +77,7 @@ test("a marreta raspa sem apito agudo e dá a volta sem estalo", () => {
   assert.ok(Math.abs(x[0] - x.at(-1)) <= jump);
 });
 
-test("a voz afogada perde o ronco de motor e mantém a força", () => {
+test("a voz passada pela garganta perde o ronco da gravação e mantém a força", () => {
   // Motor de 63 Hz com um fio de garganta em 500 Hz.
   const voice = Float32Array.from(
     { length: rate * 2 },

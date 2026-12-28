@@ -1,4 +1,4 @@
-import type { Noise } from "./recall";
+import { touchTone, type Noise } from "./recall";
 import {
   audioFiles,
   drownFrom,
@@ -72,6 +72,41 @@ const files = [...transitions.values()].map((name) => ({
     .then((r) => (r.ok ? r.arrayBuffer() : null))
     .catch(() => null),
 }));
+// Quem toca na abertura vem primeiro, e já fica pronto com o menu aberto.
+const loadOrder: Asset[] = [
+  "steps",
+  "breath",
+  "heart",
+  "monster",
+  "scare",
+  "hunt",
+  "metal",
+  "room",
+  "escape",
+  "child",
+  "laugh",
+];
+const pull = (asset: Asset) =>
+  fetch("/audio/" + encodeURIComponent(audioFiles[asset]))
+    .then((r) => (r.ok ? r.arrayBuffer() : null))
+    .catch(() => null);
+// Decodificar e recortar sem saída de som não depende do clique: um arquivo por
+// vez, sem pressa. Só os recortes úteis ficam na memória.
+const prepared = async (asset: Asset): Promise<Clip[]> => {
+  const bytes = await pull(asset);
+  if (!bytes) return [];
+  const desk = new OfflineAudioContext(2, 1, 24000);
+  return prepareClips(desk, await desk.decodeAudioData(bytes), asset);
+};
+const early = new Map<Asset, Promise<Clip[]>>();
+if (typeof OfflineAudioContext !== "undefined") {
+  let last: Promise<unknown> = Promise.resolve();
+  for (const asset of loadOrder.slice(0, 5)) {
+    const made = last.then(() => prepared(asset)).catch(() => []);
+    early.set(asset, made);
+    last = made;
+  }
+}
 export class AudioEngine {
   private c = new AudioContext();
   private readonly shrieks = new Map<number, AudioBuffer>();
@@ -284,21 +319,8 @@ export class AudioEngine {
     air.start();
   }
   private async loadEffects() {
-    const queue: Asset[] = [
-      "steps",
-      "scare",
-      "room",
-      "heart",
-      "hunt",
-      "metal",
-      "escape",
-      "breath",
-      "child",
-      "laugh",
-      "monster",
-    ];
+    const queue = [...loadOrder];
     // Duas decodificações assíncronas por vez. Só os recortes úteis ficam na memória.
-    const decoder = new OfflineAudioContext(2, 1, 24000);
     const worker = async () => {
       for (
         let asset = queue.shift();
@@ -306,22 +328,21 @@ export class AudioEngine {
         asset = queue.shift()
       ) {
         try {
-          const response = await fetch(
-            "/audio/" + encodeURIComponent(audioFiles[asset]),
-          );
-          if (!response.ok) continue;
-          const decoded = await decoder.decodeAudioData(
-            await response.arrayBuffer(),
-          );
+          const clips = await (early.get(asset) ?? prepared(asset));
           if (this.disposed) return;
-          const clips = prepareClips(this.c, decoded, asset);
           if (clips.length) this.assets.set(asset, clips);
         } catch {
           // O evento continua com síntese quando o arquivo ou o codec falhar.
+        } finally {
+          // A voz e o corpo do Firewall não esperam o resto da fila.
+          if (asset === "monster") this.ready();
         }
       }
     };
     await Promise.all([worker(), worker()]);
+  }
+  private ready() {
+    if (this.disposed) return;
     this.loaded = true;
     void this.tune(this.tuning ?? 0);
   }
@@ -495,7 +516,8 @@ export class AudioEngine {
       source
         .connect(gain)
         .connect(asset === "breath" ? this.bodyOut : this.musicOut);
-      source.start();
+      // Entra já no primeiro sopro: o recorte abre com 0,34 s quase mudos.
+      source.start(0, asset === "breath" ? 0.34 : 0);
       loop = { gain, amount: 0 };
       this.loops.set(asset, loop);
     }
@@ -675,7 +697,8 @@ export class AudioEngine {
       this.quietLoops();
       return;
     }
-    this.stopScore();
+    // Entre as tomadas da fuga o fôlego e o coração dela não recomeçam.
+    if (shot === 0 || shot === 5) this.stopScore();
     this.near.gain.setTargetAtTime(0, now, 0.02);
     this.dread.gain.setTargetAtTime(
       [0.16, 0.18, 0.2, 0.2, 0.24, 0, 0.05][shot] ?? 0,
@@ -700,7 +723,7 @@ export class AudioEngine {
     );
   }
   /** Golpes, batimentos e objetos das cenas da abertura e das memórias. */
-  filmHit(kind: Noise) {
+  filmHit(kind: Noise, note = 0) {
     switch (kind) {
       case "click":
         this.click();
@@ -727,9 +750,18 @@ export class AudioEngine {
         this.tone(2310, 2250, 0.34, 0.022, "sine", 0.015);
         this.hiss(540, 0.12, 0.2);
         break;
-      case "dial":
-        this.tone(770, 770, 0.1, 0.06, "sine");
-        this.tone(1336, 1336, 0.1, 0.05, "sine");
+      case "dial": {
+        // Os dois tons de verdade de cada tecla do telefone.
+        const [low, high] = touchTone(note);
+        this.hiss(2600, 0.018, 0.16);
+        this.tone(low, low, 0.13, 0.1, "sine");
+        this.tone(high, high, 0.13, 0.085, "sine");
+        break;
+      }
+      case "ring":
+        // Chamando do outro lado, dentro do fone.
+        this.tone(425, 425, 1, 0.06, "sine");
+        this.tone(850, 850, 1, 0.012, "sine");
         break;
       case "chain":
         for (let i = 0; i < 4; i++)
@@ -821,7 +853,8 @@ export class AudioEngine {
     );
   }
 
-  breathing(running: boolean, fatigue: number, dt: number) {
+  /** `close`: quanto o fôlego vem para a frente do som (na abertura). */
+  breathing(running: boolean, fatigue: number, dt: number, close = 1) {
     // Depois de correr, a respiração pesada continua enquanto o fôlego volta.
     const target = running
       ? 0.27 + fatigue * 0.73
@@ -832,10 +865,10 @@ export class AudioEngine {
     if (t < this.nextBreath) return;
     if (this.assets.has("breath")) {
       this.nextBreath = t + 0.085;
-      this.mixLoop("breath", Math.max(0, this.effort - 0.24) * 0.42, 0.25);
+      this.mixLoop("breath", Math.max(0, this.effort - 0.24) * 0.42 * close, 0.25);
     } else if (running && this.effort > 0.55) {
       this.nextBreath = t + 1.32;
-      this.hiss(660, 0.3, 0.023 + this.effort * 0.036, 0, this.bodyOut);
+      this.hiss(660, 0.3, (0.023 + this.effort * 0.036) * close, 0, this.bodyOut);
     }
   }
   interference() {
@@ -907,6 +940,14 @@ export class AudioEngine {
     this.hiss(1800, 0.34, 0.24, 0.03);
     this.tone(130, 58, 0.3, 0.26, "square");
     this.tone(2600, 800, 0.08, 0.07, "sawtooth", 0.02);
+  }
+  /** Uma tecla do painel do elevador: a mola afunda, bipa e volta. */
+  key() {
+    this.hiss(3600, 0.022, 0.8);
+    this.tone(230, 118, 0.06, 0.6, "triangle");
+    this.tone(1240, 1240, 0.1, 0.24, "square", 0.012);
+    this.tone(620, 620, 0.1, 0.24, "sine", 0.012);
+    this.hiss(2300, 0.018, 0.4, 0.125);
   }
   /** Painel do elevador: bipe grave duplo (certo) ou zumbido (errado). */
   keypad(ok: boolean) {
@@ -1069,7 +1110,8 @@ export class AudioEngine {
     this.hushStrike(0.05);
     const c = this.c,
       now = c.currentTime,
-      t = now + (calm ? 0.02 : SCREAM.start);
+      // Desconta o caminho até a caixa de som: o grito chega junto com o rosto.
+      t = now + (calm ? 0.02 : Math.max(0.02, SCREAM.start - this.lag));
     // Silêncio antes do golpe; o resto do som volta aos poucos.
     const room = this.atmosphere.gain;
     room.setTargetAtTime(calm ? 0.5 : 0.04, now, 0.02);
@@ -1165,6 +1207,10 @@ export class AudioEngine {
       if (beat) this.playClip(beat, amount, 1.12, at, this.bodyOut);
       else this.tone(74, 40, 0.2, 0.3 * amount, "sine", at, this.bodyOut);
     if (air) this.playClip(air, 0.5, 1.08, 1.5, this.bodyOut, 0, 2.2, [0.12, 1]);
+  }
+  /** Atraso da saída de som deste computador, em segundos. */
+  private get lag() {
+    return Math.min(0.07, this.c.outputLatency || 0);
   }
   private striking?: GainNode;
   /** Interrompe o bote (captura, elevador, terminal) sem estalo. */
@@ -1613,6 +1659,10 @@ export class AudioEngine {
     scene.setValueAtTime(0, t + lead + CAPTURE.end);
     scene.linearRampToValueAtTime(1, t + lead + CAPTURE.end + 0.07);
 
+    // Pego: o tranco soa na hora, enquanto a lanterna ainda falha.
+    this.tone(118, 34, 0.2, 0.5, "triangle", 0, this.scareOut);
+    this.burst(1900, 260, 0.13, 0.3, 0, this.scareOut);
+    lead = Math.max(0, lead - this.lag);
     const pulse = capturePulse(floor);
     const hit = lead + captureImpact(floor);
     // O grito cai no golpe; antes dele, passos, respiração e silêncio.
@@ -1979,7 +2029,12 @@ export class AudioEngine {
     const fearNear = Math.max(0, 1 - heartDistance / 15);
     const fear = escape ? 0 : fearNear * (blocked ? 0.46 : 1);
     const pulse = Math.min(1, Math.max(fear, this.effort * 0.86));
-    if (!this.speaking && pulse > 0.06 && t >= this.nextPulse) {
+    if (!this.speaking) this.pulse(pulse);
+  }
+  /** O coração dela: `pulse` de 0 a 1 acelera e aproxima as batidas. */
+  pulse(pulse: number) {
+    const t = this.c.currentTime;
+    if (pulse > 0.06 && t >= this.nextPulse) {
       const interval = Math.max(0.38, 1.46 - pulse * 1.04);
       this.nextPulse = t + interval;
       const hearts = this.assets.get("heart");

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { CAPTURE, captureImpact, capturePulse } from "./game/capture";
 import { wounds } from "./game/maul";
 
@@ -156,17 +156,47 @@ function glow(canvas: HTMLCanvasElement, stops: readonly Stop[]) {
   p.putImageData(out, 0, 0);
 }
 
+// Pintar o sangue custa um quadro inteiro: fica pronto com o jogo folgado e, na
+// hora da morte, só é copiado para a tela.
+const sheets = new Map<string, HTMLCanvasElement>();
+function sheet(
+  name: string,
+  w: number,
+  h: number,
+  paint: (canvas: HTMLCanvasElement) => void,
+) {
+  let made = sheets.get(name);
+  if (!made) {
+    made = document.createElement("canvas");
+    made.width = w;
+    made.height = h;
+    paint(made);
+    sheets.set(name, made);
+  }
+  return made;
+}
+const veiled = () => sheet("veil", 256, 144, (c) => glow(c, veil)),
+  flashed = () => sheet("flash", 256, 144, (c) => glow(c, flash)),
+  bled = (floor: number) =>
+    sheet("blood" + floor, 960, 540, (c) => splash(c, floor));
+/** Deixa prontas as pinturas da morte deste andar. */
+export function steep(floor: number) {
+  veiled();
+  flashed();
+  bled(floor);
+}
+const copy = (to: HTMLCanvasElement | null, from: HTMLCanvasElement) =>
+  to?.getContext("2d")?.drawImage(from, 0, 0);
+
 /** Por cima da cena da captura: lanterna que falha, clarão, sangue e o corte. */
 export function Breach({ floor, lead }: { floor: number; lead: number }) {
   const blood = useRef<HTMLCanvasElement>(null),
     edge = useRef<HTMLCanvasElement>(null),
     burst = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    if (edge.current) glow(edge.current, veil);
-    if (burst.current) glow(burst.current, flash);
-  }, []);
-  useEffect(() => {
-    if (blood.current) splash(blood.current, floor);
+  useLayoutEffect(() => {
+    copy(edge.current, veiled());
+    copy(burst.current, flashed());
+    copy(blood.current, bled(floor));
   }, [floor]);
   const at = (t: number) => `${(lead + t).toFixed(3)}s`;
   const style = {

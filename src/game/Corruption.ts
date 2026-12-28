@@ -1,12 +1,13 @@
 import * as T from "three";
+import { HEW, hewAt } from "./hew";
 import { Forge, type Point } from "./Forge";
 import { slobber } from "./carcass";
 import type { Maul } from "./maul";
 import { brace, onStage, seize, type Rig, type Stage } from "./mauler";
-import type { Beat } from "./beast";
-import { creature, creatures } from "./creatures";
+import type { Beat, Detail } from "./beast";
+import { creature, cut as weigh } from "./creatures";
 import { HOUND_HEAD } from "./hound";
-import { statue } from "./quarry";
+import { carved, rush, statue } from "./quarry";
 import { wield } from "./wield";
 
 // Luz doentia presa em cada casco: brasa, âmbar queimado, bile, mofo...
@@ -27,7 +28,10 @@ type Sway = {
   behind: number;
 };
 // Pivô na altura dos olhos. Z positivo aponta para o jogador.
-export function corruption(k: number) {
+/** A partir daqui, em metros, vale a malha leve; volta à outra um pouco antes. */
+const FAR = 9.5,
+  NEAR = 8.5;
+export function corruption(k: number, detail: Detail = 2) {
   const root = new T.Group(),
     g = new Forge(),
     body = g.part(root);
@@ -74,12 +78,17 @@ export function corruption(k: number) {
     paws,
     sway,
   });
-  g.drape(beast.bones, statue(creatures[k]));
+  // A malha do ajuste gráfico e, para quem está longe, a leve. Quem só tem um
+  // peso recebe a mesma nas duas e nunca troca.
+  g.drape(beast.bones, statue(weigh(k, detail)));
+  if (weigh(k, 0) !== weigh(k, 2)) g.drape(beast.bones, statue(weigh(k, 0)));
   const gear = beast.weapon ?? null;
   const beam = new T.Vector3(0, 0, -1);
   const emitter = beast.gaze;
   const update = g.finish(body, tint, true),
-    rest = head.position.clone();
+    rest = head.position.clone(),
+    [whole, light] = g.worn;
+  if (light) light.visible = false;
   const cycle = dog ? 2.18 : spider ? 2.06 : heavy ? 1.87 : 1.72;
   const state = {
     travel: 0,
@@ -141,8 +150,18 @@ export function corruption(k: number) {
     return gait.advance(dt, dist, Math.atan2(Math.sin(turned), Math.cos(turned)));
   }
   function animate(time: number, act: number, distance: number, turn: number) {
-    const dt = T.MathUtils.clamp(time - clock, 0, 0.1);
+    const dt = T.MathUtils.clamp(time - clock, 0, 0.1),
+      // Ficou fora de cena: volta já na postura certa, sem terminar a troca antiga.
+      fresh = Math.abs(time - clock) > 1;
     clock = time;
+    if (light && detail) {
+      // Enquanto a malha pedida não fica pronta, a leve segura o lugar dela.
+      const far =
+        carved(weigh(k, 0)) &&
+        (distance > (light.visible ? NEAR : FAR) || !carved(weigh(k, detail)));
+      light.visible = far;
+      whole.visible = !far;
+    }
     if (!marched) march(dt);
     marched = false;
     if (!state.corridor) beast.gait?.stand();
@@ -152,7 +171,7 @@ export function corruption(k: number) {
       alert = 0;
       hunt = 0;
     } else {
-      const ease = 1 - Math.exp(-dt * 4.8);
+      const ease = fresh ? 1 : 1 - Math.exp(-dt * 4.8);
       alert += ((act >= 1 ? 1 : 0) - alert) * ease;
       hunt += ((act === 2 ? 1 : 0) - hunt) * ease;
     }
@@ -201,28 +220,37 @@ export function corruption(k: number) {
       drive = state.corridor ? state.drive : 0;
     const pulse = state.burst ? 1 : 0;
     // Preparação, bote, fechamento e repique. A velocidade da câmera não dita a mordida.
-    const beat = [0.71, 0.46, 0.53, 0.49, 0.57, 0.43, 0.82][k];
+    const beat = [HEW.hit, 0.46, 0.53, 0.49, 0.57, 0.43, 0.82][k];
     const local = a - beat;
     const peak = (offset: number, width: number) =>
       Math.exp(-(((local - offset) / width) ** 2));
     const strike = attacking ? peak(0, 0.083) : 0;
-    const wind = attacking ? peak(-0.157, 0.119) : 0;
-    const echo = attacking
-      ? peak(k === 6 ? -0.44 : k === 0 ? -0.413 : 0.309, 0.067)
-      : 0;
+    const wind = attacking ? (k ? peak(-0.157, 0.119) : peak(-0.4, 0.21)) : 0;
+    // O Sentinel dá uma pancada só; o tranco dele entra e sai aos poucos.
+    const echo = attacking && k ? peak(k === 6 ? -0.44 : 0.309, 0.067) : 0;
+    const grit = k
+      ? 1
+      : T.MathUtils.smoothstep(a, 0, 0.2) *
+        (1 - T.MathUtils.smoothstep(a, HEW.end - 0.3, HEW.end)) *
+        0.3;
     const snap = Math.max(strike, echo * 0.91);
     const wound = wind * (1 - snap);
     const scale = state.calm ? 0.26 : 1;
     const lunge = (snap - 0.68 * wind) * scale;
     const idle = !attacking && (act === 0 || !state.corridor);
+    const jawed = 0.15 + urgency * 0.33 + 0.081 * Math.sin(t * 6) + 0.18 * pulse;
     const bite = idle
       ? 0.222 +
         0.044 *
           Math.sin(t * (state.corridor ? 1.6 + 2.2 * hunt : 2.9) + k * 0.62) +
         0.07 * hunt
       : attacking
-        ? (0.51 + 0.36 * wind + 0.11 * Math.sin(a * 18)) * (1 - snap)
-        : 0.15 + urgency * 0.33 + 0.081 * Math.sin(t * 6) + 0.18 * pulse;
+        ? T.MathUtils.lerp(
+            jawed,
+            (0.51 + 0.36 * wind + 0.11 * Math.sin(a * 18)) * (1 - snap),
+            k ? 1 : grit / 0.3,
+          )
+        : jawed;
     const step = Math.cos(2 * phase);
     const gait = state.calm ? 0.48 : 1;
     const weight = (heavy ? 0.057 : dog ? 0.043 : 0.036) * gait;
@@ -263,7 +291,7 @@ export function corruption(k: number) {
     head.rotation.y =
       -body.rotation.y * 0.82 -
       turn * 0.25 +
-      (attacking ? 0.14 * Math.sin(a * 13 + k) * scale : 0) +
+      (attacking ? 0.14 * Math.sin(a * 13 + k) * scale * grit : 0) +
       patrol *
         (state.corridor ? 0.17 : 0.07) *
         Math.sin(t * (state.corridor ? 1.25 : 1.7) + k * 0.93) +
@@ -368,27 +396,17 @@ export function corruption(k: number) {
       },
       // Golpe de duas mãos: o roteiro da morte ou a fase do ataque.
       cut = maul?.pose.hew;
-    if (beast.hew && (cut || (attacking && a >= 0.4))) {
-      const at = T.MathUtils.clamp;
+    if (beast.hew && (cut || attacking)) {
       if (cut) onStage(maul!.stage, cut, struck);
       else if (state.mark) struck.copy(state.mark as T.Vector3);
       else {
         const { x, z } = root.position,
           { y } = root.rotation;
-        struck.set(x + 2 * Math.sin(y), floor + 0.19, z + 2 * Math.cos(y));
+        struck.set(x + 2 * Math.sin(y), floor + 0.27, z + 2 * Math.cos(y));
       }
-      const lift = cut?.lift ?? at((a - 0.4) / 0.153, 0, 1),
-        loose = cut ? 0 : at((a - 0.71) / 0.27, 0, 1);
-      now.hew = {
-        lift,
-        blow: cut?.blow ?? at((a - 0.553) / 0.157, 0, 1),
-        loose,
-        both:
-          cut?.both ??
-          T.MathUtils.smoothstep(lift, 0.15, 0.6) *
-            (1 - T.MathUtils.smoothstep(loose, 0.65, 0.95)),
-        mark: struck,
-      };
+      now.hew = cut
+        ? { lift: cut.lift, blow: cut.blow, loose: 0, both: cut.both, mark: struck }
+        : { ...hewAt(a), mark: struck };
     }
     // O cachorro reparte o olhar pelo pescoço: ele vem depois.
     const early = !!maul && !dog;
@@ -496,7 +514,7 @@ export function corruption(k: number) {
     if (!early) beast.flex(now);
     if (maul && !arms.length) seize(rig, maul.pose, maul.stage);
     beast.settle?.(now);
-    if (beast.drag) state.scrape = beast.drag();
+    if (beast.drag) state.scrape = gear ? Math.max(state.scrape, beast.drag()) : beast.drag();
     // Lâmpada queimando: cada canal pisca com falhas e assimetria, deixando
     // metade do rosto na sombra em vez de um neon constante.
     const deadEye = 1 + (k % 3);
@@ -521,6 +539,7 @@ export function corruption(k: number) {
       return Math.max(0.015, value);
     };
     update((i) => {
+      if (beast.glow) return beast.glow(i, now);
       const l = lamp(i);
       if (state.calm) return l;
       if (k === 6 && act === 2) {
@@ -549,6 +568,15 @@ export function corruption(k: number) {
     opticalOrigin: (target: T.Vector3) =>
       head.localToWorld(target.copy(emitter)),
     cycle,
+    /** Troca o peso da malha sem remontar o corpo. */
+    refine(next: Detail) {
+      detail = next;
+      const name = weigh(k, next);
+      // A malha antiga fica no corpo até a nova sair da oficina.
+      void rush(name).then(() => {
+        if (detail === next) whole.geometry = statue(name);
+      });
+    },
     rooted: !!beast.rooted,
     /** Altura dos olhos no corpo montado, para enquadrar o menu. */
     eyeY: rest.y - (dog ? 0.37 : 0),

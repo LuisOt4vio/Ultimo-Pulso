@@ -10,10 +10,10 @@ import {
   captureShake,
 } from "../src/game/capture.ts";
 
-test("Espera varia e a captura inteira termina em até três segundos", () => {
+test("A morte começa logo que ele pega: o preto não passa de um quarto de segundo", () => {
   const earliest = captureLead(0);
   const latest = captureLead(1);
-  assert.ok(earliest >= 0.5 && latest > earliest);
+  assert.ok(earliest >= 0.15 && latest <= 0.25 && latest > earliest);
   assert.ok(latest + CAPTURE.end <= 3);
   assert.ok(captureLead(0.5) > earliest && captureLead(0.5) < latest);
 });

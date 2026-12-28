@@ -18,6 +18,7 @@ export type Noise =
   | "static"
   | "glass"
   | "dial"
+  | "ring"
   | "chain"
   | "drain";
 
@@ -38,14 +39,15 @@ export interface Reel {
   /** Quem viveu a cena; é pelos olhos dessa pessoa que ela é vista. */
   eyes: string;
   shots: { start: number; end: number; line: string }[];
-  noises: [time: number, noise: Noise][];
+  /** `note`: qual tecla do telefone, quando o som é de discagem. */
+  noises: [time: number, noise: Noise, note?: number][];
   length: number;
 }
 /** Tomadas em sequência: [duração, legenda]. */
 const reel = (
   eyes: string,
   cuts: [number, string][],
-  noises: [number, Noise][],
+  noises: Reel["noises"],
 ): Reel => {
   let t = 0;
   const shots = cuts.map(([time, line]) => ({
@@ -61,6 +63,24 @@ const beats = (from: number, to: number, gap: number) =>
     (_, i): [number, Noise] => [from + i * gap, "heart"],
   );
 
+/** O número que ela disca na primeira memória e o instante de cada tecla. */
+export const CALL = {
+  digits: "2714903",
+  at: [6.95, 7.25, 7.55, 7.85, 8.15, 8.45, 8.75],
+  /** Tira o fone do gancho; começa a chamar; a sala corta a linha. */
+  lift: 9.65,
+  ring: 11,
+  cut: 12.9,
+} as const;
+/** Coluna e linha de um algarismo no teclado do telefone. */
+export const phoneKey = (digit: number): [col: number, row: number] =>
+  digit ? [(digit - 1) % 3, Math.floor((digit - 1) / 3)] : [1, 3];
+/** Os dois tons (Hz) que cada tecla de telefone toca de verdade. */
+export const touchTone = (digit: number): [low: number, high: number] => {
+  const [col, row] = phoneKey(digit);
+  return [[697, 770, 852, 941][row], [1209, 1336, 1477][col]];
+};
+
 export const reels: Reel[] = [
   // Sessão 01 na cadeira de transferência; Maya atrás do vidro.
   reel(
@@ -72,12 +92,13 @@ export const reels: Reel[] = [
     ],
     [
       [0.4, "drain"],
-      [7.1, "dial"],
-      [7.5, "dial"],
-      [7.9, "dial"],
-      [8.3, "dial"],
-      [8.7, "dial"],
-      [9.9, "click"],
+      ...CALL.at.map((at, i): Reel["noises"][number] => [
+        at,
+        "dial",
+        +CALL.digits[i],
+      ]),
+      [CALL.lift, "click"],
+      [CALL.ring, "ring"],
       [12.6, "click"],
       [12.9, "denied"],
       [14.5, "drain"],
@@ -102,6 +123,7 @@ export const reels: Reel[] = [
       [9.4, "glass"],
       [10.4, "glass"],
       [11.6, "glass"],
+      [14, "step"],
       [14.6, "step"],
       [15.2, "step"],
       [15.8, "step"],
@@ -121,10 +143,15 @@ export const reels: Reel[] = [
       ],
     ],
     [
-      [5.9, "scuff"],
+      [5.7, "step"],
+      [6.4, "scuff"],
+      [6.5, "step"],
       [7.2, "scuff"],
-      [8.2, "scuff"],
-      [9.1, "scuff"],
+      [7.4, "step"],
+      [7.9, "scuff"],
+      [8.3, "step"],
+      [8.8, "scuff"],
+      [9.2, "step"],
       [9.9, "static"],
       [14.1, "wall"],
       [15.2, "step"],
@@ -155,9 +182,9 @@ export const reels: Reel[] = [
       [7.6, "step"],
       [8.1, "step"],
       [8.4, "door"],
-      [13.4, "glass"],
+      [13.55, "glass"],
       [15.4, "glass"],
-      [16.6, "slam"],
+      [16.5, "slam"],
     ],
   ),
   // As placas e as gavetas do Arquivo.
@@ -172,12 +199,14 @@ export const reels: Reel[] = [
       [1.2, "scuff"],
       [2.2, "scuff"],
       [3.2, "scuff"],
-      [6.2, "door"],
-      [7, "slam"],
-      [7.8, "slam"],
-      [8.6, "slam"],
-      [9.4, "slam"],
-      [10.2, "slam"],
+      [6.1, "door"],
+      // Cada gaveta bate quando chega ao fim do trilho.
+      [6.6, "slam"],
+      [7.4, "slam"],
+      [8.2, "slam"],
+      [9, "slam"],
+      [9.8, "slam"],
+      [10.6, "slam"],
       [12.4, "chain"],
       [13.8, "chain"],
       [15.6, "door"],
@@ -219,11 +248,14 @@ export const reels: Reel[] = [
       [6.8, "Ela aceitou. Nunca mais saiu."],
     ],
     [
-      [0.5, "step"],
-      [1.4, "step"],
-      [2.3, "step"],
-      [3.2, "step"],
-      [4.1, "step"],
+      // Um passo para cada balanço da câmera, até parar diante dela.
+      [1, "step"],
+      [1.94, "step"],
+      [2.93, "step"],
+      [3.78, "step"],
+      [4.62, "step"],
+      [5.59, "step"],
+      [7.2, "step"],
       [2, "static"],
       [3.4, "static"],
       [10.6, "chain"],

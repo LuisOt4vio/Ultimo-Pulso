@@ -2,7 +2,7 @@
 
 Jogo de terror em primeira pessoa para navegador, com sete andares, sete perseguidores e quatro finais.
 
-![O Sentinel ergue o martelo sobre a Sessão 06](.github/capa.webp)
+![O Sentinel, um animatrônico enferrujado, desce a marreta sobre a Sessão 06](.github/capa.webp)
 
 Você é Kai, a Sessão 07. Acordou dentro da PULSE, a rede subterrânea onde a AETHER guarda o que arrancou das pessoas. Seis sessões tentaram sair antes de você. Uma voz no rádio, Íris, diz que conhece o caminho: para baixo.
 
@@ -49,6 +49,8 @@ O mapa muda a cada campanha nova: passagens, portas lacradas, lâmpadas e objeto
 | 7 | Coração | Arconte | Canos, disjuntores, gerador e coração | Alterna pulso, arrancada e silêncio |
 
 Quando você já tem boa parte dos crachás, um segundo Firewall entra no andar.
+
+O Sentinel é o primeiro Firewall refeito como animatrônico: metal enferrujado, lona rasgada, cabos soltos e uma marreta que ele segura com as duas mãos. Os outros seis ainda têm corpo de cadáver.
 
 Os Firewalls não estão sozinhos. Cada andar tem a sua assombração de corredor, e nem sempre dá para ter certeza do que passou. Elas não matam, mas o susto é alto.
 
@@ -100,7 +102,7 @@ As teclas de andar, correr, andar em silêncio, lanterna, usar e pausa podem ser
 
 - **Tela:** tela cheia, resolução de 540p até a nativa, VSync, limite de FPS de 60 a 240 ou livre e brilho.
 - **Qualidade:** quatro níveis prontos, ou cada item separado: texturas, objetos no corredor, sombras da lanterna, contornos, nitidez e granulado.
-- **Resolução dinâmica:** vem ligada e reduz o custo gráfico quando o jogo fica lento.
+- **Resolução dinâmica:** vem ligada e reduz o custo gráfico quando o jogo fica lento, inclusive nas cenas de memória.
 - **Câmera:** campo de visão, balanço ao andar e tremor de susto.
 - **Áudio:** volume geral e um volume para cada tipo de som: música, ambiente, monstros, sustos, vozes, corpo de Kai e portas e painéis. Há também modo noturno e som em mono.
 - **Legendas:** três tamanhos.
@@ -114,7 +116,7 @@ As teclas de andar, correr, andar em silêncio, lanterna, usar e pausa podem ser
 | `npm run dev` | Servidor local na porta 5178 |
 | `npm run build` | Verifica os tipos e gera a versão final em `dist` |
 | `npm run preview` | Abre a versão gerada em `dist` |
-| `npm test` | Testes de lógica: mapa, tasks, finais, saves e áudio |
+| `npm test` | Testes de lógica: mapa, tasks, finais, saves, áudio e movimento dos Firewalls |
 | `npm run typecheck` | Verificação do TypeScript |
 | `npm run lint` | ESLint |
 | `npm run test:e2e` | Percorre a campanha inteira no navegador |
@@ -150,13 +152,16 @@ Por onde começar em `src/game`:
 - `props.ts`, `dressing.ts` e `lamps.ts`: objetos, marcas nas paredes e iluminação.
 - `badgePlan.ts`, `badgeStands.ts` e `badges.ts`: onde fica cada crachá, no que ele está preso e a mão de Kai.
 - `sculpt.ts`: a escultura dos corpos. Cada Firewall tem o seu arquivo (`sentinel.ts`, `hound.ts`, `warden.ts`, `mimic.ts`, `watcher.ts`, `reaper.ts` e `archon.ts`); a criança, em `waifBody.ts`.
-- `cadaver.ts`, `pelt.ts` e `dermis.ts`: a anatomia de cadáver dos Firewalls, a pele realista e as texturas dela.
+- `sentinel.ts`: o Sentinel é um animatrônico de metal, lona e cabos, com três pesos de malha (cerca de 40, 80 e 160 mil triângulos) que seguem o ajuste de texturas; longe da câmera vale sempre o mais leve. Lados sempre de quem o encara: marreta à direita, garra e perna manca à esquerda.
+- `cadaver.ts`, `pelt.ts` e `dermis.ts`: a anatomia de cadáver dos outros Firewalls, o acabamento de pele, pano e ferro e as texturas dele.
 - `gait.ts` e `crawl.ts`: o jeito de andar, com dois pés ou com quatro patas ou mais.
 - `foley.ts`: os sons do corpo de cada Firewall (passos, respiração e voz) e o da marreta.
 - `wield.ts` e `maul.ts`: as armas dos Firewalls e a cena de morte de cada um.
+- `hew.ts`: os tempos da martelada do Sentinel, usados pelo menu e pela abertura.
 
 ## Próximos passos
 
+- Refazer os outros seis Firewalls como animatrônicos.
 - Gerador de mapas com código para compartilhar.
 - Modo multiplayer.
 

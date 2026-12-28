@@ -107,6 +107,8 @@ test("cada morte gira em torno do equipamento de quem mata", () => {
 
 test("a marreta sobe e desce com as duas mãos e acerta a Kai", () => {
   const { swing, hit, last } = beats.sentinel;
+  // Tranco da câmera, clarão e som saem no mesmo quadro em que ela bate.
+  assert.ok(Math.abs(captureImpact(0) - hit) < 0.004);
   // Arma o golpe por inteiro antes de descer.
   assert.equal(maul(0, swing).hew.lift, 1);
   for (const [from, to] of [

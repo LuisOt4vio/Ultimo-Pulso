@@ -1,4 +1,4 @@
-import { nextStrike } from "./prowl";
+import { nextStrike, strikeHit } from "./prowl";
 import { loudness } from "./settings";
 import { finish, type SoundPrefs } from "./soundOutput";
 import { posts } from "./torches";
@@ -16,8 +16,6 @@ const TURNS = [1, 2 ** (-1 / 12)];
 const LEVEL = 1;
 const OPEN = 9000,
   SUNK = 620;
-/** O golpe acerta este tempo depois do começo do bote. */
-export const IMPACT = 0.42;
 
 export class MenuScore {
   private c = new AudioContext();
@@ -217,7 +215,7 @@ export class MenuScore {
     }
     if (!toll || calm) return;
     const strike = nextStrike(floor, time),
-      left = strike.wait + IMPACT;
+      left = strike.wait + strikeHit(floor);
     const swell = toll.duration - 0.15;
     if (left > swell) this.heard = false;
     else if (!this.heard) {

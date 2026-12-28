@@ -79,10 +79,13 @@ export type Beat = {
   kill?: { pose: Maul; stage: Stage };
   hew?: Hew;
 };
+/** Peso da malha: leve, médio ou inteiro. */
+export type Detail = 0 | 1 | 2;
 export type Beast = {
   /** Pernas presas no piso: atordoado, quem cai é o corpo, não a raiz. */
   rooted?: boolean;
-  carve(): T.BufferGeometry;
+  /** `detail`: 0 leve, 1 médio, 2 inteiro; quem só tem um peso ignora. */
+  carve(detail?: Detail): T.BufferGeometry;
   bones: T.Group[];
   spit: Spit;
   /** Quem agarra na cena da morte: à esquerda e à direita de quem o encara. */
@@ -93,6 +96,8 @@ export type Beast = {
   weapon?: Weapon;
   /** O quanto alguma coisa dele raspa no chão, 0–1. */
   drag?: () => number;
+  /** Luzes próprias: o brilho do canal `i` (0–6) neste quadro. */
+  glow?(i: number, b: Beat): number;
   /** Marcha própria: a passada comum não mexe no tronco nem nas pernas dele. */
   gait?: March;
   /** Tronco e braços da marcha própria; roda antes de a mão pegar a arma. */

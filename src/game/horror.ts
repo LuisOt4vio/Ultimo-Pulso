@@ -3,7 +3,7 @@
 // Folga mínima entre dois eventos de terror (bote ou aparição).
 export const MIN_HORROR_GAP = 16;
 // Antes do bote, um breve prenúncio (luz oscilando + som) para virar tensão.
-export const SCARE_PRELUDE = 0.65;
+export const SCARE_PRELUDE = 0.4;
 // O bote só cai com o jogador livre de uma caçada; a aparição só em exploração calma.
 export const SCARE_PRESSURE = 0.22;
 export const APPARITION_PRESSURE = 0.16;

@@ -158,6 +158,8 @@ export function hide(accent: number) {
 
 export class Forge {
   private skins: { bones: T.Group[]; geo: T.BufferGeometry }[] = [];
+  /** Malhas já vestidas, na ordem de drape(). */
+  readonly worn: T.SkinnedMesh[] = [];
   /** Malha esculpida (sculpt.ts) vestida nas articulações. */
   drape(bones: T.Group[], geo: T.BufferGeometry) {
     this.skins.push({ bones, geo });
@@ -176,7 +178,7 @@ export class Forge {
   /** `real`: pele com textura (pelt.ts) no lugar do acabamento por vértice. */
   finish(body: T.Group, accent: number, real = false) {
     for (const { bones, geo } of this.skins)
-      clothe(body, bones, geo, this.material);
+      this.worn.push(clothe(body, bones, geo, this.material));
     const pulse = new Float32Array(7);
     (real ? pelt : alloy)(this.material, accent, pulse);
     return (brightness: (i: number) => number) => {
