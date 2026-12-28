@@ -1,9 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+} from "react";
 import { ImageOff } from "lucide-react";
 import { Key, Tape, speakerName } from "./Marks";
 import Settings from "./Settings";
 import { menuArrows } from "./menuKeyboard";
 import { levels, sectors } from "./game/maze";
+import { parent, saved, straightIn, torches, type Page } from "./menuPages";
 import { archivedCount, memories, unlocked } from "./game/memories";
 import type { HUD } from "./game/hud";
 
@@ -22,20 +29,46 @@ export function Logo() {
     </span>
   );
 }
-type Page = "home" | "credits" | "controls" | "confirm" | "archive";
+
+/** O indicador do elevador: aceso onde a Kai parou, riscado onde já passou. */
+function LiftPanel({ floor }: { floor: number }) {
+  return (
+    <ol className="lift-panel" aria-label="Andares do elevador">
+      {sectors.map((name, i) => {
+        const state = i < floor ? "past" : i === floor ? "here" : "ahead";
+        return (
+          <li
+            key={name}
+            data-state={state}
+            aria-current={state === "here" ? "step" : undefined}
+          >
+            <b>{i + 1}</b>
+            <span>{state === "ahead" ? "" : name}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
 
 export default function MainMenu({
   ui,
   resume,
   restart,
   archive = 0,
+  session,
+  stage,
 }: {
   ui: HUD;
   resume: () => void;
   restart: () => void;
   archive?: number;
+  session: number;
+  /** Pede à cena quantas lanternas acender e se a câmera chega perto. */
+  stage: (torches: number, close: boolean) => void;
 }) {
   const [page, setPage] = useState<Page>("home");
+  const [pointed, point] = useState<Page | null>(null);
   const [selected, select] = useState<number | null>(null);
   const [broken, setBroken] = useState<Record<string, boolean>>({});
   const body = useRef<HTMLDivElement>(null);
@@ -43,46 +76,55 @@ export default function MainMenu({
   const returnMemory = useRef<number | null>(null);
   const level = levels[ui.floor];
   const recovered = archivedCount(archive);
+  const game = saved(ui, session);
+  const lit = torches(page, pointed),
+    near = parent[page] === "solo" || page === "solo";
+  useEffect(() => stage(lit, near), [stage, lit, near]);
   const entry = selected === null ? null : memories[selected];
   useLayoutEffect(() => {
     if (page === "controls") return;
     const area = body.current;
+    // Na volta, o foco fica na opção de onde se veio.
     const target =
-      (page === "home" && returnTo.current
-        ? area?.querySelector<HTMLButtonElement>(
-            '[data-page="' + returnTo.current + '"]',
-          )
-        : page === "archive" && !entry
-          ? area?.querySelector<HTMLButtonElement>(
-              '[data-memory="' + (returnMemory.current ?? 0) + '"]',
-            )
-          : null) ?? area?.querySelector<HTMLButtonElement>("button:enabled");
+      area?.querySelector<HTMLButtonElement>(
+        page === "archive" && !entry
+          ? '[data-memory="' + (returnMemory.current ?? 0) + '"]'
+          : '[data-page="' + returnTo.current + '"]',
+      ) ?? area?.querySelector<HTMLButtonElement>("button:enabled");
     target?.focus({ preventScroll: true });
   }, [page, entry, ui.canContinue]);
 
+  function go(next: Page) {
+    returnTo.current = page;
+    returnMemory.current = null;
+    setPage(next);
+  }
+  function back() {
+    if (entry) select(null);
+    else go(parent[page]);
+  }
   useEffect(() => {
     if (page === "home" || page === "controls") return;
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.repeat) return;
       event.preventDefault();
-      if (entry) select(null);
-      else setPage("home");
+      back();
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
-  }, [page, entry]);
-
-  function back() {
-    if (entry) select(null);
-    else setPage("home");
-  }
+  });
   function markBroken(id: string) {
     setBroken((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
   }
-  function navigate(next: Page) {
-    returnTo.current = next;
-    returnMemory.current = null;
-    setPage(next);
+  /** Na entrada o mouse leva a seleção junto, e as lanternas vão atrás dela. */
+  function link(next: Page) {
+    return {
+      "data-page": next,
+      onFocus: () => point(next),
+      onPointerEnter: (event: PointerEvent<HTMLButtonElement>) =>
+        event.currentTarget.focus({ preventScroll: true }),
+      onClick: () => go(next),
+    };
   }
 
   return (
@@ -98,40 +140,78 @@ export default function MainMenu({
               <Logo />
             </h1>
             <nav className="choices" aria-label="Menu">
-              {ui.canContinue && (
-                <button onClick={resume}>
-                  Continuar
+              <button
+                {...link("solo")}
+                onClick={() =>
+                  straightIn(ui.canContinue, recovered) ? restart() : go("solo")
+                }
+              >
+                Singleplayer
+                {ui.canContinue && (
                   <small>
                     andar {ui.floor + 1}, {sectors[ui.floor]}
                   </small>
-                </button>
-              )}
-              <button
-                data-page="confirm"
-                onClick={() =>
-                  ui.canContinue ? navigate("confirm") : restart()
-                }
-              >
-                Novo jogo
+                )}
               </button>
-              <button data-page="archive" onClick={() => navigate("archive")}>
-                Memórias
-                <small>
-                  {recovered} de {memories.length}
-                </small>
+              <button {...link("crew")}>
+                Multiplayer
+                <small>em construção</small>
               </button>
-              <button data-page="controls" onClick={() => navigate("controls")}>
-                Ajustes
-              </button>
-              <button data-page="credits" onClick={() => navigate("credits")}>
-                Créditos
-              </button>
+              <div className="aside">
+                <button {...link("controls")}>Ajustes</button>
+                <button {...link("credits")}>Créditos</button>
+              </div>
             </nav>
             <Tape className="specimen">{level.name}</Tape>
           </>
         )}
-        {page === "controls" && (
-          <Settings inMenu close={() => setPage("home")} />
+        {page === "controls" && <Settings inMenu close={back} />}
+        {page === "solo" && (
+          <div className="solo">
+            <LiftPanel floor={ui.floor} />
+            <div className="menu-page">
+              <h1>
+                {game.title}
+                <span>{game.sector}</span>
+              </h1>
+              <p>{game.text}</p>
+              <div className="choices">
+                <button onClick={ui.canContinue ? resume : restart}>
+                  {game.play}
+                </button>
+                {ui.canContinue && (
+                  <button data-page="confirm" onClick={() => go("confirm")}>
+                    Novo jogo
+                  </button>
+                )}
+                {recovered > 0 && (
+                  <button data-page="archive" onClick={() => go("archive")}>
+                    Memórias
+                    <small>
+                      {recovered} de {memories.length}
+                    </small>
+                  </button>
+                )}
+                <button onClick={back}>
+                  Voltar <Key>Esc</Key>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+        {page === "crew" && (
+          <div className="menu-page">
+            <h1>Multiplayer</h1>
+            <p>
+              Vocês descem juntos e fogem juntos. Este modo ainda está sendo
+              construído e não dá para jogar por enquanto.
+            </p>
+            <div className="choices">
+              <button onClick={back}>
+                Voltar <Key>Esc</Key>
+              </button>
+            </div>
+          </div>
         )}
         {page === "credits" && (
           <div className="menu-page">

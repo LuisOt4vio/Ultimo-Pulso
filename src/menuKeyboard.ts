@@ -32,7 +32,12 @@ export function menuArrows(event: KeyboardEvent<HTMLElement>) {
     const dy = rect.y + rect.height / 2 - centerY;
     const forward = dx * x + dy * y;
     if (forward < 6) continue;
-    const sideways = Math.abs(dx * y + dy * x);
+    // Na vertical conta o vão entre as opções, não o meio delas: numa lista, a
+    // de texto comprido tem o meio longe das outras e seria pulada.
+    const sideways = y
+      ? Math.max(0, rect.left - current.right, current.left - rect.right) +
+        Math.abs(dx) * 0.05
+      : Math.abs(dy);
     if (sideways > forward * 1.5) continue;
     const score = forward + sideways * 3;
     if (score < best) {

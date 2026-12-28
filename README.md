@@ -58,7 +58,7 @@ Cada andar tem um rack âmbar com uma memória opcional. Sintonize a onda para r
 
 Ao pegar o elevador, a memória recuperada naquele andar passa como uma cena animada, vista pelos olhos de quem a viveu. Clique para avançar ou segure Espaço para pular.
 
-As memórias recuperadas ficam na galeria **Memórias** do menu, mesmo depois de começar outra campanha.
+As memórias recuperadas ficam em **Singleplayer → Memórias**, no menu, mesmo depois de começar outra campanha.
 
 <details>
 <summary>Como chegar a cada final (spoilers)</summary>
@@ -144,6 +144,7 @@ Por onde começar em `src/game`:
 - `maze.ts` e `variation.ts`: a planta dos andares e a variação de cada campanha.
 - `taskRun.ts`: quais tasks cada andar tem; `benchArt.ts` desenha as bancadas e `taskSites.ts` escolhe onde os painéis ficam.
 - `haunts.ts` e `haunting.ts`: as assombrações dos corredores e o susto grande; `ghoulBody.ts` são os corpos.
+- `torches.ts`, `prowl.ts` e `menuScore.ts`: o menu (as lanternas, o que o Firewall faz e a trilha); as telas estão em `src/MainMenu.tsx`.
 - `story.ts`: diálogos, memórias e a escolha do final.
 - `recall.ts` e `recallSets.ts`: roteiro e encenação das memórias; `cabinSet.ts` é a cabine do elevador.
 - `props.ts`, `dressing.ts` e `lamps.ts`: objetos, marcas nas paredes e iluminação.

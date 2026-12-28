@@ -124,6 +124,7 @@ import {
   scareMoment,
 } from "./horror";
 import { canSprint, stepStamina } from "./stamina";
+import { Torches } from "./torches";
 const captureRadius = 1.52;
 const boardingDuration = 1;
 const palette = [0x00f0ff, 0xff00aa, 0x21ff81, 0xffdc00, 0xff1539].map(
@@ -142,19 +143,31 @@ function readFloor() {
 // tinha uma partida guardada só ganha uma planta nova.
 const mapKey = "neon-pulse-map";
 /**
- * De quão longe e de que altura o menu vê cada Firewall. O Sentinel, de perto e
- * na altura do rosto: ele não cabe no quadro. O Vigia abre os braços: de longe,
- * ou a mão cai em cima dos botões.
+ * De quão longe e de que altura o menu vê cada Firewall, e quanta luz ele pede.
+ * O Sentinel, de perto e na altura do rosto: ele não cabe no quadro. O Vigia
+ * abre os braços: de longe, ou a mão cai em cima dos botões.
  */
 const framing = [
-  [0.78, 0.62],
-  [1, 0.51],
-  [1.12, 0.47],
-  [0.84, 0.54],
-  [1.44, 0.2],
-  [1, 0.51],
-  [1, 0.51],
+  [0.78, 0.62, 1],
+  [1, 0.51, 1.15],
+  [1.12, 0.47, 1.25],
+  [0.84, 0.54, 1],
+  [1.44, 0.2, 2.6],
+  [1, 0.51, 1.7],
+  [1, 0.51, 2.1],
 ] as const;
+/** Solta uma peça da placa de vídeo; algumas têm um material para cada lado. */
+function discard(o: T.Object3D) {
+  if (!(o instanceof T.Mesh || o instanceof T.Line || o instanceof T.Sprite))
+    return;
+  if (o instanceof T.InstancedMesh) o.dispose();
+  if (o instanceof T.SkinnedMesh) o.skeleton.dispose();
+  o.geometry.dispose();
+  for (const material of [o.material].flat()) {
+    material.map?.dispose();
+    material.dispose();
+  }
+}
 const newSeed = () => Math.floor(Math.random() * 0xffffffff) + 1;
 function writeSeed(seed: number) {
   try {
@@ -198,10 +211,12 @@ export class GameScene {
     torchOptics.penumbra,
     1.5,
   );
-  // Estúdio só na camada 1: retratos do menu e a câmera de captura.
-  private studioKey = new T.DirectionalLight(0xd6e6ff, 2.7);
-  private studioFill = new T.DirectionalLight(0x8098d0, 1.4);
-  private studioRim = new T.DirectionalLight(0xffffff, 3);
+  // Luzes só da camada 1, a do menu: o jogo não as vê.
+  // Só o contorno do Firewall no menu: quem o ilumina são as lanternas.
+  private studioKey = new T.DirectionalLight(0xd6e6ff, 0.28);
+  private studioFill = new T.DirectionalLight(0x8098d0, 0.3);
+  private studioRim = new T.DirectionalLight(0xffffff, 1.7);
+  private torches = new Torches();
   private map = haloTexture();
   private edge = peripheral();
   /** Crachás de quem morreu ali; +1 para a isca do Mímico. */
@@ -253,7 +268,6 @@ export class GameScene {
   /** A planta atual já foi jogada; a próxima campanha sorteia outra. */
   private mapUsed = false;
   private floor = this.savedFloor ?? 0;
-  private suspended = false;
   private log = history();
   get campaign() {
     return this.log;
@@ -427,15 +441,7 @@ export class GameScene {
     this.scene.remove(root, optics.mesh);
     optics.mesh.geometry.dispose();
     optics.mesh.material.dispose();
-    root.traverse((o) => {
-      if (o instanceof T.Mesh) {
-        if (o instanceof T.InstancedMesh) o.dispose();
-        if (o instanceof T.SkinnedMesh) o.skeleton.dispose();
-        o.geometry.dispose();
-        o.material.map?.dispose();
-        o.material.dispose();
-      }
-    });
+    root.traverse(discard);
   }
   private hunters: ReturnType<GameScene["makeHunter"]>[] = [];
   /** A última pisada que o piso passou para a câmera: quando e com que força. */
@@ -511,6 +517,7 @@ export class GameScene {
         (child as T.Light).isLight ||
         (child as T.Camera).isCamera ||
         child === this.light.target ||
+        child === this.torches.group ||
         child === this.studioKey.target ||
         child === this.studioFill.target ||
         child === this.studioRim.target
@@ -728,6 +735,7 @@ export class GameScene {
       light.layers.set(1);
       this.scene.add(light, light.target);
     }
+    this.scene.add(this.torches.group);
     this.guide.frustumCulled = false;
     this.scene.add(
       this.walls,
@@ -1235,7 +1243,7 @@ export class GameScene {
     );
   };
   private resetCampaign() {
-    this.suspended = false;
+    this.ui.suspended = false;
     this.floor = 0;
     // Cada campanha tem a sua planta. A que está pronta atrás do menu serve
     // para a primeira; depois de jogada, a próxima sorteia outra.
@@ -1293,8 +1301,8 @@ export class GameScene {
   private beginGame = (fresh = false) => {
     this.resumeOnEscUp = false;
     this.unlockGuardUntil = 0;
-    const paused = this.ui.status === "pause" || this.suspended;
-    this.suspended = false;
+    const paused = this.ui.status === "pause" || this.ui.suspended;
+    this.ui.suspended = false;
     if (this.ui.status === "win") {
       this.resetCampaign();
       fresh = true;
@@ -1363,8 +1371,8 @@ export class GameScene {
     if (this.ui.status === "win") this.resetCampaign();
     this.audio?.pause();
     this.hidden = false;
-    this.suspended = this.ui.status === "pause";
-    if (this.suspended) this.ui.status = "menu";
+    this.ui.suspended = this.ui.status === "pause";
+    if (this.ui.suspended) this.ui.status = "menu";
     else this.setup();
     this.send();
   };
@@ -3213,6 +3221,17 @@ export class GameScene {
   private gazeAt = new T.Vector2();
   private gaze = new T.Vector2();
   private portraitRotation = new T.Euler();
+  /** Chegou mais perto dele: 0 na entrada, 1 na tela do Singleplayer. */
+  private close = 0;
+  private closeTo = 0;
+  private chest = new T.Vector3();
+  /** O que o menu mostra: quantas lanternas e se a câmera chega perto. */
+  stageMenu(torches: number, close: boolean) {
+    if (this.torches.light(torches)) this.score?.click(torches);
+    this.closeTo = +close;
+    // Com movimento reduzido o menu só é redesenhado quando muda.
+    if (this.ui.status === "menu") this.hidden = false;
+  }
   private renderMenu(now: number) {
     // Movimento reduzido: um retrato parado.
     const calm = this.reduceMotion;
@@ -3238,8 +3257,11 @@ export class GameScene {
     );
     camera.position.copy(root.position);
     const aspect = this.view.aspect;
-    const [far, high] = framing[this.floor];
-    camera.position.z += (aspect < 1 ? 3.85 : 2.84) * far;
+    const [far, high, bright] = framing[this.floor];
+    this.close = calm
+      ? this.closeTo
+      : this.close + (this.closeTo - this.close) * (1 - Math.exp(-dt * 2.6));
+    camera.position.z += (aspect < 1 ? 3.85 : 2.84) * far * (1 - 0.1 * this.close);
     camera.position.y += f.eyeY * high + (calm ? 0 : 0.02 * Math.cos(time * 0.6));
     camera.setViewOffset(1000, 1000, aspect < 1 ? -180 : -246, 0, 1000, 1000);
     camera.aspect = this.view.aspect;
@@ -3267,6 +3289,19 @@ export class GameScene {
     f.beam.z = -1;
     this.fog.density = 0.07;
     f.animate(calm ? 0.8 : time, calm ? 0 : act.act, 2, 0);
+    camera.updateMatrixWorld();
+    this.torches.update({
+      t: time,
+      dt,
+      camera,
+      chest: this.chest.copy(place).setY(place.y + f.eyeY * 0.3),
+      head: f.eyeY,
+      look: this.gaze,
+      bright,
+      // No bote as lanternas falham junto com o tranco.
+      fail: calm ? 0 : act.shake,
+      calm,
+    });
     s.corridor = false;
     s.attack = -1;
     s.voice = s.drive = s.look.x = s.look.y = 0;
@@ -3827,8 +3862,10 @@ export class GameScene {
         !this.hidden ||
         (!this.reduceMotion && !document.hidden)
       ) {
+        // O retrato parado só vale depois que o corpo dele ficou pronto.
+        const ready = carved(creatures[this.floor]);
         this.renderMenu(now);
-        this.hidden = true;
+        this.hidden = ready;
       }
       return;
     }
@@ -4026,15 +4063,7 @@ export class GameScene {
     this.score?.dispose();
     this.audio?.dispose();
     for (const f of this.foes) if (f && !f.root.parent) this.scene.add(f.root);
-    this.scene.traverse((o) => {
-      if (o instanceof T.Mesh || o instanceof T.Line || o instanceof T.Sprite) {
-        if (o instanceof T.InstancedMesh) o.dispose();
-        if (o instanceof T.SkinnedMesh) o.skeleton.dispose();
-        o.geometry.dispose();
-        o.material.map?.dispose();
-        o.material.dispose();
-      }
-    });
+    this.scene.traverse(discard);
     disposeSurfaces();
     this.closeTheatre();
     this.light.shadow.dispose();

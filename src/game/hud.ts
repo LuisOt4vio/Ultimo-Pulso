@@ -10,6 +10,8 @@ export type HUD = {
   startled: boolean;
   controlGate: "" | "waiting" | "blocked";
   canContinue: boolean;
+  /** Saiu para o menu no meio da partida: continua do ponto exato. */
+  suspended: boolean;
   burned: number;
   shared: boolean;
   scene: boolean;
@@ -73,6 +75,7 @@ export const initial: HUD = {
   startled: false,
   controlGate: "",
   canContinue: false,
+  suspended: false,
   burned: 0,
   shared: false,
   scene: false,

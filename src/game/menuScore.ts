@@ -1,6 +1,7 @@
 import { nextStrike } from "./prowl";
 import { loudness } from "./settings";
 import { finish, type SoundPrefs } from "./soundOutput";
+import { posts } from "./torches";
 
 // Trilha do menu: a caixinha de música inteira, com o toque sinistro por baixo
 // em meia velocidade e, a cada duas voltas do Firewall, o toque original
@@ -132,6 +133,42 @@ export class MenuScore {
     source.start(o.at, from);
     source.stop(o.at + long);
     return long;
+  }
+  /** O botão das lanternas: uma por vez, no tempo em que cada luz acende. */
+  click(count: number) {
+    const c = this.c;
+    if (!this.on || c.state !== "running") return;
+    // Apagando, as três desligam juntas: um clique só.
+    for (const i of count > 1 ? posts.keys() : [1]) {
+      if (!i) continue;
+      const at = c.currentTime + (count > 1 ? posts[i].late : 0);
+      this.latch(at, 2300 - i * 260, 0.2);
+      this.latch(at + 0.045, 1250 - i * 130, 0.13);
+    }
+  }
+  /** Uma batida seca de plástico. */
+  private latch(at: number, tone: number, peak: number) {
+    const c = this.c,
+      buffer = c.createBuffer(1, Math.ceil(c.sampleRate * 0.03), c.sampleRate),
+      d = buffer.getChannelData(0),
+      source = c.createBufferSource(),
+      body = c.createBiquadFilter(),
+      gain = c.createGain(),
+      echo = c.createGain();
+    for (let i = 0; i < d.length; i++)
+      d[i] = (Math.random() * 2 - 1) * Math.exp((-i / c.sampleRate) * 260);
+    source.buffer = buffer;
+    body.type = "bandpass";
+    body.frequency.value = tone;
+    body.Q.value = 1.6;
+    gain.gain.value = peak;
+    echo.gain.value = 0.35;
+    source.connect(body).connect(gain).connect(this.fade);
+    gain.connect(echo).connect(this.hall);
+    source.onended = () => {
+      for (const n of [source, body, gain, echo]) n.disconnect();
+    };
+    source.start(at);
   }
   /** Chamado a cada quadro do menu; `time` é o relógio da encenação. */
   tick(floor: number, time: number, calm: boolean) {

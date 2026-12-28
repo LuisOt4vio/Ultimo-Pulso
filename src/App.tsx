@@ -11,7 +11,7 @@ import Final from "./Final";
 import { firstSession, readSession, saveSession } from "./game/story";
 import { sectors } from "./game/maze";
 import { readArchive } from "./game/memories";
-import { useRef, useState, useEffect } from "react";
+import { useCallback, useRef, useState, useEffect } from "react";
 import { initial, type HUD } from "./game/hud";
 import type { GameScene } from "./game/GameScene";
 import { Breach } from "./Breach";
@@ -23,6 +23,11 @@ export default function App() {
   const fieldMap = useRef<HTMLCanvasElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null),
     game = useRef<GameScene | null>(null);
+  const stageMenu = useCallback(
+    (torches: number, close: boolean) =>
+      game.current?.stageMenu(torches, close),
+    [],
+  );
   const [ui, set] = useState(initial),
     [n, setN] = useState(readSession),
     [ready, setReady] = useState(false),
@@ -164,6 +169,8 @@ export default function App() {
           archive={readArchive()}
           resume={() => game.current?.startGame()}
           restart={() => game.current?.newCampaign()}
+          session={n}
+          stage={stageMenu}
         />
       ) : status === "win" && active ? (
         <Final

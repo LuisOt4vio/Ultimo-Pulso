@@ -987,7 +987,7 @@ async function run(part) {
         ),
       });
     });
-    await page.goto("http://127.0.0.1:5178");
+    await page.goto(process.env.NP_URL || "http://127.0.0.1:5178");
     await page.waitForFunction(() => window.testGame);
     await page.evaluate(() => {
       // O Vite pode incluir um timestamp na URL. Use a mesma instância de mapa da cena.

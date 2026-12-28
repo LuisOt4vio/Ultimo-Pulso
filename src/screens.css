@@ -51,15 +51,28 @@
   margin-block: auto;
 }
 .home-screen h1 .logo {
-  font-size: 1.75em;
+  font-size: 1.42em;
 }
-.page-home .choices,
-.page-controls .choices {
-  margin-top: 3.2em;
+:is(.page-home, .page-controls) .choices {
+  margin-top: 2.6em;
 }
-.page-home .choices button,
-.page-controls .choices button {
-  font-size: 1.8em;
+/* Os dois modos em letra de placa; o resto fica pequeno, embaixo. */
+:is(.page-home, .page-controls) .choices > button {
+  /* O texto começa na mesma linha do título; a tira sobra para fora. */
+  margin-left: -0.36em;
+  padding: 0.16em 0.6em 0.12em;
+  font: 3.9em/1.1 var(--display);
+}
+:is(.page-home, .page-controls) .choices > button:is(:hover, :focus) {
+  border-image-width: 0 0.55em;
+}
+:is(.page-home, .page-controls) .choices > button small {
+  font-size: 0.5em;
+}
+.choices .aside {
+  display: flex;
+  gap: 0.4em;
+  margin: 1.9em 0 0 -0.48em;
 }
 .specimen {
   position: absolute;
@@ -72,15 +85,92 @@
   justify-content: space-between;
   color: var(--dim);
 }
-.home-screen:is(.page-archive, .page-confirm, .page-credits) {
+.home-screen.page-archive {
   background: #000000e6;
 }
+/* Singleplayer: o indicador do elevador e, ao lado, a partida guardada. */
+.solo {
+  display: flex;
+  align-items: center;
+  gap: 3.4em;
+}
+.solo h1 span {
+  display: block;
+  color: var(--lamp);
+  font-size: 0.5em;
+  line-height: 1.25;
+}
+.solo .menu-page > p {
+  max-width: 21em;
+}
+.lift-panel {
+  flex: none;
+  display: grid;
+  gap: 0.75em;
+  width: 15.5em;
+  margin: 0;
+  padding: 1.9em 1.6em;
+  border-radius: 0.5em;
+  background: url("/ui/enamel.webp") 0 0 / 210% 105% #4c5f55;
+  box-shadow:
+    0 1.2em 3.5em #000d,
+    inset 0 0 0 2px #0009,
+    inset 0 3px 0 #ffffff1f,
+    inset 0 -3em 5em #0009;
+  list-style: none;
+}
+.lift-panel li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 1em;
+}
+.lift-panel b {
+  display: grid;
+  place-items: center;
+  width: 2.15em;
+  height: 2.15em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 28%, #3a3b35, #171814 72%);
+  box-shadow:
+    0 0 0 0.12em #0b0d0b,
+    0 0 0 0.22em #7d8a80,
+    inset 0 0.1em 0.12em #ffffff2e;
+  color: #8f8b7c;
+  font: 1.45em/1 var(--display);
+}
+.lift-panel span {
+  font-weight: 600;
+  text-shadow: 0 1px 2px #000c;
+}
+.lift-panel [data-state="here"] b {
+  background: radial-gradient(
+    circle at 50% 42%,
+    #ffe9b8,
+    var(--lamp) 62%,
+    #a8691c
+  );
+  box-shadow:
+    0 0 0 0.12em #0b0d0b,
+    0 0 0 0.22em #7d8a80,
+    0 0 1.5em 0.25em #efb14880;
+  color: #2a1a04;
+}
+.lift-panel [data-state="past"] {
+  color: #b9beb0;
+}
+
 .menu-page {
   display: grid;
   gap: 1.4em;
 }
 .menu-page > .choices {
   margin-top: 0.6em;
+}
+/* Coluna estreita: o texto não entra na frente do Firewall. */
+.menu-page:not(.archive) > p {
+  max-width: 25em;
+  text-wrap: balance;
 }
 .memory-slots {
   display: grid;
@@ -518,9 +608,33 @@
     background: linear-gradient(#0000008c, #000000d9);
   }
   .home-screen h1 .logo {
-    font-size: min(1.75em, 16.6vw);
+    font-size: min(1.42em, 16.6vw);
   }
   .specimen {
+    display: none;
+  }
+  :is(.page-home, .page-controls) .choices > button {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .solo {
+    flex-direction: column;
+    align-items: start;
+    gap: 2em;
+  }
+  /* Na vertical não cabe a coluna: os sete botões viram uma fileira. */
+  .lift-panel {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.4em;
+    width: 100%;
+    max-width: 27em;
+    padding: 1.1em 1.2em;
+  }
+  .lift-panel b {
+    font-size: 1.1em;
+  }
+  .lift-panel span {
     display: none;
   }
   .memory-slots {

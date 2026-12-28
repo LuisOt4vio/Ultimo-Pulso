@@ -61,7 +61,11 @@ export class FrameClarity {
       "  #include <colorspace_fragment>",
       // Granulado de filme no espaço de exibição: mais visível nos tons médios,
       // quase nada no preto, para o escuro continuar escuro.
-      "  float g=fract(sin(dot(gl_FragCoord.xy+seed*vec2(37.1,91.7),vec2(12.9898,78.233)))*43758.5453)-.5;",
+      // Sorteio sem seno: o de costume formava uma trama nas áreas lisas.
+      "  vec2 cell=gl_FragCoord.xy+floor(fract(seed*vec2(.371,.917))*512.);",
+      "  vec3 dice=fract(cell.xyx*.1031);",
+      "  dice+=dot(dice,dice.yzx+33.33);",
+      "  float g=fract((dice.x+dice.y)*dice.z)-.5;",
       "  float lum=dot(gl_FragColor.rgb,vec3(.299,.587,.114));",
       "  gl_FragColor.rgb+=g*grain*(.3+.7*smoothstep(0.,.22,lum));",
       "}",
