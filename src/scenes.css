@@ -81,29 +81,14 @@
     opacity: 1;
   }
 }
-/* Epílogo: os sete sinais, na mesma chapa dos números de um elevador. */
+/* Epílogo: o visor da cabine mostra os sete sinais; a lista é só falada. */
 .lift-dial {
   position: absolute;
-  top: 5%;
-  left: 50%;
-  translate: -50% 0;
-  display: grid;
-  grid-template-columns: repeat(7, 2em);
+  width: 1px;
+  height: 1px;
   margin: 0;
-  padding: 0.35em 0.5em;
-  list-style: none;
-  border-radius: 0.25em;
-  background: #0d0c0a;
-  color: #6d685b;
-  font: 1.6em/1.2 var(--display);
-  text-align: center;
-}
-.lift-dial [data-live="true"] {
-  color: var(--ok);
-}
-.lift-dial [data-burn="true"],
-.lift-dial[data-end="silent_reset"] li {
-  color: var(--blood-text);
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .cinema-line {
   position: absolute;

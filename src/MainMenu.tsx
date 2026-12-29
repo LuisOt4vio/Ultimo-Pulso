@@ -160,6 +160,11 @@ export default function MainMenu({
               <div className="aside">
                 <button {...link("controls")}>Ajustes</button>
                 <button {...link("credits")}>Créditos</button>
+                {import.meta.env.DEV && (
+                  <button onClick={() => location.assign("/?cenas")}>
+                    Cenas
+                  </button>
+                )}
               </div>
             </nav>
             <Tape className="specimen">{level.name}</Tape>

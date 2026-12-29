@@ -110,7 +110,7 @@ import {
   torchOptics,
   torchSpace,
 } from "./visuals";
-import { initial, type HUD } from "./hud";
+import { initial, signals, type HUD } from "./hud";
 import { cut } from "./creatures";
 import { ahead, carved, quarry } from "./quarry";
 import { Haunting, type Sight } from "./haunting";
@@ -1347,30 +1347,33 @@ export class GameScene {
       if (retry) {
         this.entry.open(this.time);
         this.say("Você voltou. " + levels[this.floor].intro);
-      } else if (fresh && (this.track06 = chaseTrack())) {
-        this.ui.opening = true;
-        Object.assign(this.intro, {
-          elapsed: 0,
-          shot: -1,
-          hold: 0,
-          black: 1,
-          lids: 0,
-        });
-        this.introWait = 0;
-        this.rehearsed = this.darkDrawn = false;
-        this.gates06 = gates(this.track06);
-        this.strike06();
-        this.set06 = filmSet(this.track06);
-        this.scene.add(this.set06.group);
-        // Os materiais do filme compilam enquanto a tela ainda está preta.
-        this.compile();
-        this.filmAt = -1;
-        this.ui.torch = false;
-      } else this.arrive();
+      } else if (fresh && (this.track06 = chaseTrack())) this.openFilm(this.track06);
+      else this.arrive();
     }
     this.send();
     this.lock();
   };
+  /** Monta a abertura e deixa o relógio dela no zero, com a tela preta. */
+  private openFilm(track: Track) {
+    this.ui.opening = true;
+    Object.assign(this.intro, {
+      elapsed: 0,
+      shot: -1,
+      hold: 0,
+      black: 1,
+      lids: 0,
+    });
+    this.introWait = 0;
+    this.rehearsed = this.darkDrawn = false;
+    this.gates06 = gates(track);
+    this.strike06();
+    this.set06 = filmSet(track);
+    this.scene.add(this.set06.group);
+    // Os materiais do filme compilam enquanto a tela ainda está preta.
+    this.compile();
+    this.filmAt = -1;
+    this.ui.torch = false;
+  }
   pause = () => {
     this.resumeOnEscUp = false;
     this.taskKeys.clear();
@@ -2478,6 +2481,7 @@ export class GameScene {
           progress: this.ui.transfer,
           talking: this.dialogue.snapshot() < this.ui.msg.length,
           lost: !unlocked(memories[this.floor], this.log.saved),
+          signals: signals(this.ui),
         },
         this.reduceMotion,
       );

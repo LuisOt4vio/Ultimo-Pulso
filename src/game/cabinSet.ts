@@ -1,5 +1,6 @@
 import * as T from "three";
 import { bake, dice, type Look } from "./cast";
+import type { Signal } from "./hud";
 import { clamp, hop } from "./recall";
 import type { Frame, Stage } from "./recallSets";
 
@@ -12,7 +13,14 @@ export interface Ride {
   talking: boolean;
   /** Sem memória recuperada neste andar. */
   lost: boolean;
+  /** No epílogo, os sete andares respondem no visor da porta. */
+  signals?: Signal[];
 }
+const answers: Record<Signal, string> = {
+  live: "#9fe0a4",
+  burn: "#ff5a48",
+  lost: "#5d5341",
+};
 const tones: Record<string, number> = {
   ÍRIS: 0x6df0ff,
   KAI: 0xd9b8ff,
@@ -174,6 +182,11 @@ export function cabin(s: Stage) {
   k.box(dark, [0, 0, 0], [0.03, 0.92, 0.26], undefined, pad);
   const on = k.glow(0x7dfff0),
     off = k.glow(0x22343a),
+    lights: Record<Signal, T.Material> = {
+      live: k.glow(0x9fe0a4),
+      burn: k.glow(0xd8382a),
+      lost: off,
+    },
     buttons = Array.from({ length: 7 }, (_, i) =>
       k.box(
         off,
@@ -289,10 +302,19 @@ export function cabin(s: Stage) {
         (moved ? next : ride.floor + 1) > 7
           ? "—"
           : "0" + (moved ? next : ride.floor + 1);
-    board.draw(label + Math.floor(t * 2.2), (p, w) => {
+    const { signals } = ride;
+    board.draw(signals?.join() ?? label + Math.floor(t * 2.2), (p, w) => {
+      p.textAlign = "center";
+      if (signals) {
+        p.font = "bold 44px monospace";
+        signals.forEach((s, i) => {
+          p.fillStyle = answers[s];
+          p.fillText(String(i + 1), w / 2 + (i - 3) * 34, 55);
+        });
+        return;
+      }
       p.fillStyle = "#ffb454";
       p.font = "bold 58px monospace";
-      p.textAlign = "center";
       p.fillText(label, w / 2 - 26, 60);
       if (Math.floor(t * 2.2) % 2) {
         p.beginPath();
@@ -303,7 +325,12 @@ export function cabin(s: Stage) {
       }
     });
     buttons.forEach(
-      (b, i) => (b.material = i === ride.floor + (moved ? 1 : 0) ? on : off),
+      (b, i) =>
+        (b.material = signals
+          ? lights[signals[i]]
+          : i === ride.floor + (moved ? 1 : 0)
+            ? on
+            : off),
     );
     const tone = tones[ride.speaker] ?? 0xffcd70,
       hex = "#" + tone.toString(16).padStart(6, "0");

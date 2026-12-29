@@ -131,3 +131,19 @@ export const initial: HUD = {
   reinforced: false,
   performance: "",
 };
+
+/** Gravação do andar no epílogo: salva, queimada ou nunca achada. */
+export type Signal = "live" | "burn" | "lost";
+/** Só no epílogo: o que o visor da cabine mostra no lugar do andar. */
+export function signals(
+  ui: Pick<HUD, "floor" | "ending" | "transfer" | "evidence" | "burned">,
+): Signal[] | undefined {
+  if (ui.floor < 6 || !ui.ending || ui.transfer <= 0.61) return;
+  return Array.from({ length: 7 }, (_, i) =>
+    ui.ending === "silent_reset" || ui.burned & (1 << i)
+      ? "burn"
+      : ui.evidence & (1 << i)
+        ? "live"
+        : "lost",
+  );
+}

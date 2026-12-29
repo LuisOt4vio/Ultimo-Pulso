@@ -1,5 +1,6 @@
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "vite";
 import {
   HALF,
   LUNGE,
@@ -246,4 +247,42 @@ test("A luz pisca, a figura some no escuro e a luz volta", () => {
   assert.equal(blink(BLINK.gone), 1);
   assert.equal(blink(BLINK.end), 0);
   assert.ok(cell > 4);
+});
+
+// O corpo inteiro, sem placa de vídeo: a escultura fica na fila para sempre.
+globalThis.Worker ??= class {
+  postMessage() {}
+  terminate() {}
+};
+let vite;
+after(() => vite?.close());
+test("O rosto do bote tem sempre o mesmo tamanho, por mais que ele volte", async () => {
+  vite = await createServer({
+    configFile: false,
+    logLevel: "error",
+    server: { middlewareMode: true, hmr: false, ws: false },
+    optimizeDeps: { noDiscovery: true },
+    appType: "custom",
+  });
+  const { PerspectiveCamera } = await import("three"),
+    { Haunting } = await vite.ssrLoadModule("/src/game/haunting.ts"),
+    haunting = new Haunting(() => undefined),
+    camera = new PerspectiveCamera(72, 16 / 9, 0.03, 60);
+  const sight = { dt: 1 / 60, calm: false, torch: true, x: 0, z: 0, yaw: 0, walking: false, steps: 0, seen: () => true };
+  for (let floor = 0; floor < 7; floor++) {
+    const body = haunting.bodies[STRIKER[floor]].root,
+      sizes = [];
+    for (let n = 0; n < 4; n++) {
+      haunting.strike(floor, false);
+      let tallest = 0;
+      for (let i = 0; i < 200 && haunting.busy; i++) {
+        haunting.tick(floor, sight);
+        haunting.frame(camera, false);
+        if (body.visible) tallest = Math.max(tallest, body.scale.y);
+      }
+      sizes.push(+tallest.toFixed(4));
+    }
+    assert.ok(sizes[0] > 0, `andar ${floor + 1}: o rosto não apareceu`);
+    assert.deepEqual(sizes, Array(4).fill(sizes[0]), `andar ${floor + 1}`);
+  }
 });

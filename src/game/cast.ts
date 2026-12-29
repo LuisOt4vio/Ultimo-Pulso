@@ -167,31 +167,43 @@ export class Kit {
   glow(color: number, map: T.Texture | null = null) {
     return this.own(new T.MeshBasicMaterial({ color, map }));
   }
-  /** Corpo de luz: contorno aceso e miolo escuro, sem emenda entre as peças. */
-  ghost(color: number, power = 1) {
+  /**
+   * Corpo de luz: contorno aceso e miolo escuro, sem emenda entre as peças.
+   * `shade` escurece por cima: rosto e dobras.
+   */
+  ghost(color: number, power = 1, shade: T.Texture | null = null) {
     return this.own(
       new T.ShaderMaterial({
+        side: T.DoubleSide,
+        defines: shade ? { SHADE: "" } : {},
         uniforms: {
+          shade: { value: shade },
           tint: { value: new T.Color(color) },
           power: { value: power },
         },
         vertexShader:
-          "varying vec3 vN;varying vec3 vP;void main(){vN=normalMatrix*normal;vec4 p=modelViewMatrix*vec4(position,1.);vP=p.xyz;gl_Position=projectionMatrix*p;}",
+          "varying vec3 vN;varying vec3 vP;varying vec2 vU;void main(){vU=uv;vN=normalMatrix*normal;vec4 p=modelViewMatrix*vec4(position,1.);vP=p.xyz;gl_Position=projectionMatrix*p;}",
         fragmentShader:
-          "uniform vec3 tint;uniform float power;varying vec3 vN;varying vec3 vP;void main(){vec3 n=normalize(vN);float f=1.-abs(dot(n,normalize(vP)));float a=(.035+1.25*pow(f,2.5))*power*exp(-.012*dot(vP,vP));gl_FragColor=vec4(tint*a+vec3(.004,.02,.019),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}",
+          "uniform vec3 tint;uniform float power;uniform sampler2D shade;varying vec3 vN;varying vec3 vP;varying vec2 vU;void main(){vec3 n=normalize(vN);float f=1.-abs(dot(n,normalize(vP)));float a=(.035+1.25*pow(f,2.5))*power*exp(-.012*dot(vP,vP));\n#ifdef SHADE\na*=texture2D(shade,vU).r;\n#endif\ngl_FragColor=vec4(tint*a+vec3(.004,.02,.019),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}",
       }),
     );
   }
-  /** Clarão em volta de uma lanterna acesa. */
+  /**
+   * Clarão em volta de uma lanterna acesa: ofusca quem olha, então passa na
+   * frente da mão que a segura. O degradê vai na cor, e não na transparência:
+   * em luz linear, um degrau de transparência já desenha a borda do disco.
+   */
   halo(color: number, size: number, parent: T.Object3D, at: Vec) {
-    const map = this.paint(64, 64, (p) => {
-      const g = p.createRadialGradient(32, 32, 0, 32, 32, 32);
-      g.addColorStop(0, "rgba(255,255,255,1)");
-      g.addColorStop(0.12, "rgba(255,255,255,0.6)");
-      g.addColorStop(0.45, "rgba(255,255,255,0.12)");
-      g.addColorStop(1, "rgba(255,255,255,0)");
+    const map = this.paint(128, 128, (p) => {
+      const g = p.createRadialGradient(64, 64, 0, 64, 64, 64);
+      for (let i = 0; i <= 24; i++) {
+        const r = i / 24,
+          a = Math.exp(-((r / 0.05) ** 2)) + 0.13 * (1 - r) ** 5,
+          v = Math.round(255 * Math.min(1, a) ** (1 / 2.2));
+        g.addColorStop(r, `rgb(${v},${v},${v})`);
+      }
       p.fillStyle = g;
-      p.fillRect(0, 0, 64, 64);
+      p.fillRect(0, 0, 128, 128);
     });
     const s = new T.Sprite(
       this.own(
@@ -200,6 +212,7 @@ export class Kit {
           color,
           blending: T.AdditiveBlending,
           depthWrite: false,
+          depthTest: false,
           fog: false,
         }),
       ),
@@ -729,20 +742,70 @@ export class Kit {
         }
       });
     const m =
-      kind === "soul" ? this.ghost(0xffd9a0, 1.5) : this.mat(0xffffff, map);
+      kind === "soul"
+        ? this.ghost(0xffd9a0, 1.5, part === "body" ? this.folds() : null)
+        : this.mat(0xffffff, map);
     this.outfits.set(key, m);
     return m;
+  }
+  /** Dobras da camisola, para o corpo de luz. */
+  private folds() {
+    return this.paint(256, 256, (p, r) => {
+      p.fillStyle = "#fff";
+      p.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 46; i++) {
+        const x = r() * 256,
+          w = 3 + r() * 9,
+          top = r() * 120,
+          g = p.createLinearGradient(x, 0, x + w, 0);
+        g.addColorStop(0, "rgba(0,0,0,0)");
+        g.addColorStop(0.5, `rgba(0,0,0,${0.2 + r() * 0.35})`);
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        p.fillStyle = g;
+        p.fillRect(x, 0, w, 256 - top);
+      }
+    });
+  }
+  private drowned?: T.Material;
+  /** Rosto de luz: órbitas fundas e a boca aberta atrás de ar. */
+  private gasping() {
+    if (this.drowned) return this.drowned;
+    const map = this.paint(256, 256, (p) => {
+      p.fillStyle = "#fff";
+      p.fillRect(0, 0, 256, 256);
+      const hole = (x: number, y: number, a: number, b: number, k: number) => {
+        p.save();
+        p.translate(x, y);
+        p.scale(a, b);
+        const g = p.createRadialGradient(0, 0, 0, 0, 0, 1);
+        g.addColorStop(0, `rgba(0,0,0,${k})`);
+        g.addColorStop(0.55, `rgba(0,0,0,${k * 0.92})`);
+        g.addColorStop(1, "rgba(0,0,0,0)");
+        p.fillStyle = g;
+        p.fillRect(-1, -1, 2, 2);
+        p.restore();
+      };
+      for (const s of [-1, 1]) {
+        hole(128 + s * 38, 112, 27, 21, 1);
+        hole(128 + s * 64, 172, 20, 44, 0.6);
+        hole(128 + s * 8, 154, 6, 5, 0.9);
+      }
+      hole(128, 192, 19, 27, 1);
+    });
+    return (this.drowned = this.ghost(0xffd9a0, 2.6, map));
   }
   readonly person = (look: Look, at: Vec = [0, 0, 0], turn = 0) =>
     buildPerson(this, look, at, turn);
   personParts(look: Look) {
     const soul = look.outfit === "soul";
     return {
-      face: soul ? this.cloth("soul", "limb") : this.face(look),
+      face: soul ? this.gasping() : this.face(look),
       skin: soul
         ? this.cloth("soul", "limb")
         : this.skinMat(look.skin ?? 0xb98f7a),
-      hair: this.hairMat(look.hair ?? 0x1a1518),
+      hair: soul
+        ? this.cloth("soul", "body")
+        : this.hairMat(look.hair ?? 0x1a1518),
       body: this.cloth(look.outfit, "body"),
       limb: this.cloth(look.outfit, "limb"),
       skull: this.skull(),
@@ -808,8 +871,8 @@ function buildPerson(kit: Kit, look: Look, at: Vec, turn: number) {
   ];
   const wide = (k: number): Ring[] =>
     rings.map(([y, a, b, z = 0]) => [y, a * k, b * k, z]);
-  if (look.outfit === "gown" || look.outfit === "coat") {
-    const hem = look.outfit === "gown" ? -0.44 : -0.5;
+  if (["gown", "coat", "soul"].includes(look.outfit)) {
+    const hem = look.outfit === "coat" ? -0.5 : -0.44;
     kit.put(
       loft(
         [

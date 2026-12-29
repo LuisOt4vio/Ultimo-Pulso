@@ -77,6 +77,10 @@ export class Haunting {
     hooded: ghoul("hooded"),
     double: ghoul("double"),
   };
+  /** Altura de cada corpo como foi feito: o bote e a sombra mexem na escala. */
+  private readonly built = new Map(
+    Object.values(this.bodies).map((body) => [body, body.root.scale.y]),
+  );
   /** 0–1: quanto as luzes do corredor e a lanterna falham agora. */
   dark = 0;
   /** Onde o rosto está no bote: é para lá que a lanterna aponta. */
@@ -267,8 +271,7 @@ export class Haunting {
     const body = this.bodies[who];
     this.figure = body;
     body.ink.value = body.front.value = 0;
-    if (who === "girl") body.root.scale.setScalar(1.2 / WAIF_HEIGHT);
-    this.size = body.root.scale.y;
+    this.size = who === "girl" ? 1.2 / WAIF_HEIGHT : this.built.get(body)!;
     body.root.scale.setScalar(this.size);
     body.root.rotation.set(0, 0, 0);
     body.root.visible = true;

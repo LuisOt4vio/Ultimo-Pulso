@@ -7,4 +7,9 @@ import "./screens.css";
 import App from "./App";
 
 const root = createRoot(document.getElementById("root")!);
-root.render(<App />);
+// Em desenvolvimento, /?cenas abre a sala que passa todas as cenas do jogo.
+if (import.meta.env.DEV && location.search === "?cenas")
+  void import("./SceneRoom").then(({ default: SceneRoom }) =>
+    root.render(<SceneRoom />),
+  );
+else root.render(<App />);

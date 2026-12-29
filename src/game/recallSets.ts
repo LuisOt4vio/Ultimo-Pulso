@@ -1,5 +1,5 @@
 import * as T from "three";
-import { bake, dice, Kit, type Look, type Person, type Vec } from "./cast";
+import { bake, dice, Kit, loft, type Look, type Person, type Vec } from "./cast";
 import { CALL, clamp, ease, hop, mix, phoneKey } from "./recall";
 
 /**
@@ -68,6 +68,10 @@ function light(
   l.position.set(...at);
   if (aim && l instanceof T.SpotLight) l.target.position.set(...aim);
 }
+/** A luz sai um palmo à frente da lente, para a mão não fazer sombra nela. */
+const ahead = new T.Vector3(0, 0, 0.12);
+const UP = new T.Vector3(0, 1, 0),
+  nape = new T.Vector3();
 /** Ponto do mundo visto da câmera, para levar a mão até um objeto. */
 const local = new T.Vector3();
 function seen(c: T.PerspectiveCamera, at: Vec): Vec {
@@ -205,8 +209,22 @@ function sparks(k: Kit, n: number, seed = 3) {
       r(),
     ]);
   geo.setAttribute("position", new T.BufferAttribute(pos, 3));
-  const mat = k.own(
-      new T.PointsMaterial({ color: 0xffd58a, size: 0.016, transparent: true }),
+  const ember = k.paint(32, 32, (p) => {
+      const g = p.createRadialGradient(16, 16, 0, 16, 16, 16);
+      g.addColorStop(0, "rgba(255,255,255,1)");
+      g.addColorStop(0.3, "rgba(255,240,205,0.9)");
+      g.addColorStop(1, "rgba(255,170,70,0)");
+      p.fillStyle = g;
+      p.fillRect(0, 0, 32, 32);
+    }),
+    mat = k.own(
+      new T.PointsMaterial({
+        color: 0xffd58a,
+        map: ember,
+        size: 0.024,
+        transparent: true,
+        depthWrite: false,
+      }),
     ),
     points = new T.Points(geo, mat);
   points.frustumCulled = false;
@@ -574,7 +592,15 @@ function tank(s: Stage): Play {
     [1.55, -6.3],
   ]) {
     tube(x, z);
-    const p = k.person({ outfit: "soul" }, [x, 0.27, z], x < 0 ? 0.75 : -0.75);
+    const long = others.length % 2 ? 0 : 0.12,
+      p = k.person(
+        {
+          outfit: "soul",
+          cut: { front: 0.045, side: -0.09 - long, back: -0.1 - long },
+        },
+        [x, 0.27, z],
+        x < 0 ? 0.75 : -0.75,
+      );
     others.push(p);
   }
   // O meu próprio tanque: aro, vidro e rachaduras.
@@ -646,12 +672,36 @@ function tank(s: Stage): Play {
       -0.12 - r() * 0.5,
       0.2 + r() * 0.5,
     ]),
+    film = k.paint(64, 64, (p) => {
+      // Película fina: borda clara, miolo vazio e o brilho da luz de cima.
+      const g = p.createRadialGradient(32, 32, 0, 32, 32, 31);
+      g.addColorStop(0, "rgba(255,255,255,0.02)");
+      g.addColorStop(0.72, "rgba(255,255,255,0.07)");
+      g.addColorStop(0.93, "rgba(255,255,255,0.75)");
+      g.addColorStop(1, "rgba(255,255,255,0)");
+      p.fillStyle = g;
+      p.fillRect(0, 0, 64, 64);
+      p.fillStyle = "rgba(255,255,255,0.9)";
+      p.beginPath();
+      p.ellipse(22, 20, 6, 3.4, -0.7, 0, 7);
+      p.fill();
+    }),
     bubbles = new T.InstancedMesh(
-      new T.SphereGeometry(1, 8, 6),
-      k.glass(0xc9fff6, 0.3),
+      new T.PlaneGeometry(2, 2),
+      k.own(
+        new T.MeshBasicMaterial({
+          map: film,
+          color: 0x9fd8cf,
+          transparent: true,
+          opacity: 0.6,
+          depthWrite: false,
+        }),
+      ),
       n,
     ),
-    place = new T.Matrix4();
+    place = new T.Matrix4(),
+    spot = new T.Vector3(),
+    size = new T.Vector3();
   bubbles.frustumCulled = false;
   k.root.add(bubbles);
   const skin = k.ghost(0xffd9a0, 1.9),
@@ -667,12 +717,15 @@ function tank(s: Stage): Play {
   k.put(
     k.ball,
     torch,
-    [0.2, 0.0, 0.16],
-    [0.03, 0.03, 0.03],
+    [0, -0.1, 0.085],
+    [0.024, 0.024, 0.008],
     undefined,
-    kai.torso,
+    kai.arms[1].hand,
   );
-  const flare = k.halo(0xdff0ff, 1.5, kai.torso, [0.2, 0, 0.2]);
+  k.rod(dark, [0, -0.1, 0.01], 0.019, 0.13, [Math.PI / 2, 0, 0], kai.arms[1].hand);
+  k.rod(dark, [0, -0.1, 0.07], 0.028, 0.03, [Math.PI / 2, 0, 0], kai.arms[1].hand);
+  const flare = k.halo(0xdff0ff, 2.6, kai.arms[1].hand, [0, -0.1, 0.09]),
+    held = new T.Vector3();
   const hits = [8, 8.7, 9.4, 10.4, 11.6],
     TOUCH: Vec = [-0.17, 1.5, -0.68],
     contact = new T.Vector3(TOUCH[0], TOUCH[1], -0.725);
@@ -716,14 +769,18 @@ function tank(s: Stage): Play {
     });
     seeds.forEach(([x, y, z, v], i) => {
       const yy = 0.5 + ((y + t * v) % 2);
-      place.makeScale(
-        ...(Array(3).fill(0.004 + 0.009 * ((i * 7) % 5) * 0.25) as Vec),
+      // Achata e estica enquanto sobe, sempre de frente para quem olha.
+      const r = 0.003 + 0.0016 * ((i * 7) % 5),
+        wobble = calm ? 0 : 0.12 * Math.sin(t * 7 + i * 2.3);
+      place.compose(
+        spot.set(x + Math.sin(t * 2 + i) * 0.012, yy, z),
+        c.quaternion,
+        size.set(r * (1 + wobble), r * (1 - wobble), r),
       );
-      place.setPosition(x + Math.sin(t * 2 + i) * 0.012, yy, z);
       bubbles.setMatrixAt(i, place);
     });
     bubbles.instanceMatrix.needsUpdate = true;
-    // Punhos no vidro, cada vez mais fracos; depois, a palma aberta.
+    // Palmas batendo no vidro, cada vez mais fracas; depois, uma só, parada.
     const beatNow = hits.findIndex((at) => t < at + 0.25),
       up = ease(t, 7.2, 7.8);
     hands.forEach((h, i) => {
@@ -737,7 +794,7 @@ function tank(s: Stage): Play {
         ),
         tired = ease(t, 11.9, 12.8);
       const open = i ? 0 : ease(t, 15.6, 16.3);
-      h.curl(mix(0.92, 0.04, open), undefined, mix(0.9, 0.15, open));
+      h.curl(mix(0.2 - 0.14 * near, 0.04, open), undefined, 0.15);
       h.place(
         [
           side * mix(0.17, 0.13, open),
@@ -746,9 +803,9 @@ function tank(s: Stage): Play {
             0.06 * open,
           -0.38 - 0.15 * near - 0.07 * open,
         ],
-        mix(1.0, 1.45, open),
-        side * mix(-0.25, -0.05, open),
-        side * mix(0.3, 0.05, open),
+        mix(1.12 + 0.28 * near, 1.45, open),
+        side * mix(-0.12, -0.05, open),
+        side * mix(0.12, 0.05, open),
       );
       if (open > 0) {
         const from = h.root.position.toArray();
@@ -795,7 +852,7 @@ function tank(s: Stage): Play {
       key,
       0xe9f7ff,
       60 * ease(t, 13, 13.6),
-      [kai.root.position.x + 0.2, 1.42, kai.root.position.z + 0.25],
+      flare.getWorldPosition(held).add(ahead).toArray(),
       [0, 1.35, 0],
     );
     light(fill, 0xffcf8a, 1.2 + 2.6 * meet + 2.4 * beat, [0.12, 1.5, -0.45]);
@@ -854,11 +911,39 @@ function triage(s: Stage): Play {
         k.rod(steel, [x, 0.32, zz], 0.022, 0.64, undefined, frame);
       k.box(steel, [0, 0.95, -0.98], [0.86, 0.5, 0.03], undefined, frame);
       bake(frame);
+      // Lençol até o pescoço: ombros, peito, joelhos e a ponta dos pés.
       const body = k.put(
-        k.ball,
+        loft(
+          [
+            [0.45, 0.08, 0.03],
+            [0.43, 0.18, 0.07],
+            [0.37, 0.25, 0.115],
+            [0.16, 0.25, 0.135],
+            [-0.1, 0.205, 0.105],
+            [-0.35, 0.2, 0.115],
+            [-0.66, 0.165, 0.08],
+            [-0.82, 0.15, 0.125],
+            [-0.89, 0.12, 0.1],
+            [-0.91, 0.06, 0.02],
+          ],
+          28,
+        ).rotateX(-Math.PI / 2),
         linen,
-        [0, 0.8, 0.16],
-        [0.27, 0.14, 0.76],
+        [0, 0.765, 0],
+        undefined,
+        undefined,
+        bed,
+      );
+      const neck = k.put(
+        loft([
+          [-0.03, 0.052, 0.05],
+          [0.3, 0.043, 0.044],
+          [0.75, 0.042, 0.045],
+          [1.1, 0.045, 0.05],
+        ]),
+        k.skinMat(0xa8968c),
+        [0, 0.835, -0.42],
+        undefined,
         undefined,
         bed,
       );
@@ -882,7 +967,7 @@ function triage(s: Stage): Play {
         k.put(m.wig!, m.hair, undefined, undefined, undefined, g);
         return g;
       };
-      return { bed, body, head, rest, asleep: make(true), awake: make(false) };
+      return { bed, body, neck, head, rest, asleep: make(true), awake: make(false) };
     });
   // Laudo na prancheta.
   const paper = k.paint(384, 512, (p) => {
@@ -987,20 +1072,24 @@ function triage(s: Stage): Play {
   );
   for (const y of [-0.095, 0.095])
     k.rod(steel, [0, y, 0], 0.053, 0.035, undefined, flask);
+  // Luminária do fundo: é ela que recorta os dois por trás.
+  k.box(k.glow(0xb9d2dc), [-0.2, 2.34, 6.4], [0.9, 0.03, 0.16], undefined, duct);
   const guards = [0, 1].map((i) => {
     const g = k.person({ ...GUARD, glow: "both" }, [30.2 - i * 0.9, 0, 7]);
     g.root.rotation.y = Math.PI;
+    g.reach(1, 1.05, 0.05, 0.5);
     k.put(
       k.ball,
       k.glow(0xf4fbff),
-      [0.22, 0.12, 0.3],
+      [0, -0.1, 0.03],
       [0.035, 0.035, 0.035],
       undefined,
-      g.torso,
+      g.arms[1].hand,
     );
-    k.halo(0xe6f2ff, 1.9, g.torso, [0.22, 0.12, 0.36]);
-    return g;
-  });
+    const lamp = k.halo(0xe6f2ff, 3.4, g.arms[1].hand, [0, -0.1, 0.04]);
+    return { ...g, lamp };
+  }),
+    beam = new T.Vector3();
   return (t, calm) => {
     const second = t >= 10.4;
     ward.visible = !second;
@@ -1040,10 +1129,18 @@ function triage(s: Stage): Play {
           on = ease(t, at, at + 0.7);
         b.asleep.visible = on < 0.3;
         b.awake.visible = !b.asleep.visible;
-        b.head.position.y = 0.93 + 0.13 * on;
+        b.head.position.set(0, 0.9 + 0.13 * on, -0.62 + 0.05 * on);
         b.head.lookAt(c.position);
         b.head.quaternion.copy(b.rest.clone().slerp(b.head.quaternion, on));
-        b.body.scale.y = 0.14 + 0.014 * Math.sin(t * (1.4 + on) + i);
+        b.body.scale.y = 1 + 0.07 * Math.sin(t * (1.4 + on) + i);
+        // O pescoço liga o ombro à nuca em qualquer pose.
+        nape
+          .set(0, -0.075, -0.014)
+          .applyQuaternion(b.head.quaternion)
+          .add(b.head.position)
+          .sub(b.neck.position);
+        b.neck.scale.y = nape.length();
+        b.neck.quaternion.setFromUnitVectors(UP, nape.normalize());
       });
       ambient.intensity = 0.34;
       const f = flicker(t * (1 + walk), calm);
@@ -1067,7 +1164,7 @@ function triage(s: Stage): Play {
       eye(
         c,
         [30 + 0.02 + breath(t, calm), 1.24 + breath(t * 1.3, calm, 1.6), -0.92],
-        turn * 2.72,
+        turn * 3.02,
         -0.18 + 0.2 * turn,
         calm ? 0 : 0.06 * turn,
       );
@@ -1123,22 +1220,31 @@ function triage(s: Stage): Play {
       guards.forEach((g, i) => {
         g.root.position.z = 7.4 - gain * 5 + i * 0.8;
         g.walk(t * 6 + i, 0.8);
-        g.reach(1, 1.25, 0.05, 0.4);
+        // O facho procura de um lado para o outro.
+        g.reach(1, 1.05 + 0.05 * Math.sin(t * 2 + i), 0.05, 0.5);
+        g.head.rotation.y = 0.12 * Math.sin(t * 1.7 + i * 2);
       });
       ambient.intensity = 0.2;
       light(
         key,
         0xf2f8ff,
         70 * ease(t, 14.6, 15.2),
-        [30.3, 1.5, guards[0].root.position.z - 0.35],
+        guards[0].lamp.getWorldPosition(beam).sub(ahead).toArray(),
         [29.9, 1.25, -0.8],
       );
-      light(fill, 0xffa93a, 2.1 * (1 - shut) + 0.05, [
-        30,
-        flask.position.y + 0.08,
-        flask.position.z + 0.16,
+      if (turn < 0.05)
+        light(fill, 0xffa93a, 2.1 * (1 - shut) + 0.05, [
+          30,
+          flask.position.y + 0.08,
+          flask.position.z + 0.16,
+        ]);
+      else
+        light(fill, 0xb9d2dc, 16 * turn, [29.8, 2.2, 6.4]);
+      light(rim, 0xff3020, (5 + 2 * Math.sin(t * 5)) * (1 - 0.6 * turn), [
+        28.9,
+        2.1,
+        0.6,
       ]);
-      light(rim, 0xff3020, 5 + 2 * Math.sin(t * 5), [28.9, 2.1, 0.6]);
     }
     return {
       black: Math.max(
@@ -1398,7 +1504,28 @@ function tags(s: Stage): Play {
   const steel = k.mat(0xffffff, k.metal("#535f63", 8, 256)),
     edge = k.mat(0x394347),
     dark = k.mat(0x07090a),
-    linen = k.mat(0x8a918c),
+    linen = k.mat(
+      0xffffff,
+      k.paint(256, 256, (p, r) => {
+        p.fillStyle = "#7f8681";
+        p.fillRect(0, 0, 256, 256);
+        // Vincos ao comprido e a sujeira de quem está ali faz tempo.
+        for (let i = 0; i < 80; i++) {
+          p.fillStyle = r() < 0.6 ? "rgba(12,18,18,0.13)" : "rgba(230,240,235,0.08)";
+          p.save();
+          p.translate(r() * 256, r() * 256);
+          p.rotate((r() - 0.5) * 0.7);
+          p.fillRect(0, -50, 1 + r() * 6, 60 + r() * 80);
+          p.restore();
+        }
+        p.fillStyle = "rgba(58,22,16,0.22)";
+        for (let i = 0; i < 7; i++) {
+          p.beginPath();
+          p.ellipse(r() * 256, r() * 90, 4 + r() * 20, 3 + r() * 12, r() * 3, 0, 7);
+          p.fill();
+        }
+      }),
+    ),
     bead = k.mat(0x9da3a4);
   const tag = (n: number) =>
     k.paint(256, 400, (p, r) => {
@@ -1514,9 +1641,13 @@ function tags(s: Stage): Play {
     const g = k.group(undefined, at(i)),
       face = k.group(g),
       h = i < 6 ? 0.68 : 0.46,
-      // Nas ocupadas a frente é baixa: a cabeça aparece por cima dela.
-      low = i < 6 ? 0.44 : h,
-      mid = (low - h) / 2;
+      // Nas ocupadas a frente é baixa e uma aba fecha o resto: ela levanta
+      // para a gaveta sair, e a cabeça aparece por cima da frente.
+      low = i < 6 ? 0.32 : h,
+      mid = (low - h) / 2,
+      flap = i < 6 ? k.group(undefined, [at(i)[0], at(i)[1] + h / 2, -3.24]) : undefined;
+    if (flap)
+      k.box(steel, [0, (low - h) / 2, 0], [1, h - low - 0.012, 0.04], undefined, flap);
     k.box(dark, [at(i)[0], at(i)[1], -3.34], [0.98, h, 0.02]);
     k.box(steel, [0, mid, 0.06], [1, low, 0.06], undefined, face);
     k.box(edge, [0, mid - 0.02, 0.12], [0.34, 0.035, 0.05], undefined, face);
@@ -1537,25 +1668,58 @@ function tags(s: Stage): Play {
     );
     for (const x of [-0.47, 0.47])
       k.box(edge, [x, -h / 2 + 0.08, -0.6], [0.03, 0.12, 1.3], undefined, face);
-    k.box(edge, [0, -h / 2 + 0.05, -0.6], [0.94, 0.03, 1.3], undefined, face);
+    const bed = i < 6 ? -0.13 : -h / 2 + 0.05;
+    k.box(edge, [0, bed, -0.6], [0.94, 0.03, 1.3], undefined, face);
+    if (i < 6)
+      k.box(edge, [0, bed + 0.045, -0.31], [0.2, 0.07, 0.07], undefined, face);
     bake(face);
     if (i < 6) {
-      // Só o topo da cabeça: cabelo roxo e curto, igual ao dela.
+      // A cabeça cai para trás na borda: cabelo curto e roxo, igual ao dela, e
+      // os olhos fechados de ponta-cabeça.
       const m = k.personParts({
           ...KAI,
           shut: true,
           glow: undefined,
+          hair: 0x21152e,
           skin: 0x8b837f,
         }),
-        head = k.group(g, [0, 0.1, -0.2]);
+        head = k.group(g, [0, 0.03, -0.17]);
       k.put(m.skull, m.face, undefined, undefined, undefined, head);
       k.put(m.wig!, m.hair, undefined, undefined, undefined, head);
-      head.rotation.set(-Math.PI / 2, 0, Math.PI);
-      k.put(k.ball, linen, [0, 0.0, -0.85], [0.3, 0.15, 0.5], undefined, g);
+      head.rotation.set(-Math.PI / 2 + (i < 3 ? 1 : 0.75), 0, Math.PI);
+      // Lençol até o queixo: ombros, peito e pernas por baixo.
+      k.put(
+        loft(
+          [
+            [0.3, 0.3, 0.02],
+            [0.31, 0.33, 0.05],
+            [0.36, 0.36, 0.1],
+            [0.5, 0.37, 0.125],
+            [0.75, 0.36, 0.1],
+            [1.2, 0.35, 0.095],
+          ],
+          32,
+        ).rotateX(-Math.PI / 2),
+        linen,
+        [0, -0.115, 0],
+        undefined,
+        undefined,
+        g,
+      );
+      k.pipe(
+        m.skin,
+        [
+          [0, -0.05, -0.4],
+          [0, -0.03, -0.3],
+          [0, 0.0, -0.2],
+        ],
+        0.043,
+        g,
+      );
     }
     const hang = i < 6 ? plate(i + 1, 0.12, g) : undefined;
-    hang?.g.position.set(0.2, -0.24, 0.16);
-    return { g, hang };
+    hang?.g.position.set(0.2, -0.3, 0.16);
+    return { g, hang, flap };
   });
   const own = plate(7, 0.052, c, true);
   const sleeve = k.mat(0x181b23),
@@ -1644,10 +1808,16 @@ function tags(s: Stage): Play {
       0.5,
       0.15,
     );
-    drawers.forEach(({ g, hang }, i) => {
+    drawers.forEach(({ g, hang, flap }, i) => {
       const from = i < 6 ? 6.1 + i * 0.8 : 15.6,
         out = ease(t, from, from + (i < 6 ? 0.55 : 1.4));
       g.position.z = -3.3 + (i < 6 ? 0.62 : 0.95) * out;
+      // A aba abre primeiro, com um tranco.
+      if (flap) {
+        const open = ease(t, from - 0.22, from + 0.12);
+        flap.rotation.x =
+          -1.62 * open - (calm ? 0 : 0.12 * Math.sin(open * Math.PI));
+      }
       if (hang) {
         const age = Math.max(0, t - from - 0.4);
         hang.g.visible = out > 0.3;
@@ -2078,18 +2248,19 @@ function heir(s: Stage): Play {
   ]);
   queen.sit();
   queen.hips.position.y = 0.58;
-  // Cabos que descem e entram nela.
+  // Cabos que descem por trás dela e entram na nuca e nos ombros.
   const drops = Array.from({ length: 7 }, (_, i) => {
-    const a = (i / 7) * Math.PI * 2;
+    const u = (i - 3) / 3;
     const g = k.group(undefined, [0, 0, 0]);
     k.pipe(
       i % 2 ? dark : gold,
       [
-        [Math.cos(a) * 0.5, 1.9, Z + Math.sin(a) * 0.4 - 0.1],
-        [Math.cos(a) * 0.36, 1.0, Z + Math.sin(a) * 0.3 - 0.05],
-        [Math.cos(a) * 0.085, 0.13, Z + 0.02 + Math.sin(a) * 0.08],
+        [u * 0.62, 1.9, Z - 0.05],
+        [u * 0.42, 1.0, Z - 0.17],
+        [u * 0.24, 0.36, Z - 0.17],
+        [u * 0.14, 0.1 - 0.05 * Math.abs(u), Z - 0.02],
       ],
-      0.017,
+      0.015,
       g,
       7,
     ).castShadow = false;
@@ -2206,7 +2377,10 @@ function heir(s: Stage): Play {
     queen.head.rotation.x = 0.55 * (1 - ease(t, 16.7, 17.3));
     drops.forEach((g, i) => {
       g.visible = t > 13.3;
-      g.position.y = mix(2.2, 1.22, ease(t, 14.2 + i * 0.12, 15.6 + i * 0.16));
+      const last = 15.6 + i * 0.16;
+      g.position.y = mix(2.2, 1.22, ease(t, 14.2 + i * 0.12, last));
+      // Desce afastado da cabeça e só no fim crava.
+      g.position.z = -0.14 * (1 - ease(t, last - 0.12, last + 0.08));
     });
     const lit = ease(t, 16.8, 17.3);
     glow.color.setRGB(1.2 + 0.5 * lit, 0.85 + 0.1 * lit, 0.42 - 0.3 * lit);

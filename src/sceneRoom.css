@@ -1,0 +1,250 @@
+/* Sala de cenas: ferramenta de quem faz o jogo. A cena fica do tamanho exato da
+   janela, como no jogo, e só é encolhida para caber ao lado da lista. */
+.scene-room {
+  --list: 17.5rem;
+  --bar: 8.75rem;
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
+  background: #0d0c0a;
+  font-size: 0.9375rem;
+}
+.room-stage {
+  position: absolute;
+  inset: 0;
+  width: 100vw;
+  background: #000;
+  transform-origin: 100% 0;
+  transform: scale(var(--fit, 0.8));
+}
+.room-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  background: #000;
+  color: var(--dim);
+  font-size: 1.6em;
+}
+
+.room-list {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--list);
+  padding: 1.1rem 0.9rem 1.5rem 1.4rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #4b473c transparent;
+}
+.room-list h1 {
+  margin: 0;
+  font: 2.5rem/1 var(--display);
+}
+.room-list h2 {
+  margin: 1.3rem 0 0.25rem;
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.room-list button {
+  color: var(--bone);
+  cursor: pointer;
+}
+.room-back,
+.room-copy {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.room-list section button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.15rem 0;
+  text-align: left;
+  line-height: 1.2;
+}
+.room-list section button:hover > span:not(.tape) {
+  color: var(--lamp);
+}
+.room-list .tape {
+  margin: -0.4em 0 -0.4em -1em;
+  font-size: 1.4rem;
+}
+.room-list small {
+  flex: none;
+  color: var(--dim);
+  font-size: 0.8125rem;
+}
+.room-list small b {
+  margin-left: 0.5em;
+  color: var(--blood-text);
+}
+.room-copy {
+  position: sticky;
+  bottom: -0.5rem;
+  margin-top: 1.4rem;
+  padding: 0.6rem 0;
+  background: #0d0c0a;
+}
+
+.room-bar {
+  position: absolute;
+  inset: auto 0 0 var(--list);
+  height: var(--bar);
+  display: grid;
+  align-content: center;
+  gap: 0.55rem;
+  padding: 0 1.4rem 0 0.6rem;
+  background: #0d0c0a;
+}
+.room-bar svg {
+  width: 1.15em;
+  height: 1.15em;
+}
+.room-bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-height: 2rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 0.25rem;
+  color: var(--bone);
+  cursor: pointer;
+}
+.room-bar button:hover:enabled {
+  background: #26231c;
+}
+.room-bar button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.room-bar button[aria-pressed="true"] {
+  color: var(--lamp);
+}
+.room-track,
+.room-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.room-tools > div {
+  display: flex;
+  margin-right: 0.6rem;
+}
+.room-bar output {
+  min-width: 4.2em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.room-bar .room-mark {
+  margin-left: auto;
+  background: #d9d4c4;
+  color: var(--ink);
+  font-weight: 600;
+}
+.room-bar .room-mark:hover:enabled {
+  background: #fff;
+}
+/* O polegar tem 14px: as marcas descontam a metade dele em cada ponta. */
+.room-line {
+  position: relative;
+  flex: 1;
+  height: 2rem;
+}
+.room-line input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  margin: 0;
+  appearance: none;
+  background: linear-gradient(#57524557 0 0) center / 100% 4px no-repeat;
+  cursor: pointer;
+}
+.room-line input::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 1.5rem;
+  border-radius: 3px;
+  background: var(--bone);
+}
+.room-line input::-moz-range-thumb {
+  width: 14px;
+  height: 1.5rem;
+  border: 0;
+  border-radius: 3px;
+  background: var(--bone);
+}
+.room-line i {
+  position: absolute;
+  top: 0.35rem;
+  left: calc(7px + (100% - 14px) * var(--at) / var(--length));
+  width: 2px;
+  height: 1.3rem;
+  margin-left: -1px;
+  background: #8f8a7b;
+  pointer-events: none;
+}
+.room-line .noted {
+  top: 0;
+  height: 2rem;
+  background: var(--blood-text);
+}
+.room-keys,
+.room-notes,
+.room-pen {
+  margin: 0;
+  min-height: 2rem;
+  color: var(--dim);
+}
+.room-keys kbd {
+  margin-left: 0.6em;
+}
+.room-notes {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: none;
+}
+.room-notes li {
+  display: flex;
+  flex: none;
+}
+.room-pen {
+  display: flex;
+  gap: 0.5rem;
+}
+.room-pen label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.8rem;
+  color: var(--bone);
+}
+.room-pen input {
+  flex: 1;
+  height: 2rem;
+  padding: 0 0.7rem;
+  border-radius: 0.25rem;
+  background: #26231c;
+  color: var(--bone);
+}
+.room-pen input::placeholder {
+  color: var(--dim);
+}
+.scene-room :is(button, input):focus-visible {
+  outline: 2px solid var(--lamp);
+  outline-offset: 2px;
+}
+
+.scene-room[data-wide="true"] {
+  .room-stage {
+    z-index: 1;
+    transform: none;
+  }
+}

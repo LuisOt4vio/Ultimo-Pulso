@@ -121,6 +121,8 @@ As teclas de andar, correr, andar em silêncio, lanterna, usar e pausa podem ser
 | `npm run lint` | ESLint |
 | `npm run test:e2e` | Percorre a campanha inteira no navegador |
 
+Com `npm run dev` rodando, o botão **Cenas** do menu (ou `/?cenas` no endereço) abre a sala de cenas: ela passa a abertura, as mortes, as memórias, os elevadores, os sustos e os finais, com pausa, câmera lenta, quadro a quadro e anotações. Ela não mexe no progresso salvo e não entra na versão final.
+
 O teste de campanha usa o Microsoft Edge e o Playwright, que é instalado fora do projeto. Com `npm run dev` rodando, abra outro PowerShell:
 
 ```powershell
@@ -149,6 +151,7 @@ Por onde começar em `src/game`:
 - `torches.ts`, `prowl.ts` e `menuScore.ts`: o menu (as lanternas, o que o Firewall faz e a trilha); as telas estão em `src/MainMenu.tsx`.
 - `story.ts`: diálogos, memórias e a escolha do final.
 - `recall.ts` e `recallSets.ts`: roteiro e encenação das memórias; `cabinSet.ts` é a cabine do elevador.
+- `clips.ts` e `screening.ts`: a lista e o projetor da sala de cenas; a tela está em `src/SceneRoom.tsx`.
 - `props.ts`, `dressing.ts` e `lamps.ts`: objetos, marcas nas paredes e iluminação.
 - `badgePlan.ts`, `badgeStands.ts` e `badges.ts`: onde fica cada crachá, no que ele está preso e a mão de Kai.
 - `sculpt.ts`: a escultura dos corpos. Cada Firewall tem o seu arquivo (`sentinel.ts`, `hound.ts`, `warden.ts`, `mimic.ts`, `watcher.ts`, `reaper.ts` e `archon.ts`); a criança, em `waifBody.ts`.
