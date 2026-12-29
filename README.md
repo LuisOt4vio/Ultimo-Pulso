@@ -50,7 +50,7 @@ O mapa muda a cada campanha nova: passagens, portas lacradas, lâmpadas e objeto
 
 Quando você já tem boa parte dos crachás, um segundo Firewall entra no andar.
 
-O Sentinel é o primeiro Firewall refeito como animatrônico: metal enferrujado, lona rasgada, cabos soltos e uma marreta que ele ergue com um braço e desce com os dois. Os outros seis ainda têm corpo de cadáver.
+Os sete são animatrônicos: metal enferrujado, lona rasgada, parafusos e cabos soltos, cada um com a sua arma e a sua cena de morte. O Sentinel ergue uma marreta, o Interceptor morde com uma ratoeira de aço, o Warden prende na caixa torácica, o Mímico arranca o próprio rosto, o Vigia é um olho com pernas, o Ceifador traz uma serra na cauda e o Arconte guarda uma fornalha no peito.
 
 Os Firewalls não estão sozinhos. Cada andar tem a sua assombração de corredor, e nem sempre dá para ter certeza do que passou. Elas não matam, mas o susto é alto.
 
@@ -152,16 +152,16 @@ Por onde começar em `src/game`:
 - `props.ts`, `dressing.ts` e `lamps.ts`: objetos, marcas nas paredes e iluminação.
 - `badgePlan.ts`, `badgeStands.ts` e `badges.ts`: onde fica cada crachá, no que ele está preso e a mão de Kai.
 - `sculpt.ts`: a escultura dos corpos. Cada Firewall tem o seu arquivo (`sentinel.ts`, `hound.ts`, `warden.ts`, `mimic.ts`, `watcher.ts`, `reaper.ts` e `archon.ts`); a criança, em `waifBody.ts`.
-- `sentinel.ts`: o Sentinel é um animatrônico de metal, lona e cabos, com três pesos de malha (cerca de 40, 80 e 160 mil triângulos) que seguem o ajuste de texturas; longe da câmera vale sempre o mais leve. Lados sempre de quem o encara: marreta à direita, garra e perna manca à esquerda.
-- `cadaver.ts`, `pelt.ts` e `dermis.ts`: a anatomia de cadáver dos outros Firewalls, o acabamento de pele, pano e ferro e as texturas dele.
+- Cada Firewall tem três pesos de malha (até cerca de 45, 90 e 160 mil triângulos), que seguem o ajuste de texturas; longe da câmera vale sempre o mais leve. Os lados são sempre os de quem o encara: no Sentinel, marreta à direita, garra e perna manca à esquerda.
+- `works.ts`: as peças que eles dividem (metais, lona, lentes, engrenagens, mãos de aço) e como as luzes piscam.
+- `pelt.ts` e `dermis.ts`: o acabamento de metal, pano e pele e as texturas dele.
 - `gait.ts` e `crawl.ts`: o jeito de andar, com dois pés ou com quatro patas ou mais.
-- `foley.ts`: os sons do corpo de cada Firewall (passos, respiração e voz) e o da marreta.
+- `foley.ts`: os sons do corpo de cada Firewall (passos, motor e voz) e o da marreta.
 - `wield.ts` e `maul.ts`: as armas dos Firewalls e a cena de morte de cada um.
 - `hew.ts`: os tempos da martelada do Sentinel, usados pelo menu e pela abertura.
 
 ## Próximos passos
 
-- Refazer os outros seis Firewalls como animatrônicos.
 - Gerador de mapas com código para compartilhar.
 - Modo multiplayer.
 

@@ -1885,8 +1885,23 @@ export class AudioEngine {
         this.tone(112, 46, 0.42, 0.44, "sine", at + 0.05, out);
         break;
       case "breath":
+        // Pistão soltando o ar.
         this.hiss(820, 0.3, 0.2, at, out);
         this.hiss(1500, 0.22, 0.1, at + 0.05, out);
+        break;
+      case "saw":
+        // Serra ganhando giro atrás da cabeça dele.
+        this.tone(210, 540, 0.44, 0.07, "sawtooth", at, out);
+        this.tone(637, 1630, 0.42, 0.028, "triangle", at + 0.02, out);
+        for (let i = 0; i < 5; i++)
+          this.hiss(1500 + i * 260, 0.12, 0.06 + i * 0.022, at + i * 0.075, out);
+        break;
+      case "gears":
+        // A corda disparando: tique e taque cada vez mais juntos.
+        for (let i = 0, d = 0; i < 7; i++, d += 0.075 - i * 0.008) {
+          this.tone(i % 2 ? 610 : 760, 420, 0.022, 0.2, "square", at + d, out);
+          this.hiss(i % 2 ? 1900 : 2500, 0.014, 0.4, at + d, out);
+        }
         break;
       case "ring":
         // Ouvido zunindo depois da pancada.

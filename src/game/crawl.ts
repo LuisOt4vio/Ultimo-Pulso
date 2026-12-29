@@ -33,6 +33,13 @@ export type Quarters = {
   push: number;
   /** Peso de cada pisada, para o tranco do corpo e o som. */
   weight: number;
+  /** Correndo, o quanto as patas se juntam na linha do meio (1: nada). */
+  narrow?: number;
+  /**
+   * Metros que a pata abre para fora no ar. Perna comprida que passa rente ao
+   * quadril dobra até o limite e o joelho vira num estalo.
+   */
+  splay?: number;
 };
 
 export class Crawl implements March {
@@ -100,7 +107,7 @@ export class Crawl implements March {
         u = (p.u = wrap(this.phase + mix(leg.walk, leg.run, run))),
         ahead = leg.z + (moving || this.going > 0.05 ? (back ? -0.5 : 0.5) * sweep : 0),
         // Correndo as patas caem mais perto da linha do meio.
-        x = leg.x * mix(1, 0.8, run);
+        x = leg.x * mix(1, build.narrow ?? 0.8, run);
       if (u < duty) {
         if (was >= duty && du > 0) {
           p.x = x;
@@ -162,7 +169,7 @@ export class Crawl implements March {
     const c = Math.cos(pitch),
       s = Math.sin(pitch),
       slip = pitch > 0 ? ankle * s - ball * c + ball : ankle * s + heel * c - heel;
-    f.x = p.x + Math.sin(p.yaw) * slip;
+    f.x = p.x + Math.sin(p.yaw) * slip + (build.splay ?? 0) * Math.sign(legs[i].x) * Math.sin(Math.PI * swing) ** 2;
     f.z = p.z + Math.cos(p.yaw) * slip;
     f.y = Math.max(ankle, pitch > 0 ? ankle * c + ball * s : ankle) + lift;
     f.pitch = pitch;

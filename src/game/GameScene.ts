@@ -401,7 +401,8 @@ export class GameScene {
   private deferred = "";
   private target = -1;
   private makeHunter(i: number) {
-    const model = i >= 3 ? protocol(i) : i === 2 ? warden() : firewall(i === 1, weights[this.video.textures]);
+    const detail = weights[this.video.textures],
+      model = i >= 3 ? protocol(i, detail) : i === 2 ? warden(detail) : firewall(i === 1, detail);
     model.root.traverse((o) => {
       if (o instanceof T.Mesh && !o.material.transparent) o.castShadow = true;
     });
@@ -2484,10 +2485,13 @@ export class GameScene {
   }
   // Apagar um programa que o navegador ainda está ligando gera erro de WebGL;
   // quem pula cedo demais espera a ligação terminar antes da troca de cena.
-  private settleTheatre() {
-    if (!this.theatre || this.stageReady) return;
+  private settlePrograms() {
     for (const program of this.renderer.info.programs ?? [])
       program.getUniforms();
+  }
+  private settleTheatre() {
+    if (!this.theatre || this.stageReady) return;
+    this.settlePrograms();
     this.stageReady = true;
   }
   private closeTheatre() {
@@ -3890,7 +3894,10 @@ export class GameScene {
     return skip;
   }
   private strike06() {
-    this.set06?.dispose();
+    if (!this.set06) return;
+    // O cenário da abertura compila em segundo plano: quem pula na hora espera.
+    this.settlePrograms();
+    this.set06.dispose();
     this.set06 = undefined;
   }
   private leaveFilm() {

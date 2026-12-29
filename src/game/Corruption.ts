@@ -43,9 +43,6 @@ export function corruption(k: number, detail: Detail = 2) {
   const head = g.part(body, dog ? [...HOUND_HEAD] : [0, 0.58, 0.78]),
     jaw = g.part(head);
   const arms: T.Group[] = [],
-    legs: T.Group[] = [],
-    shins: T.Group[] = [],
-    paws: T.Group[] = [],
     elbows: T.Group[] = [],
     tail = g.part(body);
   const sways: Sway[] = [];
@@ -73,9 +70,6 @@ export function corruption(k: number, detail: Detail = 2) {
     tail,
     arms,
     elbows,
-    legs,
-    shins,
-    paws,
     sway,
   });
   // A malha do ajuste gráfico e, para quem está longe, a leve. Quem só tem um
@@ -133,6 +127,9 @@ export function corruption(k: number, detail: Detail = 2) {
   let clock = 0,
     alert = 0,
     hunt = 0,
+    // Tempo já passado em caçada. O que acelera na caça soma isto ao relógio;
+    // multiplicar o relógio pela velocidade faria a peça saltar a cada troca.
+    chase = 0,
     walked = 0,
     faced = 0,
     marched = false;
@@ -170,11 +167,13 @@ export function corruption(k: number, detail: Detail = 2) {
     if (!state.corridor || state.calm) {
       alert = 0;
       hunt = 0;
+      chase = 0;
     } else {
       const ease = fresh ? 1 : 1 - Math.exp(-dt * 4.8);
       alert += ((act >= 1 ? 1 : 0) - alert) * ease;
       hunt += ((act === 2 ? 1 : 0) - hunt) * ease;
     }
+    chase += dt * hunt;
     const patrol = 1 - alert;
     const urgency = Math.max(0, 1 - distance / 11);
     const t = state.calm ? time * 0.36 : time;
@@ -242,7 +241,7 @@ export function corruption(k: number, detail: Detail = 2) {
     const bite = idle
       ? 0.222 +
         0.044 *
-          Math.sin(t * (state.corridor ? 1.6 + 2.2 * hunt : 2.9) + k * 0.62) +
+          Math.sin((state.corridor ? 1.6 * t + 2.2 * chase : 2.9 * t) + k * 0.62) +
         0.07 * hunt
       : attacking
         ? T.MathUtils.lerp(
@@ -380,6 +379,7 @@ export function corruption(k: number, detail: Detail = 2) {
         drive,
         alert,
         hunt,
+        chase,
         snap,
         wind: wound,
         voice: voiced,
@@ -439,69 +439,21 @@ export function corruption(k: number, detail: Detail = 2) {
         twist: maul?.pose.twist,
         stage: maul?.stage,
       });
-    if (beast.tread) beast.tread(now);
-    else legs.forEach((p, i) => {
-      // Cinemática inversa no plano da passada. O pé recua à velocidade do solo no apoio.
-      const rear = dog && i % 2 === 1;
-      const u =
-        (state.travel / cycle + (dog ? [0, 0.51, 0.5, 0.01][i] : i * 0.5)) % 1;
-      const swing = Math.max(0, 2 * u - 1);
-      const lift = Math.sin(Math.PI * swing) ** 2;
-      // A velocidade do pé casa nos dois contatos com o piso.
-      const forward =
-        u < 0.5
-          ? 0.25 - u
-          : -0.25 - 0.5 * swing + swing * swing * (3 - 2 * swing);
-      const z = forward * cycle * drive;
-      const shin = shins[i],
-        foot = paws[i],
-        hip = shin.position,
-        ankle = foot.position;
-      const h = Math.hypot(hip.y, hip.z),
-        l = Math.hypot(ankle.y, ankle.z);
-      const dy =
-        1.415 +
-        body.position.y +
-        p.position.y +
-        p.position.x * body.rotation.z -
-        p.position.z * body.rotation.x -
-        (dog ? 0.018 * drive : 0) -
-        0.236 * lift * drive;
-      const dz = z + 0.035;
-      const angle =
-        (dog && !rear ? -1 : 1) *
-        Math.acos(
-          T.MathUtils.clamp(
-            (dy * dy + dz * dz - h * h - l * l) / (2 * h * l),
-            -0.99,
-            0.996,
-          ),
-        );
-      const thigh =
-        Math.atan2(dz, dy) +
-        Math.atan2(l * Math.sin(angle), h + l * Math.cos(angle));
-      p.rotation.x = Math.atan2(hip.z, -hip.y) - thigh - body.rotation.x;
-      if (dog && attacking)
-        p.rotation.x += rear ? 0.56 * snap : -0.89 * snap + 0.48 * wind;
-      shin.rotation.x =
-        Math.atan2(ankle.z, -ankle.y) - Math.atan2(hip.z, -hip.y) + angle;
-      foot.rotation.x =
-        -p.rotation.x - shin.rotation.x - body.rotation.x + 0.35 * lift * drive;
-    });
+    beast.tread?.(now);
     tail.rotation.y =
       (dog ? 0.44 : 0.52) *
-        Math.sin(t * (dog ? 5.4 + 2.2 * hunt : 4 - 0.8 * hunt) + k) *
+        Math.sin((dog ? 5.4 * t + 2.2 * chase : 4 * t - 0.8 * chase) + k) *
         (1 - 0.3 * hunt) -
       turn * 0.42;
     tail.rotation.x =
-      0.139 * Math.cos(t * (8 + 2.4 * hunt)) + step * drive * 0.18 + 0.1 * hunt;
+      0.139 * Math.cos(8 * t + 2.4 * chase) + step * drive * 0.18 + 0.1 * hunt;
     for (const swing of sways) {
-      const wave = t * swing.speed * (1 + 0.7 * hunt) + swing.phase;
+      const wave = (t + 0.7 * chase) * swing.speed + swing.phase;
       const lean =
         swing.x * Math.sin(wave) * (1 + 0.6 * alert + 0.9 * hunt) +
         swing.step * stride * drive -
         swing.walk * 3 * body.rotation.x;
-      // O que tem carne atrás encosta nela em vez de atravessar.
+      // O que tem corpo atrás encosta nele em vez de atravessar.
       swing.p.rotation.x =
         lean > 0 && swing.behind < Infinity
           ? swing.behind * Math.tanh(lean / swing.behind)
@@ -515,44 +467,7 @@ export function corruption(k: number, detail: Detail = 2) {
     if (maul && !arms.length) seize(rig, maul.pose, maul.stage);
     beast.settle?.(now);
     if (beast.drag) state.scrape = gear ? Math.max(state.scrape, beast.drag()) : beast.drag();
-    // Lâmpada queimando: cada canal pisca com falhas e assimetria, deixando
-    // metade do rosto na sombra em vez de um neon constante.
-    const deadEye = 1 + (k % 3);
-    const lamp = (i: number) => {
-      const seed = k * 13.7 + i * 7.3;
-      if (state.calm)
-        return (
-          (i === deadEye ? 0.38 : 0.68) +
-          0.07 * Math.sin(time * 0.8 + i * 0.9 + k)
-        );
-      const speed = 9.5 + 7.5 * alert + 6 * hunt + (k === 3 ? 6 : 0);
-      const tick = Math.floor(t * speed + seed);
-      const h =
-        (((Math.sin(tick * 12.9898 + seed * 78.233) * 43758.5453) % 1) + 1) % 1;
-      const surge =
-        0.5 + 0.5 * Math.sin(t * (2.1 + 1.5 * alert) + i * 1.7 + k * 0.6);
-      let value = 0.62 + 0.5 * surge + 0.07 * Math.sin(t * 57 + seed);
-      if (h < 0.14 + 0.1 * hunt) value *= 0.06 + h * 1.7;
-      if (i === deadEye)
-        value *= 0.16 + 0.12 * surge + 0.05 * Math.abs(Math.sin(t * 53 + seed));
-      else if (i > 0 && h > 0.78 - 0.12 * alert) value *= 0.22;
-      return Math.max(0.015, value);
-    };
-    update((i) => {
-      if (beast.glow) return beast.glow(i, now);
-      const l = lamp(i);
-      if (state.calm) return l;
-      if (k === 6 && act === 2) {
-        const u = (((t * 8 + 7 - i) % 7) + 7) % 7;
-        const wave = u < 2 ? Math.sin((u / 2) * Math.PI) : 0;
-        return (0.39 + 2.61 * wave * wave) * (0.45 + 0.55 * l);
-      }
-      if (k === 3 && i) {
-        const wave = 0.5 + 0.5 * Math.sin(t * 49 + i * 1.1);
-        return (0.067 + 1.673 * wave * wave * wave) * (0.35 + 0.65 * l);
-      }
-      return l * (0.92 + 0.16 * alert + 0.1 * hunt);
-    });
+    update((i) => beast.glow(i, now));
   }
   return {
     /** Qual Firewall: a pisada, o fôlego e a voz são dele. */

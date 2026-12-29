@@ -6,9 +6,9 @@ import { reach, type Limb, type Stage } from "./mauler";
 import type { Heft, Weapon } from "./wield";
 import { Clay, type Bead, type Tone, type V3 } from "./sculpt";
 
-// O que os Firewalls de carne têm em comum: ossos, mãos, tripas, baba e ferros.
-// Cada corpo (warden.ts, mimic.ts, watcher.ts, reaper.ts, archon.ts) é uma malha
-// só, esculpida sobre estas articulações e vestida nelas pela Forge.
+// O que os Firewalls têm em comum: articulações, mãos, óleo que pinga e chapas.
+// Cada corpo (sentinel.ts, hound.ts, warden.ts...) é uma malha só, montada sobre
+// estas articulações e vestida nelas pela Forge. As peças prontas estão em works.ts.
 
 /** Altura da sola abaixo do tornozelo, a mesma em todos os andares. */
 export const SOLE = -0.105;
@@ -33,9 +33,6 @@ export type Rig = {
   tail: T.Group;
   arms: T.Group[];
   elbows: T.Group[];
-  legs: T.Group[];
-  shins: T.Group[];
-  paws: T.Group[];
   sway: SwayMaker;
 };
 /** Golpe de duas mãos, em três tempos de 0 a 1: ergue, desce e solta. */
@@ -58,6 +55,8 @@ export type Beat = {
   drive: number;
   alert: number;
   hunt: number;
+  /** Segundos de caçada somados: a fase de tudo que acelera com ela. */
+  chase: number;
   /** Golpe e preparação, 0–1. */
   snap: number;
   wind: number;
@@ -96,15 +95,15 @@ export type Beast = {
   weapon?: Weapon;
   /** O quanto alguma coisa dele raspa no chão, 0–1. */
   drag?: () => number;
-  /** Luzes próprias: o brilho do canal `i` (0–6) neste quadro. */
-  glow?(i: number, b: Beat): number;
+  /** O brilho do canal de luz `i` (0–6) neste quadro. */
+  glow(i: number, b: Beat): number;
   /** Marcha própria: a passada comum não mexe no tronco nem nas pernas dele. */
   gait?: March;
   /** Tronco e braços da marcha própria; roda antes de a mão pegar a arma. */
   walk?(b: Beat): void;
   /** Golpe próprio: põe o braço da arma e diz para onde ela aponta. */
   hew?(b: Beat): Heft | undefined;
-  /** Pernas da marcha própria, com o tronco já no lugar. */
+  /** Pernas, com o tronco já no lugar. */
   tread?(b: Beat): void;
   /** Gestos do corpo. Na morte roda antes de o roteiro pôr o rosto no lugar. */
   flex(b: Beat): void;
@@ -284,56 +283,7 @@ export function cast(geo: T.BufferGeometry, to: Placer, o: V3) {
   return geo;
 }
 
-// ── Carne ─────────────────────────────────────────────────────────────────
-/** Tripa: tubo com gomos. */
-export function coil(c: Clay, id: number, pts: V3[], r: number, tone: Tone, k = 0.008) {
-  const line = new T.CatmullRomCurve3(pts.map(vec)),
-    n = Math.ceil(line.getLength() / (r * 0.62));
-  c.limb(
-    id,
-    Array.from({ length: n + 1 }, (_, i): Bead => {
-      const p = line.getPointAt(i / n);
-      return [p.x, p.y, p.z, r * (0.84 + 0.18 * Math.abs(Math.sin(i * 0.85)))];
-    }),
-    tone,
-    { k },
-  );
-}
-
-/** Costura: pontos grossos atravessando a linha, colados na pele ainda mole. */
-export function seam(c: Clay, id: number, line: V3[], out: V3, tone: Tone, { n = 9, wide = 0.016, r = 0.0032, gap = 0.1 } = {}) {
-  const path = new T.CatmullRomCurve3(line.map(vec)),
-    up = vec(out).normalize(),
-    across = new T.Vector3(),
-    p = new T.Vector3();
-  for (let i = 0; i < n; i++) {
-    const u = (i + 0.5) / n;
-    path.getPointAt(u, p);
-    across.crossVectors(path.getTangentAt(u), up).normalize().applyAxisAngle(up, 0.35 * Math.sin(i * 2.3));
-    const at = (side: number, lift: number): V3 => {
-      const q = p.clone().addScaledVector(across, side * wide),
-        hit = c.touch(id, add(q.toArray(), up.clone().multiplyScalar(gap).toArray()), add(q.toArray(), up.clone().multiplyScalar(-gap).toArray()));
-      return add(hit, up.clone().multiplyScalar(lift).toArray());
-    };
-    c.solid(id, tube([at(-1, -0.003), at(-0.8, 0.0035), at(0, 0.006), at(0.8, 0.0035), at(1, -0.003)], r, 5, 8), tone);
-  }
-}
-/** Remendo de pele de outra pessoa, costurado por cima. */
-export function patch(c: Clay, id: number, at: V3, out: V3, size: V3, tone: Tone, thread: Tone, { turn = 0, n = 13 } = {}) {
-  const up = vec(out).normalize(),
-    q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), up).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), turn)),
-    e = new T.Euler().setFromQuaternion(q),
-    far = up.clone().multiplyScalar(0.12).toArray(),
-    hit = c.touch(id, add(at, far), add(at, up.clone().multiplyScalar(-0.12).toArray())),
-    ring = Array.from({ length: n + 1 }, (_, i): V3 => {
-      const a = (i / n) * Math.PI * 2;
-      return add(hit, new T.Vector3(Math.cos(a) * size[0] * 0.62, Math.sin(a) * size[1] * 0.62, 0).applyQuaternion(q).toArray());
-    });
-  c.mass(id, add(hit, up.clone().multiplyScalar(0.007 - size[2]).toArray()), size, tone, { k: 0.005, turn: [e.x, e.y, e.z] });
-  seam(c, id, ring, out, thread, { n, wide: 0.012, r: 0.0026 });
-}
-
-/** Um rosto que não é dele: empurrando a pele por dentro ou preso na carne. */
+/** Máscara de um rosto qualquer, virada para `out`. */
 export function visage(c: Clay, id: number, at: V3, out: V3, size: number, tones: { skin: Tone; hollow: Tone; blood: Tone }, spin = 0, k = 0.05) {
   const { skin, hollow, blood } = tones,
     q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), vec(out).normalize()).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), spin)),
@@ -362,7 +312,6 @@ export type Grasp = {
   /** Comprimento e abertura dos dedos. */
   long?: number;
   fan?: number;
-  fat?: number;
   thumb?: readonly [number, number];
   nail?: number;
 };
@@ -397,59 +346,6 @@ export function fingerAt(g: Grasp, f: number, joint: 0 | 1 | 2 | 3): V3 {
     z += Math.sin(a) * l;
   }
   return [x * s, y * s, z * s];
-}
-export function hand(
-  c: Clay,
-  ids: Palm,
-  from: readonly V3[],
-  to: Placer,
-  g: Grasp,
-  tones: { skin: Tone; dark: Tone; nail: Tone; blood: Tone },
-) {
-  const s = g.size,
-    fat = g.fat ?? 1;
-  // De ponto da mão para ponto do osso.
-  const at = (id: number, x: number, y: number, z: number, r: number): Bead => {
-    const p = to(x, y, z),
-      o = from[id];
-    return [p[0] - o[0], p[1] - o[1], p[2] - o[2], r];
-  };
-  const { wrist, knuckle, tip, thumb } = ids,
-    { skin, dark, nail, blood } = tones;
-  // Palma: quatro metacarpos fundidos e a base do polegar.
-  for (let f = 0; f < 4; f++) {
-    const k = fingerAt(g, f, 0);
-    c.limb(wrist, [at(wrist, k[0] * 0.42, 0.012 * s, 0, 0.0175 * s * fat), at(wrist, k[0] * 0.8, -0.05 * s, -0.001 * s, 0.0145 * s * fat), at(wrist, k[0], k[1], 0, 0.0128 * s * fat)], f % 2 ? dark : skin, { k: 0.012 * s, smooth: 2 });
-    // Tendão nas costas da mão.
-    c.limb(wrist, [at(wrist, k[0] * 0.4, -0.012 * s, -0.013 * s, 0.0036 * s), at(wrist, k[0] * 0.97, k[1] + 0.008 * s, -0.012 * s, 0.0042 * s)], skin, { k: 0.005 * s });
-  }
-  const [ta, tb] = g.thumb ?? [0.55, 0.35];
-  const base: V3 = [0.03 * s, -0.022 * s, 0.008 * s],
-    t1: V3 = [base[0] + 0.03 * s * Math.cos(ta * 0.6), base[1] - 0.036 * s, base[2] + 0.034 * s * Math.sin(ta)],
-    t2: V3 = [t1[0] + 0.012 * s * Math.cos(ta + tb) - 0.016 * s * Math.sin(tb), t1[1] - 0.034 * s * Math.cos(tb), t1[2] + 0.03 * s * Math.sin(ta + tb)];
-  c.limb(wrist, [at(wrist, 0.012 * s, -0.004 * s, 0.004 * s, 0.017 * s * fat), at(wrist, ...base, 0.0165 * s * fat)], skin, { k: 0.014 * s });
-  c.limb(thumb, [at(thumb, ...base, 0.0155 * s * fat), at(thumb, ...t1, 0.0118 * s * fat), at(thumb, ...t2, 0.0088 * s * fat)], skin, { k: 0.007 * s, smooth: 2 });
-  const claw = g.nail ?? 1;
-  const grow = (id: number, a: V3, b: V3, r: number) => {
-    const d: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
-      l = Math.hypot(...d) || 1,
-      n = (0.03 * s * claw) / l;
-    c.fang(id, [
-      at(id, b[0] - d[0] * 0.18, b[1] - d[1] * 0.18, b[2] - d[2] * 0.18, r * 0.92),
-      at(id, b[0] + d[0] * n * 0.5, b[1] + d[1] * n * 0.5, b[2] + d[2] * n * 0.5 + 0.002 * s, r * 0.62),
-      at(id, b[0] + d[0] * n, b[1] + d[1] * n, b[2] + d[2] * n + 0.006 * s, r * 0.1),
-    ].map((p): Bead => [p[0], p[1], p[2], Math.max(0.0008, p[3])]), nail, 6);
-  };
-  grow(thumb, t1, t2, 0.0088 * s * fat);
-  for (let f = 0; f < 4; f++) {
-    const [a, b, d, e] = ([0, 1, 2, 3] as const).map((j) => fingerAt(g, f, j)),
-      r = [0.0118, 0.0122, 0.0116, 0.0102][f] * s * fat;
-    c.limb(knuckle, [at(knuckle, ...a, r * 1.08), at(knuckle, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, r * 0.9), at(knuckle, ...b, r)], f % 2 ? skin : dark, { k: 0.005 * s });
-    c.mass(knuckle, at(knuckle, ...a, 0).slice(0, 3) as unknown as V3, [r * 1.25, r * 1.2, r * 1.25], skin, { k: 0.006 * s });
-    c.limb(tip, [at(tip, ...b, r * 1.02), at(tip, ...d, r * 0.88), at(tip, ...e, r * 0.72)], f % 2 ? dark : skin, { k: 0.005 * s });
-    grow(tip, d, e, r * 0.72);
-    c.stain(tip, at(tip, ...e, 0).slice(0, 3) as unknown as V3, 0.02 * s, blood, 0.8);
-  }
 }
 /** Cria os ossos de uma mão a partir do pulso já montado. */
 export function palm(f: Frame, wrist: number, to: Placer, g: Grasp): Palm {
@@ -529,6 +425,8 @@ export function drool(
   const falls = drips.map(({ at, out, length }, i) => {
     const id = f.joint(jaw, ...at),
       drop = f.joint(jaw, ...at);
+    // Pinga e cai por conta própria, fora da pose do corpo.
+    f.bones[id].name = f.bones[drop].name = "gota";
     spit.leaks.push({
       pivot: f.bones[id],
       bead: f.bones[drop],

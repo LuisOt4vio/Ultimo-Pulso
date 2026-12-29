@@ -1,7 +1,6 @@
 // Os sons do corpo dos Firewalls, calculados amostra por amostra: do que é feita
-// a pisada de cada um, por que tipo de garganta ele respira e o que essa garganta
-// faz com a voz gravada. O Sentinel é máquina: sola de ferro, motor no lugar do
-// fôlego e a voz picotada pelo triturador. Os outros ainda têm corpo de gente.
+// a pisada de cada um, que motor gira no lugar do fôlego e o que o alto-falante e
+// as lâminas fazem com a voz gravada. São todos máquinas; muda a oficina.
 // Só números: quem toca é o AudioEngine.
 
 type Rand = () => number;
@@ -79,18 +78,7 @@ const bell = (t: number, from: number, to: number) =>
 const after = (t: number, at: number, fade: number, attack = 0.0015) =>
   t < at ? 0 : (1 - Math.exp(-(t - at) / attack)) * Math.exp(-(t - at) / fade);
 
-/** Uma bolha estourando: um som curto que sobe. */
-function bubble(out: Float32Array, rate: number, at: number, hz: number, fade: number, gain: number) {
-  const from = Math.round(at * rate),
-    to = Math.min(out.length, from + Math.round(fade * 6 * rate));
-  let turn = 0;
-  for (let i = Math.max(0, from); i < to; i++) {
-    const t = (i - from) / rate;
-    turn += (hz * (1 + (0.32 * t) / fade)) / rate;
-    out[i] += gain * Math.sin(tau * turn) * Math.min(1, t / 0.002) * Math.exp(-t / fade);
-  }
-}
-/** Tremor irregular de 0 a 1: a mucosa batendo, o ferro prendendo e soltando. */
+/** Tremor irregular de 0 a 1: o ferro prendendo e soltando, o motor falhando. */
 export function flutter(rate: number, seconds: number, hz: number, rand: Rand = Math.random) {
   const out = low(hush(Math.round(rate * seconds), rand), rate, hz),
     spread = power(out) * 2.2 || 1;
@@ -139,21 +127,68 @@ export function stomp(rate: number, rand: Rand = Math.random) {
   return finish(out, rate, 2.4);
 }
 
+/** O que gira dentro de cada um. */
+export type Motor = {
+  /** Voltas por segundo: em marcha lenta e no máximo. */
+  spin: readonly [number, number];
+  /** Zumbidos do rotor: múltiplo do giro e força. */
+  whine: readonly (readonly [number, number])[];
+  /** Onde o bloco e a carcaça ressoam. */
+  block: number;
+  shell: number;
+  /** Dentes mastigando em falso: altura e força. */
+  teeth: readonly [number, number];
+  /** Ar passando: altura e força. */
+  air: readonly [number, number];
+  /** Acelerações dentro de um ciclo (0: uma só). */
+  revs?: number;
+  /** Catraca ou relógio: batidas por segundo, altura e força. */
+  ticks?: readonly [number, number, number];
+  /** Tubo de órgão gemendo junto: altura e força. */
+  pipe?: readonly [number, number];
+};
+export const motors: readonly Motor[] = [
+  // Sentinel: motor pesado, com o triturador rodando em falso.
+  { spin: [31, 55], whine: [[7, 0.16], [13.03, 0.09]], block: 210, shell: 620, teeth: [1150, 0.75], air: [460, 0.3] },
+  // Interceptor: dois tempos pequeno e nervoso, três aceleradas por vez.
+  { spin: [58, 112], whine: [[3, 0.14], [5.02, 0.08]], block: 340, shell: 880, teeth: [1500, 0.35], air: [700, 0.4], revs: 3 },
+  // Warden: o guincho recolhendo a corrente, dente por dente.
+  { spin: [15, 24], whine: [[17, 0.22], [23.1, 0.1]], block: 260, shell: 740, teeth: [980, 0.3], air: [900, 0.3], ticks: [9, 1180, 0.42] },
+  // Mímico: gravador velho; a fita passa e o carretel estala.
+  { spin: [9, 13], whine: [[29, 0.2], [47.3, 0.07]], block: 420, shell: 1250, teeth: [1700, 0.22], air: [2100, 0.75], ticks: [3.4, 1650, 0.2] },
+  // Vigia: uma ventoinha enorme e o triturador lento atrás da pupila.
+  { spin: [12, 21], whine: [[5, 0.26], [19.1, 0.12]], block: 120, shell: 430, teeth: [620, 0.85], air: [310, 0.8] },
+  // Ceifador: a serra subindo de giro por cima da caldeira.
+  { spin: [44, 96], whine: [[8, 0.34], [16.05, 0.16]], block: 170, shell: 1050, teeth: [1450, 0.4], air: [240, 0.6] },
+  // Arconte: relógio, fole e um tubo de órgão que nunca fecha direito.
+  { spin: [6, 9], whine: [[11, 0.1]], block: 95, shell: 380, teeth: [540, 0.35], air: [520, 0.5], ticks: [2.6, 760, 0.5], pipe: [58, 0.95] },
+];
 /**
- * O fôlego do Sentinel é o motor: gira e sobe de tom ao puxar, cai e engasga ao
- * soltar, com o triturador mastigando em falso por cima.
+ * O fôlego de cada um é o motor: gira e sobe de tom ao puxar, cai e engasga ao
+ * soltar, com o que ele tiver de dentes mastigando em falso por cima.
  */
-export function engine(rate: number, way: "in" | "out", rand: Rand = Math.random) {
+export function engine(rate: number, way: "in" | "out", rand: Rand = Math.random, own: Motor = motors[0]) {
   const pull = way === "in",
     seconds = pull ? 1.35 : 1.7,
     n = Math.round(rate * seconds),
     raw = hush(n, rand),
     out = new Float32Array(n),
-    shape = pull
-      ? (t: number) => Math.min(1, t / 0.75) ** 1.4 * Math.min(1, (seconds - t) / 0.14)
-      : (t: number) => Math.min(1, t / 0.08) * Math.max(0, 1 - t / seconds) ** 1.25,
+    { spin: [idle, full], revs = 0, ticks, pipe } = own,
+    each = seconds / (revs + 0.6),
+    shape = revs
+      ? // Curto e repetido, cada um mais fraco que o anterior.
+        (t: number) => {
+          const i = Math.floor(t / each);
+          return i < revs ? bell(t - i * each, 0, each * 0.8) * (1 - 0.18 * i) : 0;
+        }
+      : pull
+        ? (t: number) => Math.min(1, t / 0.75) ** 1.4 * Math.min(1, (seconds - t) / 0.14)
+        : (t: number) => Math.min(1, t / 0.08) * Math.max(0, 1 - t / seconds) ** 1.25,
     // Voltas por segundo: acelera ou perde o giro.
-    spin = (t: number) => (pull ? 31 + 24 * Math.min(1, t / 1.1) ** 1.6 : 52 - 29 * Math.min(1, t / 1.5)),
+    spin = (t: number) => {
+      if (revs) return idle + (full - idle) * shape(t) * (pull ? 1 : 0.7);
+      return pull ? idle + (full - idle) * Math.min(1, t / 1.1) ** 1.6 : full * 0.945 - (full * 0.945 - idle * 0.74) * Math.min(1, t / 1.5);
+    },
     miss = flutter(rate, seconds, 11, rand),
     teeth = new Float32Array(n);
   let turn = rand(),
@@ -166,14 +201,31 @@ export function engine(rate: number, way: "in" | "out", rand: Rand = Math.random
     // Dois tempos do motor e o chiado do rotor, que dá a altura.
     const beat = turn % 1,
       kick = Math.exp(-beat * 5) - 0.18;
-    out[i] = 0.9 * kick * (miss[i] < 0.2 ? 0.25 : 1) + 0.16 * Math.sin(tau * turn * 7) + 0.09 * Math.sin(tau * turn * 13.03);
+    let sound = 0.9 * kick * (miss[i] < 0.2 ? 0.25 : 1);
+    for (const [ratio, gain] of own.whine) sound += gain * Math.sin(tau * turn * ratio);
+    out[i] = sound;
     teeth[i] = Math.exp(-(jaw % 1) * 9);
   }
-  const block = band(out, rate, 210, 0.9),
-    case_ = band(out, rate, 620, 1.6),
-    grind = band(raw, rate, 1150, 1.4),
-    air = band(raw, rate, 460, 0.8);
-  for (let i = 0; i < n; i++) out[i] = (0.35 * out[i] + 1.5 * block[i] + 0.9 * case_[i] + 0.75 * grind[i] * teeth[i] + 0.3 * air[i] * (0.4 + 0.6 * miss[i])) * shape(i / rate);
+  const block = band(out, rate, own.block, 0.9),
+    shell = band(out, rate, own.shell, 1.6),
+    grind = band(raw, rate, own.teeth[0], 1.4),
+    air = band(raw, rate, own.air[0], 0.8);
+  for (let i = 0; i < n; i++) out[i] = (0.35 * out[i] + 1.5 * block[i] + 0.9 * shell[i] + own.teeth[1] * grind[i] * teeth[i] + own.air[1] * air[i] * (0.4 + 0.6 * miss[i])) * shape(i / rate);
+  if (pipe) {
+    // Dois tubos quase afinados, batendo um contra o outro.
+    const [hz, gain] = pipe;
+    for (let i = 0; i < n; i++) {
+      const t = i / rate;
+      let moan = 0;
+      for (const [part, loud] of [[1, 0.6], [2, 0.42], [3, 0.3], [5, 0.12]] as const) moan += loud * (Math.sin(tau * hz * part * t) + 0.8 * Math.sin(tau * hz * 1.013 * part * t));
+      out[i] += 0.32 * gain * moan * shape(t) * (0.7 + 0.3 * miss[i]);
+    }
+  }
+  if (ticks) {
+    // Tique e taque: as duas batidas da âncora nunca têm a mesma altura.
+    const [often, hz, gain] = ticks;
+    for (let i = 0, at = 0.06; at < seconds - 0.06; i++, at += (0.97 + 0.06 * rand()) / often) clang(out, rate, at, hz * (i % 2 ? 0.8 : 1), 0.014, gain * (0.35 + 0.65 * shape(at)));
+  }
   // Parafuso solto batendo na carcaça.
   for (let i = 0; i < 3; i++) {
     const at = (0.15 + 0.7 * rand()) * seconds;
@@ -191,69 +243,63 @@ export type Tread = {
   touch: readonly (readonly [number, number, number, number, number])[];
   /** Coisa dura batendo: quando, altura, duração e força. */
   knock: readonly (readonly [number, number, number, number])[];
-  /** O quanto a chapa do piso responde e quantas bolhas vêm atrás. */
+  /** O quanto a chapa do piso responde. */
   plate: number;
-  wet: number;
-  /** A pele descolando ou o pano varrendo: de, até, altura e força. */
+  /** O pistão soltando o ar ou o pano varrendo: de, até, altura e força. */
   drag?: readonly [number, number, number, number];
 };
 /** A partir do Interceptor: o Sentinel tem a pisada dele em `stomp`. */
 export const treads: readonly Tread[] = [
-  // Interceptor: palma da mão espalmada e quatro unhas no metal.
+  // Interceptor: pata leve de ferro, quatro garras e o amortecedor.
   {
-    seconds: 0.3,
-    thud: [[0, 84, 62, 0.042, 0.8]],
-    touch: [[0, 330, 0.7, 0.03, 3.4], [0, 760, 0.8, 0.016, 2.6], [0.008, 1650, 0.9, 0.008, 1.2]],
-    knock: [[0.006, 1520, 0.007, 0.16], [0.014, 1790, 0.006, 0.14], [0.021, 1430, 0.007, 0.13], [0.032, 1950, 0.005, 0.1]],
-    plate: 0.09,
-    wet: 1,
+    seconds: 0.32,
+    thud: [[0, 88, 66, 0.036, 0.8]],
+    touch: [[0, 420, 0.7, 0.022, 3], [0, 1100, 0.8, 0.01, 2.6]],
+    knock: [[0, 455, 0.024, 0.34], [0.006, 1320, 0.013, 0.24], [0.015, 1610, 0.011, 0.2], [0.023, 1240, 0.013, 0.18], [0.034, 1730, 0.01, 0.13]],
+    plate: 0.14,
+    drag: [0.09, 0.19, 1500, 0.2],
   },
-  // Warden: pé descalço e a corrente que chega depois dele.
+  // Warden: perna fina de ferro, e o grilhão que chega depois dela.
   {
     seconds: 0.72,
-    thud: [[0, 43, 58, 0.085, 1], [0.07, 48, 40, 0.07, 0.5]],
-    touch: [[0, 380, 0.7, 0.045, 4], [0.07, 640, 0.8, 0.026, 3], [0.07, 1600, 0.9, 0.01, 1.2]],
-    knock: [[0.05, 940, 0.035, 0.09], [0.1, 1230, 0.03, 0.08], [0.16, 870, 0.035, 0.08], [0.23, 1120, 0.028, 0.06], [0.31, 990, 0.03, 0.04]],
-    plate: 0.1,
-    wet: 3,
+    thud: [[0, 45, 60, 0.075, 1], [0.07, 52, 42, 0.05, 0.45]],
+    touch: [[0, 420, 0.7, 0.03, 3.6], [0.07, 900, 0.8, 0.014, 2.6]],
+    knock: [[0, 236, 0.06, 0.3], [0.07, 388, 0.045, 0.22], [0.1, 940, 0.035, 0.12], [0.16, 1230, 0.03, 0.1], [0.23, 870, 0.035, 0.09], [0.31, 1120, 0.028, 0.06], [0.38, 990, 0.03, 0.04]],
+    plate: 0.15,
   },
-  // Mímico: pé fino, só pele e osso, quase sem peso.
+  // Mímico: pé oco de manequim e as lâminas da tesoura batendo de leve.
+  {
+    seconds: 0.38,
+    thud: [[0, 78, 46, 0.034, 0.65]],
+    touch: [[0, 620, 0.7, 0.016, 2.8], [0.055, 1200, 0.8, 0.009, 2]],
+    knock: [[0, 345, 0.02, 0.5], [0.055, 470, 0.016, 0.34], [0.1, 1480, 0.028, 0.08], [0.125, 1690, 0.024, 0.06]],
+    plate: 0.07,
+    drag: [0.15, 0.27, 900, 0.14],
+  },
+  // Vigia: mão de guindaste, a palma e depois dedo por dedo.
+  {
+    seconds: 0.66,
+    thud: [[0, 47, 66, 0.08, 1]],
+    touch: [[0, 340, 0.7, 0.034, 4.4], [0.004, 900, 0.8, 0.014, 3]],
+    knock: [[0, 198, 0.07, 0.34], [0.024, 720, 0.024, 0.2], [0.041, 860, 0.022, 0.18], [0.057, 780, 0.022, 0.16], [0.076, 940, 0.02, 0.13]],
+    plate: 0.18,
+    drag: [0.22, 0.42, 1250, 0.3],
+  },
+  // Ceifador: ponta de lâmina fincando na grade, com o aço cantando.
   {
     seconds: 0.36,
-    thud: [[0, 72, 45, 0.045, 0.75]],
-    touch: [[0, 460, 0.7, 0.028, 3], [0.055, 980, 0.8, 0.014, 2.2], [0.06, 1900, 0.9, 0.007, 0.9]],
-    knock: [[0.018, 610, 0.012, 0.12], [0.074, 790, 0.01, 0.08]],
-    plate: 0.06,
-    wet: 1,
-    drag: [0.13, 0.27, 900, 0.22],
-  },
-  // Vigia: tapa de mão enorme, dedo por dedo, e a palma descolando.
-  {
-    seconds: 0.62,
-    thud: [[0, 47, 66, 0.08, 1]],
-    touch: [[0, 300, 0.7, 0.05, 5], [0.004, 820, 0.8, 0.024, 3.6], [0.022, 1300, 0.9, 0.012, 1.8], [0.04, 1500, 0.9, 0.01, 1.3], [0.055, 1350, 0.9, 0.01, 0.9]],
-    knock: [[0.03, 520, 0.014, 0.07]],
-    plate: 0.12,
-    wet: 4,
-    drag: [0.27, 0.42, 1000, 0.32],
-  },
-  // Ceifador: ponta de osso fincando na grade.
-  {
-    seconds: 0.34,
     thud: [[0, 118, 95, 0.02, 0.4]],
-    touch: [[0, 1500, 0.8, 0.007, 3.2], [0.016, 720, 0.8, 0.022, 1.2]],
-    knock: [[0, 690, 0.026, 0.62], [0.001, 1130, 0.016, 0.4], [0.017, 505, 0.034, 0.3], [0.045, 830, 0.014, 0.12]],
+    touch: [[0, 1500, 0.8, 0.007, 3], [0.016, 720, 0.8, 0.018, 1]],
+    knock: [[0, 705, 0.036, 0.6], [0.001, 1160, 0.03, 0.42], [0.017, 505, 0.036, 0.28], [0.045, 1390, 0.022, 0.12]],
     plate: 0.2,
-    wet: 0,
   },
-  // Arconte: peso de estátua, placa contra placa, chaves e o manto varrendo.
+  // Arconte: bota de latão, placa contra placa, chaves e o manto varrendo.
   {
     seconds: 0.98,
     thud: [[0, 37, 58, 0.13, 1], [0.065, 41, 40, 0.1, 0.6]],
-    touch: [[0, 240, 0.7, 0.07, 4], [0.06, 620, 0.8, 0.03, 1.6]],
-    knock: [[0.03, 305, 0.06, 0.2], [0.08, 462, 0.05, 0.14], [0.15, 1080, 0.045, 0.06], [0.21, 1310, 0.04, 0.05], [0.28, 960, 0.045, 0.045], [0.37, 1200, 0.035, 0.03]],
+    touch: [[0, 260, 0.7, 0.05, 3.6], [0.06, 700, 0.8, 0.02, 1.6]],
+    knock: [[0, 182, 0.09, 0.26], [0.03, 305, 0.07, 0.22], [0.08, 462, 0.055, 0.16], [0.15, 1080, 0.045, 0.07], [0.21, 1310, 0.04, 0.055], [0.28, 960, 0.045, 0.05], [0.37, 1200, 0.035, 0.035]],
     plate: 0.17,
-    wet: 0,
     drag: [0.2, 0.66, 620, 0.3],
   },
 ];
@@ -281,7 +327,7 @@ export function tread(rate: number, own: Tread, rand: Rand = Math.random) {
     const from = at * vary(0.4),
       tune = hz * vary(0.16),
       loud = gain * vary(0.6);
-    // Osso, unha e ferro não são afinados: parciais tortas, que morrem antes.
+    // Ferro batido não é afinado: parciais tortas, que morrem antes.
     for (const [ratio, part] of [[1, 1], [1.53, 0.55], [2.21, 0.28]] as const)
       for (let i = Math.round(from * rate); i < n; i++) {
         const t = i / rate - from;
@@ -290,7 +336,6 @@ export function tread(rate: number, own: Tread, rand: Rand = Math.random) {
   }
   for (const [hz, fade, gain] of [[151, 0.075, 1], [237, 0.05, 0.7], [402, 0.034, 0.5]] as const)
     for (let i = 0; i < n; i++) out[i] += own.plate * gain * Math.sin((tau * hz * i) / rate) * Math.exp(-i / rate / fade);
-  for (let i = 0; i < own.wet; i++) bubble(out, rate, 0.06 + 0.2 * rand(), 150 * 3 ** rand(), 0.011 + 0.012 * rand(), 0.04 + 0.06 * rand());
   if (own.drag) {
     const [from, to, hz, gain] = own.drag,
       grip = flutter(rate, own.seconds, 30, rand);
@@ -312,77 +357,6 @@ export function scuff(rate: number, rand: Rand = Math.random) {
   // Ferro range: um guincho curto e desafinado que escorrega.
   add(out, band(raw, rate, (t) => 690 + 240 * Math.sin(t * 9), 9), (t) => 1.7 * path(t), rate);
   for (let i = 0; i < out.length; i++) out[i] *= 0.25 + 0.75 * grip[i];
-  return finish(out, rate, 1.2);
-}
-
-/** Por onde o ar passa. */
-export type Lung = {
-  /** Tamanho da garganta: 1 é a de um homem grande, maior é mais fina. */
-  size: number;
-  /** Fio de voz, tremor da mucosa e bolhas em relação à primeira receita. */
-  cords: number;
-  rattle: number;
-  wet: number;
-  /** Arquejos dentro de uma meia respiração (0: um fôlego só). */
-  pants?: number;
-};
-export const lungs: readonly Lung[] = [
-  // A receita de base. O Sentinel não respira: ver engine().
-  { size: 1, cords: 1, rattle: 1, wet: 1 },
-  // Interceptor: cão ofegando de língua para fora.
-  { size: 1.34, cords: 0.22, rattle: 1.5, wet: 0.35, pants: 3 },
-  // Warden: a boca aberta à força, cheia de baba.
-  { size: 1.1, cords: 0.6, rattle: 0.8, wet: 1.5 },
-  // Mímico: ar passando entre dentes sem lábio.
-  { size: 1.62, cords: 0.1, rattle: 1.3, wet: 0.12 },
-  // Vigia: uma cabeça oca do tamanho de um torso.
-  { size: 0.7, cords: 1.25, rattle: 0.6, wet: 0.7 },
-  // Ceifador: pulmão alagado.
-  { size: 0.92, cords: 0.45, rattle: 0.9, wet: 2.2 },
-  // Arconte: seco, couro velho esticando.
-  { size: 0.8, cords: 0.75, rattle: 0.45, wet: 0 },
-];
-
-/** Meia respiração: puxa o ar por um tubo cheio, ou solta gemendo e borbulhando. */
-export function breath(rate: number, way: "in" | "out", rand: Rand = Math.random, own: Lung = lungs[0]) {
-  const pull = way === "in",
-    seconds = pull ? 1.35 : 1.7,
-    n = Math.round(rate * seconds),
-    raw = hush(n, rand),
-    out = new Float32Array(n),
-    { pants = 0 } = own,
-    shape = pants
-      ? // Curto e repetido, cada um mais fraco que o anterior.
-        (t: number) => {
-          const each = seconds / (pants + 0.6),
-            i = Math.floor(t / each);
-          return i < pants ? bell(t - i * each, 0, each * 0.72) * (1 - 0.18 * i) : 0;
-        }
-      : pull
-        ? // Cresce e trava de repente.
-          (t: number) => Math.min(1, t / 0.75) ** 1.4 * Math.min(1, (seconds - t) / 0.14)
-        : (t: number) => Math.min(1, t / 0.1) * Math.max(0, 1 - t / seconds) ** 1.25,
-    mouth = pull
-      ? ([[560, 2.6, 1], [1180, 3, 0.8], [2350, 2.4, 0.3]] as const)
-      : ([[390, 2.4, 1], [820, 2.6, 0.7], [1900, 2, 0.24]] as const);
-  // O fio de voz que sobra: pregas batendo fora de tempo.
-  const cords = new Float32Array(n);
-  for (let at = pull ? 0.5 : 0.04; at < seconds - 0.1; ) {
-    const from = Math.round(at * rate);
-    for (let i = from; i < Math.min(n, from + rate * 0.006); i++) cords[i] += Math.sin((Math.PI * (i - from)) / (rate * 0.006));
-    at += (1 / (pull ? 96 : 92 - 22 * (at / seconds))) * (0.72 + 0.56 * rand());
-  }
-  for (const [hz, q, gain] of mouth) {
-    add(out, band(raw, rate, hz * own.size * (0.95 + 0.1 * rand()), q), (t) => gain * shape(t), rate);
-    add(out, band(cords, rate, hz * own.size, q), (t) => own.cords * (pull ? 0.4 : 1.15) * gain * shape(t), rate);
-  }
-  const rattle = flutter(rate, seconds, (pull ? 30 : 19) * own.rattle, rand);
-  for (let i = 0; i < n; i++) out[i] *= 0.3 + 0.7 * rattle[i];
-  const wet = loudest(out) * (pull ? 0.2 : 0.42);
-  for (let i = 0; i < Math.round((pull ? 9 : 26) * own.wet); i++) {
-    const at = (0.08 + 0.8 * rand()) * seconds;
-    bubble(out, rate, at, 170 * 4 ** rand(), 0.009 + 0.014 * rand(), wet * shape(at) * (0.35 + 0.65 * rand()));
-  }
   return finish(out, rate, 1.2);
 }
 
@@ -428,13 +402,11 @@ export function scrape(rate: number, seconds = 3.2, rand: Rand = Math.random) {
 
 /** O que a garganta de cada um faz com a voz gravada. */
 export type Throat = {
-  /** Tremor da mucosa: quantos por segundo e o quanto fecha (0–1). */
+  /** Cone rasgado tremendo: quantos por segundo e o quanto fecha (0–1). */
   gargle: readonly [number, number];
-  /** Garganta e boca: altura e força. */
+  /** Tubo e corneta: altura e força. */
   throat: readonly [number, number];
   mouth: readonly [number, number];
-  /** Bolhas que acompanham a voz (0: seca). */
-  wet: number;
   /** Ar sujo que acompanha a voz. */
   air?: number;
   /** Uma segunda voz por baixo: atraso, velocidade e força. */
@@ -446,19 +418,19 @@ export type Throat = {
 };
 export const throats: readonly Throat[] = [
   // Sentinel: alto-falante rasgado, com as lâminas picotando cada palavra.
-  { gargle: [34, 0.34], throat: [520, 1], mouth: [1480, 0.8], wet: 0, grind: [58, 0.62], twin: [0.018, 0.94, 0.4] },
-  // Interceptor: rosnado seco; quem está dentro do peito geme junto, atrasado.
-  { gargle: [33, 0.5], throat: [560, 0.9], mouth: [1350, 0.7], wet: 0.25, twin: [0.16, 0.7, 0.34] },
-  // Warden: a língua presa pelos afastadores, só vogal aberta e baba.
-  { gargle: [16, 0.5], throat: [620, 1.1], mouth: [1150, 0.8], wet: 1.3 },
+  { gargle: [34, 0.34], throat: [520, 1], mouth: [1480, 0.8], grind: [58, 0.62], twin: [0.018, 0.94, 0.4] },
+  // Interceptor: rosnado de escapamento, cortado na rotação do motor.
+  { gargle: [33, 0.4], throat: [560, 1], mouth: [1350, 0.8], grind: [84, 0.5], twin: [0.012, 0.7, 0.4] },
+  // Warden: megafone de presídio, estourado e com microfonia de lata.
+  { gargle: [22, 0.34], throat: [840, 1.3], mouth: [1750, 1], air: 0.25, twin: [0.03, 1.02, 0.35] },
   // Mímico: voz de fita, saindo por uma corneta, com outra pessoa por baixo.
-  { gargle: [27, 0.3], throat: [780, 1.2], mouth: [1700, 0.7], wet: 0.15, tape: 1, twin: [0.05, 0.84, 0.4] },
-  // Vigia: oco e grande, resmungando.
-  { gargle: [8, 0.66], throat: [290, 1.2], mouth: [720, 0.8], wet: 0.8 },
-  // Ceifador: gemido debaixo d'água.
-  { gargle: [13, 0.55], throat: [380, 1], mouth: [860, 0.7], wet: 2.6, twin: [0.09, 1.12, 0.22] },
-  // Arconte: sem saliva; mais ar do que voz.
-  { gargle: [11, 0.4], throat: [330, 1.1], mouth: [940, 0.5], wet: 0, air: 0.9, twin: [0.22, 0.79, 0.4] },
+  { gargle: [27, 0.3], throat: [780, 1.2], mouth: [1700, 0.7], tape: 1, twin: [0.05, 0.84, 0.4] },
+  // Vigia: oco e grande, moído devagar pelo triturador.
+  { gargle: [8, 0.5], throat: [290, 1.2], mouth: [720, 0.8], grind: [17, 0.6] },
+  // Ceifador: gemido por dentro da caldeira, com a serra em cima.
+  { gargle: [13, 0.45], throat: [380, 1.1], mouth: [1050, 0.8], grind: [122, 0.42], twin: [0.09, 1.12, 0.3], air: 0.3 },
+  // Arconte: tubo de órgão: mais ar do que voz, e a mesma voz uma quarta abaixo.
+  { gargle: [11, 0.3], throat: [330, 1.2], mouth: [940, 0.5], air: 0.8, twin: [0.22, 0.75, 0.55] },
 ];
 /** Lê a gravação em outra velocidade, sem parar nas amostras. */
 function reel(x: Float32Array, speed: (i: number) => number, late = 0) {
@@ -470,7 +442,7 @@ function reel(x: Float32Array, speed: (i: number) => number, late = 0) {
   return out;
 }
 
-/** Passa a voz gravada pela garganta de cada um: tira o ronco, abre a boca e enche do que houver lá dentro. */
+/** Passa a voz gravada pela garganta de cada um: tira o ronco, fecha num alto-falante e passa pelo que gira lá dentro. */
 export function drown(voice: Float32Array, rate: number, rand: Rand = Math.random, own: Throat = throats[0]) {
   const { gargle: [shake, shut], tape = 0, twin, air = 0, grind } = own,
     from = voice;
@@ -497,17 +469,12 @@ export function drown(voice: Float32Array, rate: number, rand: Rand = Math.rando
   const throat = band(out, rate, own.throat[0], 1.4),
     mouth = band(out, rate, own.mouth[0], 1.6);
   for (let i = 0; i < n; i++) out[i] += own.throat[1] * throat[i] + own.mouth[1] * mouth[i];
-  // As bolhas seguem a força da voz: sem voz, sem bolha.
-  const size = new Float32Array(n);
-  for (let i = 0; i < n; i++) size[i] = Math.abs(out[i]);
-  const force = low(size, rate, 9);
   if (air) {
-    const wind = band(hush(n, rand), rate, own.mouth[0] * 1.2, 0.8);
+    // O ar sujo segue a força da voz: sem voz, sem chiado.
+    const force = low(out.map(Math.abs), rate, 9),
+      wind = band(hush(n, rand), rate, own.mouth[0] * 1.2, 0.8);
     for (let i = 0; i < n; i++) out[i] += air * 2.4 * force[i] * wind[i];
   }
-  if (own.wet)
-    for (let at = 0.03; at < seconds - 0.05; at += (0.012 + 0.06 * rand()) / own.wet)
-      bubble(out, rate, at, 160 * 4.4 ** rand(), 0.008 + 0.013 * rand(), force[Math.round(at * rate)] * (0.5 + 1.5 * rand()));
   // Mesma força da gravação, sem estourar.
   const level = Math.min(power(from) / (power(out) || 1), 0.95 / (loudest(out) || 1));
   for (let i = 0; i < n; i++) out[i] *= level * Math.min(1, i / 90, (n - 1 - i) / 90);
@@ -533,8 +500,8 @@ export function cook({ rate, k, voices }: Order): Cooked {
       stomp: some(6, () => (k ? tread(rate, treads[k - 1]) : stomp(rate))),
       // Só o Sentinel é manco.
       scuff: some(k ? 0 : 3, () => scuff(rate)),
-      in: some(3, () => (k ? breath(rate, "in", Math.random, lungs[k]) : engine(rate, "in"))),
-      out: some(4, () => (k ? breath(rate, "out", Math.random, lungs[k]) : engine(rate, "out"))),
+      in: some(3, () => engine(rate, "in", Math.random, motors[k])),
+      out: some(4, () => engine(rate, "out", Math.random, motors[k])),
       scrape: some(1, () => scrape(rate)),
     },
     voices: voices.map(([id, data, hz]) => [id, drown(data, hz, Math.random, throats[k]), hz]),

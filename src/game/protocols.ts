@@ -1,9 +1,10 @@
 import * as T from "three";
+import type { Detail } from "./beast";
 import { corruption } from "./Corruption";
 import { at, index, path, node, cell, open } from "./maze";
 
-export function protocol(k: number) {
-  return corruption(k);
+export function protocol(k: number, detail?: Detail) {
+  return corruption(k, detail);
 }
 
 // Sondas de segurança fazem rondas. O contato custa energia, nunca uma morte direta.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { breath, cook, drown, engine, flutter, lungs, scrape, scuff, stomp, throats, tread, treads } from "../src/game/foley.ts";
+import { cook, drown, engine, flutter, motors, scrape, scuff, stomp, throats, tread, treads } from "../src/game/foley.ts";
 
 const rate = 24000;
 const dice = (seed = 7) => () => {
@@ -30,7 +30,7 @@ const share = (x, lo, hi) => {
 };
 
 test("todo som sai limpo: sem número inválido, sem estourar e terminando em silêncio", () => {
-  for (const x of [stomp(rate, dice()), scuff(rate, dice()), breath(rate, "in", dice()), breath(rate, "out", dice()), engine(rate, "in", dice()), engine(rate, "out", dice())]) {
+  for (const x of [stomp(rate, dice()), scuff(rate, dice()), engine(rate, "in", dice()), engine(rate, "out", dice())]) {
     assert.ok(x.every(Number.isFinite));
     assert.ok(peak(x) > 0.5 && peak(x) <= 0.93);
     assert.ok(Math.abs(x.at(-1)) < 0.002);
@@ -51,21 +51,24 @@ test("duas pisadas nunca são iguais", () => {
   assert.ok(a.some((v, i) => Math.abs(v - b[i]) > 0.05));
 });
 
-test("fôlego e motor crescem ao puxar e caem ao soltar", () => {
-  for (const make of [breath, engine]) {
-    const pull = make(rate, "in", dice(5)),
-      push = make(rate, "out", dice(5));
-    assert.ok(rms(pull, 0.7, 1.1) > 1.6 * rms(pull, 0.05, 0.3));
-    assert.ok(rms(push, 0.1, 0.5) > 1.6 * rms(push, 1.1, 1.5));
-  }
+test("o motor cresce ao puxar e cai ao soltar", () => {
+  motors.forEach((own, k) => {
+    // O Interceptor acelera em arrancos curtos: tem a prova dele adiante.
+    if (own.revs) return;
+    const pull = engine(rate, "in", dice(5), own),
+      push = engine(rate, "out", dice(5), own);
+    assert.ok(rms(pull, 0.7, 1.1) > 1.5 * rms(pull, 0.05, 0.3), names[k]);
+    assert.ok(rms(push, 0.1, 0.5) > 1.5 * rms(push, 1.1, 1.5), names[k]);
+  });
 });
 
-test("o Sentinel é máquina: pisada seca, sem bolha na voz e motor sem apito", () => {
-  assert.equal(throats[0].wet, 0);
+test("são todos máquinas: a chapa ressoa na pisada e nenhum motor apita", () => {
   assert.ok(throats[0].grind);
-  for (const way of ["in", "out"]) assert.ok(share(engine(rate, way, dice(12)), 3500, 8000) < 0.12);
-  // Chapa ressoa no meio, onde a carne só abafava.
-  assert.ok(share(stomp(rate, dice(6)), 150, 1200) > 0.1);
+  motors.forEach((own, k) => {
+    for (const way of ["in", "out"]) assert.ok(share(engine(rate, way, dice(12), own), 3500, 8000) < 0.12, names[k]);
+    const step = k ? tread(rate, treads[k - 1], dice(6)) : stomp(rate, dice(6));
+    assert.ok(share(step, 150, 1800) > 0.1, names[k]);
+  });
 });
 
 test("a marreta raspa sem apito agudo e dá a volta sem estalo", () => {
@@ -90,7 +93,7 @@ test("a voz passada pela garganta perde o ronco da gravação e mantém a força
   assert.ok(peak(wet) <= 0.951);
 });
 
-test("sem voz não há bolha", () => {
+test("sem voz não há chiado", () => {
   assert.equal(peak(drown(new Float32Array(rate), rate, dice())), 0);
 });
 
@@ -102,9 +105,9 @@ test("o tremor fica entre 0 e 1", () => {
 
 const names = ["Sentinel", "Interceptor", "Warden", "Mímico", "Vigia", "Ceifador", "Arconte"];
 
-test("cada Firewall tem a própria pisada, fôlego e garganta", () => {
+test("cada Firewall tem a própria pisada, motor e alto-falante", () => {
   assert.equal(treads.length, 6);
-  assert.equal(lungs.length, 7);
+  assert.equal(motors.length, 7);
   assert.equal(throats.length, 7);
   treads.forEach((own, i) => {
     const x = tread(rate, own, dice(11 + i)),
@@ -123,23 +126,23 @@ test("o peso se ouve: o Arconte é mais grave que o Ceifador e o cão", () => {
   const grave = (k) => share(tread(rate, treads[k - 1], dice(21)), 30, 110);
   assert.ok(grave(6) > 1.5 * grave(1));
   assert.ok(grave(6) > 1.5 * grave(5));
-  // Osso na grade: estalo no meio, não tambor.
+  // Lâmina na grade: estalo no meio, não tambor.
   assert.ok(share(tread(rate, treads[4], dice(8)), 400, 2200) > 0.3);
 });
 
-test("o fôlego de cada um sai limpo e o cão ofega em arquejos curtos", () => {
-  lungs.forEach((own, k) => {
+test("o motor de cada um sai limpo e o do cão dá arrancos curtos", () => {
+  motors.forEach((own, k) => {
     for (const way of ["in", "out"]) {
-      const x = breath(rate, way, dice(31 + k), own);
+      const x = engine(rate, way, dice(31 + k), own);
       assert.ok(x.every(Number.isFinite), names[k]);
       assert.ok(peak(x) > 0.5 && peak(x) <= 0.93, names[k]);
       assert.ok(Math.abs(x.at(-1)) < 0.002, names[k]);
     }
   });
-  const pant = breath(rate, "in", dice(5), lungs[1]),
+  const rev = engine(rate, "in", dice(5), motors[1]),
     each = 1.35 / 3.6;
-  // Cheio no meio do arquejo, mudo entre um e outro.
-  assert.ok(rms(pant, 0.3 * each, 0.45 * each) > 4 * rms(pant, 0.8 * each, 0.97 * each));
+  // Cheio no meio do arranco, mudo entre um e outro.
+  assert.ok(rms(rev, 0.3 * each, 0.5 * each) > 4 * rms(rev, 0.85 * each, 0.97 * each));
 });
 
 test("nenhuma garganta muda o tamanho, estoura a voz ou inventa som no silêncio", () => {

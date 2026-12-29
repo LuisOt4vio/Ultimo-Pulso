@@ -3,7 +3,8 @@ import { Gait, type Build } from "./gait";
 import { reach as plant, type Limb } from "./mauler";
 import { arc, type Heft } from "./wield";
 import { Clay, type Bead, type Tone, type V3 } from "./sculpt";
-import { Frame, SOLE, add, dice, drool, knob, plate, rod, tube, type Beast, type Beat, type Detail, type Rig } from "./beast";
+import { Frame, SOLE, add, drool, knob, rod, type Beast, type Beat, type Detail, type Rig } from "./beast";
+import { CORE, EYE, LED, MAW, NET, RING, black, blade, blue, box, canvas, chance, crimson, dark, dead, disc, faded, gold, hoop, iron, lit, navy, oil, oily, pit, red, rust, sheet, shine, steel, works, yellow } from "./works";
 
 // Sentinel: o primeiro Firewall que a CAI pôs para vigiar. É um animatrônico de
 // metal, lona e cabos: um barril de lona industrial costurada, uma porta
@@ -16,37 +17,6 @@ import { Frame, SOLE, add, dice, drool, knob, plate, rod, tube, type Beast, type
 //              escapamento quebrado, mandíbula solta, perna manca, rosto de lona.
 // Nada aqui é espelhado: tests/sentinel.test.mjs confere.
 
-const canvas: Tone = { color: 0x68654f, channel: -4, finish: [0, 0.92] },
-  faded: Tone = { color: 0x56533f, channel: -4, finish: [0, 0.94] },
-  navy: Tone = { color: 0x343a47, channel: -4, finish: [0, 0.92] },
-  oily: Tone = { color: 0x15130f, channel: -4, finish: [0, 0.66] },
-  pit: Tone = { color: 0x060607, channel: -4, finish: [1, 0.95] },
-  thread: Tone = { color: 0xb8a67c, channel: -4, finish: [0, 0.85] },
-  steel: Tone = { color: 0x9b9c9d, channel: -1, finish: [0.8, 0.36] },
-  iron: Tone = { color: 0x565b61, channel: -1, finish: [0.65, 0.46] },
-  dark: Tone = { color: 0x23262a, channel: -1, finish: [0.5, 0.55] },
-  rust: Tone = { color: 0x5e3521, channel: -1, finish: [0.25, 0.85] },
-  blade: Tone = { color: 0xb9b4a6, channel: -1, finish: [0.75, 0.3] },
-  yellow: Tone = { color: 0xb98d17, channel: -1, finish: [0.1, 0.62] },
-  oil: Tone = { color: 0x040404, channel: -1, finish: [0, 0.07] },
-  copper: Tone = { color: 0xb86a35, channel: -1, finish: [0.9, 0.3] },
-  card: Tone = { color: 0xb5ad92, channel: -1, finish: [0, 0.6] },
-  dead: Tone = { color: 0x2b0605, channel: -1, finish: [0, 0.3] },
-  red: Tone = { color: 0x7c1417, channel: -1, finish: [0, 0.45] },
-  crimson: Tone = { color: 0xa30d12, channel: -1, finish: [0, 0.4] },
-  black: Tone = { color: 0x191b1e, channel: -1, finish: [0, 0.45] },
-  blue: Tone = { color: 0x2f5d73, channel: -1, finish: [0, 0.45] },
-  gold: Tone = { color: 0xa67d1c, channel: -1, finish: [0, 0.45] };
-// Luzes: cada canal obedece a glow(), lá embaixo.
-const EYE = 1,
-  RING = 2,
-  CORE = 3,
-  LED = 4,
-  NET = 5,
-  MAW = 6,
-  SPARK = 7;
-const lit = (color: number, channel: number): Tone => ({ color, channel });
-
 /** Do punho ao meio da mão, do cabo ao centro da cabeça da marreta, a folga dela e meia cabeça. */
 const REACH = 0.132,
   LENGTH = 1.3,
@@ -54,21 +24,6 @@ const REACH = 0.132,
   HALF = 0.25;
 /** A perna que ele arrasta: 0 é a da esquerda de quem o encara. */
 export const LAME = 0;
-
-type Spin = readonly [number, number, number];
-const box = (w: number, h: number, d: number, at: V3, [x, y, z]: Spin = [0, 0, 0]) =>
-  new T.BoxGeometry(w, h, d).rotateX(x).rotateY(y).rotateZ(z).translate(...(at as [number, number, number]));
-/** Disco e aro de frente para quem o encara. */
-const disc = (r: number, deep: number, at: V3, n: number, r2 = r) =>
-  new T.CylinderGeometry(r2, r, deep, n).rotateX(Math.PI / 2).translate(...(at as [number, number, number]));
-const hoop = (r: number, thick: number, at: V3, n: number, from = 0, arc = Math.PI * 2) =>
-  new T.TorusGeometry(r, thick, 5, n, arc).rotateZ(from).translate(...(at as [number, number, number]));
-/** Chapa no plano XY, levada ao lugar. */
-const sheet = (outline: readonly (readonly [number, number])[], thick: number, at: V3, spin: Spin = [0, 0, 0], bevel?: number) =>
-  plate(outline, thick, bevel).rotateX(spin[0]).rotateY(spin[1]).rotateZ(spin[2]).translate(...(at as [number, number, number]));
-
-/** Sorteio fixo por número: falhas e trancos iguais em toda partida. */
-const chance = (n: number) => Math.abs(Math.sin(n * 12.9898 + 4.1) * 43758.5453) % 1;
 
 export function sentinel(rig: Rig): Beast {
   const f = new Frame(rig),
@@ -115,9 +70,6 @@ export function sentinel(rig: Rig): Beast {
     TOE.push(toe);
     ARM.push(arm);
     FORE.push(fore);
-    rig.legs.push(f.bones[leg]);
-    rig.shins.push(f.bones[shin]);
-    rig.paws.push(f.bones[paw]);
     rig.arms.push(f.bones[arm]);
     rig.elbows.push(f.bones[fore]);
   });
@@ -191,66 +143,7 @@ export function sentinel(rig: Rig): Beast {
 
   function carve(detail: Detail = 2) {
     const c = new Clay(f.from),
-      /** Um número para cada nível de detalhe. */
-      n = (low: number, mid: number, high: number) => [low, mid, high][detail],
-      rnd = dice(0x5e17),
-      bolt = (id: number, p: V3, r = 0.014) => {
-        c.solid(id, disc(r, 0.012, p, 6), steel);
-        if (detail) c.solid(id, box(r * 1.5, r * 0.32, 0.004, add(p, [0, 0, 0.006]), [0, 0, rnd() * 3]), dark);
-      },
-      bolts = (id: number, p: V3, r: number, many: number, size = 0.014, from = 0.3) => {
-        for (let i = 0; i < many; i++) {
-          const a = from + (i / many) * Math.PI * 2;
-          bolt(id, add(p, [Math.cos(a) * r, Math.sin(a) * r, 0]), size);
-        }
-      },
-      cable = (id: number, points: V3[], r: number, tone: Tone) => c.solid(id, tube(points, r, n(4, 6, 8), n(5, 9, 14) + points.length), tone),
-      /** Risco fino: rachadura, costura solta, fio. */
-      scratch = (id: number, points: V3[], r: number, tone: Tone) => {
-        for (let i = 1; i < points.length; i++) c.solid(id, rod(points[i - 1], points[i], r, r * 0.8, 4), tone);
-      },
-      sparks = (id: number, p: V3, r: number, way: V3 = [0, 0, 1]) => {
-        for (let i = 0; i < n(5, 8, 11); i++) {
-          const d = new T.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().addScaledVector(new T.Vector3(...way), 0.55).normalize(),
-            l = r * (0.45 + 0.75 * rnd()),
-            a = d.clone().multiplyScalar(r * 0.12);
-          c.solid(id, rod(add(p, a.toArray()), add(p, d.multiplyScalar(l).toArray()), 0.0034, 0.0006, 3), lit(i % 3 ? 0xff7a1c : 0xffd884, SPARK));
-        }
-      },
-      stitches = (id: number, line: V3[], many: number, wide: number, lift = 0.008) => {
-        const path = new T.CatmullRomCurve3(line.map((p) => new T.Vector3(...p)));
-        for (let i = 0; i < many; i++) {
-          const u = (i + 0.5) / many,
-            p = path.getPointAt(u),
-            g = path.getTangentAt(u),
-            q = new T.Vector3(-g.y, g.x, 0).normalize().multiplyScalar(wide),
-            z = p.z + lift;
-          c.solid(id, rod([p.x - q.x, p.y - q.y, z - 0.004], [p.x + q.x, p.y + q.y, z], 0.0042, 0.0042, 4), thread);
-        }
-      },
-      /** Rasgo na lona: o buraco escuro, a haste de aço por baixo e um fio vermelho. */
-      gash = (id: number, p: V3, r: number, spin: Spin) => {
-        const star: [number, number][] = [];
-        for (let i = 0; i < 16; i++) {
-          const a = (i / 16) * Math.PI * 2,
-            l = r * (i % 2 ? 0.66 + 0.12 * rnd() : 0.95 + 0.25 * rnd());
-          star.push([Math.cos(a) * l * 0.8, Math.sin(a) * l]);
-        }
-        c.solid(id, sheet(star, 0.012, p, spin, 0), pit);
-        const turn = new T.Euler(...spin, "ZYX"),
-          on = (x: number, y: number, z: number): V3 => add(p, new T.Vector3(x, y, z).applyEuler(turn).toArray());
-        c.solid(id, rod(on(-r * 0.25, -r * 0.55, 0.012), on(r * 0.25, r * 0.55, 0.012), r * 0.2, r * 0.2, n(5, 7, 9)), steel);
-        scratch(id, [on(-r * 0.6, -r * 0.1, 0.02), on(0, r * 0.08, 0.034), on(r * 0.6, r * 0.12, 0.018)], 0.005, crimson);
-      },
-      /** Tira de lona em farrapos, pendurada pela borda de cima. */
-      rag = (id: number, p: V3, w: number, l: number, teeth: number, tone: Tone, spin: Spin = [0, 0, 0]) => {
-        const edge: [number, number][] = [
-          [w, 0.03],
-          [-w, 0.03],
-        ];
-        for (let i = 0; i <= teeth * 2; i++) edge.push([-w + (i / (teeth * 2)) * 2 * w, -l * (i % 2 ? 0.75 + 0.35 * rnd() : 0.3 + 0.22 * rnd())]);
-        c.solid(id, sheet(edge, 0.012, p, spin, 0), tone);
-      };
+      { n, rnd, bolt, bolts, cable, scratch, sparks, stitches, gash, rag, tooth, badge, frayed } = works(c, detail, 0x5e17);
     trunk();
     cavity();
     skull();
@@ -513,13 +406,6 @@ export function sentinel(rig: Rig): Beast {
         c.solid(MILL, hoop(r, 0.018, [0, 0, d], n(12, 18, 24)), iron);
       }
     }
-    /** Dente de aço: ferrugem na raiz e ponta limpa. */
-    function tooth(id: number, from: V3, to: V3, r: number) {
-      const m: V3 = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2, (from[2] + to[2]) / 2 + 0.008];
-      c.fang(id, [[...from, r], [...m, r * 0.72], [...to, 0.0015]] as unknown as Bead[], blade, n(4, 5, 7));
-      if (detail) c.solid(id, rod(from, [from[0] * 0.7 + to[0] * 0.3, from[1] * 0.7 + to[1] * 0.3, from[2] * 0.7 + to[2] * 0.3 + 0.004], r * 1.08, r * 0.5, 6), rust);
-    }
-
     /** Queixo: pendurado só pela dobradiça da direita. */
     function mandible() {
       const p = (x: number, y: number, z: number): V3 => [x - HINGE[0], y - HINGE[1], z - HINGE[2]],
@@ -686,22 +572,10 @@ export function sentinel(rig: Rig): Beast {
         c.solid(b, knob([0, 0, 0], r, r, r, 6), tone);
         cable(b, [[0, 0, 0], [-0.02 * Math.sin(i * 1.7), -low * 0.5, 0.01], end], r, tone);
         // Metade com o plugue, metade arrancada no cobre.
-        if (i % 2 === 0 && i !== 4) c.solid(b, box(r * 1.9, 0.05, r * 1.5, add(end, [0, -0.02, 0])), card);
-        else for (const k of [-1, 0, 1]) c.solid(b, rod(end, add(end, [k * 0.022, -0.06 - 0.012 * (k + 1), 0.012 * k]), 0.0045, 0.002, 4), copper);
+        frayed(b, end, r, i % 2 === 0 && i !== 4);
         if (i === 4) sparks(b, add(end, [0.01, -0.07, 0]), 0.1, [0, -0.6, 0.3]);
       });
-      passes.forEach(({ tilt, id }, i) => {
-        // Crachá preso no dente pelo cordão. O retrato fica à esquerda, como em
-        // qualquer crachá lido de frente.
-        const y = -0.13,
-          p = (px: number, py: number, d: number): V3 => [px * Math.cos(tilt) - py * Math.sin(tilt), y + px * Math.sin(tilt) + py * Math.cos(tilt), d];
-        scratch(id, [[-0.014, 0.02, -0.01], p(-0.012, 0.052, 0.004)], 0.004, crimson);
-        scratch(id, [[0.014, 0.02, -0.01], p(0.012, 0.052, 0.004)], 0.004, crimson);
-        c.solid(id, box(0.078, 0.105, 0.007, p(0, 0, 0), [0, 0, tilt]), card);
-        c.solid(id, box(0.034, 0.04, 0.003, p(-0.014, 0.018, 0.0045), [0, 0, tilt]), black);
-        for (let k = 0; k < 2; k++) c.solid(id, box(0.05 - k * 0.014, 0.006, 0.003, p(-k * 0.007, -0.018 - k * 0.014, 0.0045), [0, 0, tilt]), dark);
-        if (i !== 1) c.solid(id, box(0.05, 0.012, 0.003, p(0.02, -0.03, 0.006), [0, 0, tilt + 0.9]), red);
-      });
+      passes.forEach(({ tilt, id }, i) => badge(id, tilt, i !== 1));
     }
 
     /**
@@ -1047,6 +921,14 @@ export function sentinel(rig: Rig): Beast {
   /** O braço sobra: perto do piso os dedos deitam nele em vez de atravessar. */
   function spare(b: Beat) {
     claws.updateWorldMatrix(true, false);
+    // De joelhos o pulso inteiro passaria do piso: o cotovelo dobra e a mão se apoia.
+    const sunk = b.floor + 0.15 - goal.setFromMatrixPosition(claws.matrixWorld).y;
+    if (sunk > 0) {
+      goal.y += sunk;
+      helper.bend.copy(elbow(helper));
+      plant(helper, goal, 1);
+      claws.updateWorldMatrix(true, false);
+    }
     const room = (goal.setFromMatrixPosition(claws.matrixWorld).y - b.floor - 0.03) / 0.53;
     down.set(0, -1, 0).transformDirection(claws.matrixWorld);
     const need = room >= 1 ? 0 : Math.max(0, Math.acos(T.MathUtils.clamp(room, -0.2, 1)) - Math.acos(T.MathUtils.clamp(-down.y, -1, 1))),
@@ -1057,12 +939,27 @@ export function sentinel(rig: Rig): Beast {
     if (Math.abs(lying) < 0.02) lying = 0;
     else claws.rotateX(lying);
   }
+  /** Com o braço torcido, girar no próprio eixo não basta: os dedos sobem o que falta pelo caminho mais curto. */
+  function skim(b: Beat) {
+    claws.updateWorldMatrix(true, false);
+    const room = (goal.setFromMatrixPosition(claws.matrixWorld).y - b.floor - 0.03) / 0.53;
+    down.set(0, -1, 0).transformDirection(claws.matrixWorld);
+    const flat = Math.hypot(down.x, down.z),
+      steep = Math.atan2(-down.y, flat) - Math.asin(T.MathUtils.clamp(room, -0.2, 1)) - 0.05;
+    if (steep <= 0 || flat < 1e-4) return;
+    across.set(-down.z / flat, 0, down.x / flat);
+    claws.parent!.getWorldQuaternion(held).invert();
+    claws.quaternion.premultiply(grip.setFromAxisAngle(across.applyQuaternion(held), steep));
+  }
   function settle(b: Beat) {
     trail(b);
     clasp(b);
-    if (!b.kill) spare(b);
+    if (!b.kill) {
+      spare(b);
+      skim(b);
+    }
     // O pulso tem motor: entre uma pose e outra ele gira, não teleporta.
-    if (Math.abs(b.t - turned) < 0.2) claws.quaternion.copy(wristWas.rotateTowards(claws.quaternion, (b.hew?.blow ? 26 : 13) * b.dt));
+    if (Math.abs(b.t - turned) < 0.2) claws.quaternion.copy(wristWas.rotateTowards(claws.quaternion, (b.hew?.blow || b.stunned ? 26 : 13) * b.dt));
     wristWas.copy(claws.quaternion);
     turned = b.t;
   }
@@ -1192,24 +1089,6 @@ export function sentinel(rig: Rig): Beast {
     }
     claws.rotation.set(0.12 - 0.3 * b.hunt + 0.05 * Math.sin(b.t * 1.4) * still, 0, 0);
   }
-  /** Brilho de cada canal: o estado dele se lê de longe pelo ombro direito. */
-  function glow(i: number, b: Beat) {
-    const { t, alert, hunt, voice } = b,
-      { lerp } = T.MathUtils,
-      channel = i + 1;
-    if (b.calm) return [0.9, 0.5, 0.7, 0.8, 0.5, 0.25, 0][i];
-    // Atordoado: quase tudo apaga, e o que sobra falha.
-    const power = 1 - 0.88 * daze * (chance(Math.floor(t * 13) + i) > 0.3 ? 1 : 0.4),
-      beat = Math.max(0, Math.sin(b.air * 2)) ** 3;
-    if (channel === EYE) return (0.95 + 0.4 * hunt + 0.35 * voice) * (chance(Math.floor(t * 11)) < 0.06 ? 0.3 : 1) * power;
-    // Fraco na ronda, piscando na dúvida, inteiro na caçada.
-    if (channel === RING) return lerp(lerp(0.26 + 0.05 * Math.sin(t * 2), Math.sin(t * 9) > 0 ? 1.3 : 0.08, alert), 1.7 + 0.12 * Math.sin(t * 37), hunt) * power;
-    if (channel === CORE) return (0.55 + 0.55 * beat + 0.4 * hunt) * power;
-    if (channel === LED || channel === NET) return (chance(Math.floor(t * (channel === LED ? 6 : 11)) + 40 * i) > 0.42 ? 1.1 : 0.1) * power;
-    if (channel === MAW) return b.kill ? 2 : (0.14 + 0.25 * alert + 1.1 * hunt + 0.7 * voice) * power;
-    const spit = chance(Math.floor(t * 17) + 9);
-    return spit > 0.84 ? 9 * (spit - 0.7) : 0.01;
-  }
   const from0 = f.place(FORE[0]),
     grabs = add(WRIST[0], [0, -0.2, -0.03]);
   return {
@@ -1231,6 +1110,7 @@ export function sentinel(rig: Rig): Beast {
     flex,
     settle,
     drag: () => scratching,
-    glow,
+    // O estado dele se lê de longe pelo ombro direito.
+    glow: (i, b) => shine(i, b, daze),
   };
 }

@@ -54,8 +54,8 @@ export const capturePulses: readonly CapturePulse[] = [
     weight: 0.8,
     pitch: 1.22,
     echo: [
-      [0.36, 0.45], // mordidas
-      [0.64, 0.5],
+      [0.66, 0.5], // mordidas
+      [0.9, 0.5],
     ],
   },
   {

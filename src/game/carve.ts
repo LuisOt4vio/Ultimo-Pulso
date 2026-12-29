@@ -5,7 +5,7 @@ import { HOUND_HEAD } from "./hound";
 import { waifBones, carveWaif } from "./waifBody";
 import { carveGhoul, type Ghoul } from "./ghoulBody";
 
-// Esculpe as criaturas de carne. Leva cerca de um segundo por corpo, então
+// Esculpe os Firewalls e as crianças. Leva cerca de um segundo por corpo, então
 // roda fora do quadro do jogo (chisel.ts); ver quarry.ts.
 export type Statue = Cut | "waif" | Ghoul;
 
@@ -29,9 +29,6 @@ export function carve(name: Statue): T.BufferGeometry {
     tail: group(body),
     arms: [],
     elbows: [],
-    legs: [],
-    shins: [],
-    paws: [],
     sway: group,
   }).carve(weight ? (Number(weight) as Detail) : 2);
 }

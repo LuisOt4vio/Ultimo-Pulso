@@ -883,11 +883,14 @@ async function audioAssets(page) {
       };
       return source;
     };
+    // O jogo adianta o som pelo atraso da placa, que varia de um PC para outro.
+    Object.defineProperty(c, "outputLatency", { value: 0, configurable: true });
     try {
       audio.capture(0, 0.62);
       audio.capture(6, 1.36);
     } finally {
       c.createBufferSource = original;
+      delete c.outputLatency;
     }
     return {
       prepared,
@@ -908,7 +911,7 @@ async function audioAssets(page) {
   );
   assert.equal(mix.timings.length, 2);
   // O grito sai no golpe do Sentinel e quando o Arconte abre a boca.
-  for (const [i, onset] of [0.62 + 0.56, 1.36 + 1.56].entries()) {
+  for (const [i, onset] of [0.62 + 0.62, 1.36 + 1.56].entries()) {
     const [delay, rate, detune] = mix.timings[i];
     assert.ok(Math.abs(delay - onset) < 0.04);
     assert.ok(rate > 0 && detune !== 0);
