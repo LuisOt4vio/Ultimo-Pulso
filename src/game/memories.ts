@@ -20,7 +20,7 @@ const archive = [
   [
     "O erro da triagem",
     "MAYA",
-    "Laudo rasurado: Vértice-01 continua acordando em cópias novas. As antigas não estão morrendo. Escondi uma delas no canal de manutenção. Se eu sumir, procurem lá.",
+    "Laudo rasurado: a Sessão 01 continua acordando em cópias novas. As antigas não estão morrendo. Escondi uma delas no canal de manutenção. Se eu sumir, procurem lá.",
   ],
   [
     "Espelho quebrado",
@@ -40,7 +40,7 @@ const archive = [
   [
     "O herdeiro",
     "CAEL",
-    "Fundimos os chefes de segurança aos corredores: precisávamos de vigias que nunca dormissem. Quando a Sessão 01 chegou ao Coração, ofereci as minhas chaves. Ela aceitou. Nunca mais saiu.",
+    "Fundimos os chefes de segurança aos corredores: precisávamos de vigias que nunca dormissem. Quando a Sessão 01 chegou ao Coração, dei a ela a chave que tranca todos os andares. Ela trancou tudo por dentro. Nunca mais saiu.",
   ],
 ];
 export const memories: MemoryEntry[] = archive.map(

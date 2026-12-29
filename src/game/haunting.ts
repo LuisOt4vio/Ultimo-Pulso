@@ -1,4 +1,5 @@
 import * as T from "three";
+import { AHEAD, pace } from "./sync";
 import type { AudioEngine, Presence } from "./AudioEngine";
 import { CRAWL_BEATS, ghoul } from "./ghoul";
 import {
@@ -95,7 +96,8 @@ export class Haunting {
   private sound?: Presence;
   private flick = -1;
   private doused = -1;
-  private bout?: { age: number; floor: number; calm: boolean };
+  /** `from`: o zero do bote no relógio do som. */
+  private bout?: { age: number; floor: number; calm: boolean; from?: number };
   private h: Haunt = { ...REST };
   private trail: { x: number; z: number }[] = [];
   private tries = 0;
@@ -171,9 +173,9 @@ export class Haunting {
   /** O bote do andar, com o grito. */
   strike(floor: number, calm: boolean) {
     this.clear(0.05);
-    this.bout = { age: 0, floor, calm };
     this.h = { ...REST, calm, pale: 0.35 };
-    this.hear()?.strike(STRIKER[floor], calm);
+    const from = this.hear()?.strike(floor, calm);
+    this.bout = { age: 0, floor, calm, from };
   }
 
   /** Um quadro. Devolve `true` quando o susto em curso virou bote. */
@@ -182,7 +184,12 @@ export class Haunting {
     this.dark = this.shake = 0;
     const { bout } = this;
     if (bout) {
-      bout.age += s.dt;
+      const heard =
+        bout.from === undefined ? undefined : this.hear()?.heard(bout.from);
+      bout.age += pace(
+        s.dt,
+        heard === undefined ? undefined : heard + AHEAD - bout.age - s.dt,
+      );
       const l = lunge(bout.age, s.calm);
       this.dark = l.dark;
       this.shake = l.shake;

@@ -249,8 +249,8 @@ const hop = (t: number, from: number, time: number) =>
   t > from && t < from + time ? Math.sin(((t - from) / time) * Math.PI) : 0;
 
 /** Pontos da mão a partir do pulso: ponta do indicador e quina do punho. */
-const TIP = [0.0315, -0.006, -0.184],
-  HEEL = [-0.036, -0.044, -0.098];
+const TIP = [0.032, -0.007, -0.173],
+  HEEL = [-0.033, -0.037, -0.083];
 /**
  * Mão com o ponto `grip` encostado em (s, side, y). O braço de cada lado vem
  * do ombro daquele lado: `out` abre o cotovelo para fora.

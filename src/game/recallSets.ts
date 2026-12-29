@@ -1,6 +1,19 @@
 import * as T from "three";
-import { bake, dice, Kit, loft, type Look, type Person, type Vec } from "./cast";
-import { CALL, clamp, ease, hop, mix, phoneKey } from "./recall";
+import { bake, dice, Kit, type Person, type Vec } from "./cast";
+import { FIST } from "./actors";
+import {
+  CALL,
+  clamp,
+  ease,
+  hop,
+  mix,
+  pace,
+  phoneKey,
+  STEP,
+  STRIDE,
+  WALK,
+} from "./recall";
+import { shroud, type Shroud } from "./shroud";
 
 /**
  * Encenação das sete memórias, sempre pelos olhos de quem viveu cada uma. Cada
@@ -23,34 +36,71 @@ export interface Frame {
 }
 type Play = (t: number, calm: boolean) => Frame;
 
-const GOWN: Look = {
-    outfit: "gown",
-    hair: 0x1b1719,
-    cut: { front: 0.05, side: -0.13, back: -0.2 },
-    skin: 0xb7917e,
+/** Lanterna no punho: o cabo passa entre a palma e os dedos, com a ponta à frente. */
+function torch(k: Kit, p: Person, i: number, size: number) {
+  const { hand } = p.arms[i],
+    side = i ? 1 : -1,
+    dark = k.mat(0x12171a),
+    g = k.group(hand, [side * -0.036, -0.088, 0]);
+  k.rod(dark, [0, 0, 0.012], 0.0155, 0.17, [Math.PI / 2, 0, 0], g);
+  k.rod(dark, [0, 0, 0.105], 0.024, 0.035, [Math.PI / 2, 0, 0], g);
+  k.put(k.ball, k.glow(0xf4fbff), [0, 0, 0.122], [0.02, 0.02, 0.006], undefined, g);
+  p.grab(i, 0.86, 0.86, 0.95);
+  return k.halo(0xe6f2ff, size, g, [0, 0, 0.13]);
+}
+/** Antebraço à frente e o punho caído: a lanterna aponta reto. */
+function shine(p: Person, i: number, up = 0) {
+  p.reach(i, 0.42 + up, 0.04, 0.95);
+  p.arms[i].hand.rotation.x = 0.62;
+}
+
+/** Quem dorme e a coberta por cima: no leito, no canal de manutenção e na gaveta. */
+export const TUCKED: Record<
+  "bed" | "duct" | "tray",
+  { cover: Shroud; tuck(p: Person, i?: number): void }
+> = {
+  bed: {
+    cover: { top: 1.02 },
+    tuck(p, i = 0) {
+      p.neck.rotation.x = 0.16;
+      p.lie();
+      for (const n of [0, 1]) p.reach(n, 0.02, 0.03 + 0.04 * ((i + n) % 3), 0.12);
+    },
   },
-  MAYA: Look = {
-    outfit: "coat",
-    hair: 0x121317,
-    cut: { front: 0.045, side: -0.09, back: -0.1, flare: 0.3 },
-    glasses: true,
-    skin: 0xb08870,
+  duct: {
+    cover: { top: 1.27, arms: true, half: 0.36, drop: 0.02 },
+    tuck(p) {
+      p.neck.rotation.x = 0.22;
+      p.lie();
+      for (const n of [0, 1]) p.reach(n, 0.02, -0.08, 0.06);
+    },
   },
-  KAI: Look = {
-    outfit: "armor",
-    hair: 0x3a2352,
-    cut: { front: 0.035, side: -0.1, back: -0.1 },
-    glow: "left",
-    eyes: 0x3fe8ff,
+  tray: {
+    cover: { top: 1.27, arms: true, half: 0.42, drop: 0.01 },
+    tuck(p, i = 0) {
+      // A cabeça cai para trás na borda da bandeja: o rosto dela, de ponta-cabeça.
+      const up = i < 3;
+      p.neck.rotation.x = up ? -0.4 : -0.28;
+      p.head.rotation.x = up ? -0.55 : -0.36;
+      p.head.rotation.y = 0.2 * Math.sin(i * 2.6 + 0.8);
+      p.lie();
+      for (const n of [0, 1]) p.reach(n, 0.02, -0.08, 0.06);
+    },
   },
-  IRIS: Look = {
-    outfit: "work",
-    hair: 0x4a1d1a,
-    cut: { front: 0.055, side: -0.03, back: -0.06 },
-    tail: true,
-    shut: true,
-  },
-  GUARD: Look = { outfit: "armor", helmet: true };
+};
+/** Anda por uma linha no chão: o passo sai da distância, então o pé não desliza. */
+function tread(p: Person, line: T.CatmullRomCurve3, meters: number) {
+  const u = clamp(meters / line.getLength()),
+    to = line.getTangentAt(u);
+  line.getPointAt(u, p.root.position);
+  p.root.rotation.y = Math.atan2(to.x, to.z);
+  p.walk(meters * STEP);
+}
+const trail = (...pts: [x: number, z: number][]) =>
+  new T.CatmullRomCurve3(pts.map(([x, z]) => new T.Vector3(x, 0, z)));
+/** Balanço de quem anda, visto pelos próprios olhos: mais baixo a cada pisada. */
+const gait = (meters: number, size: number) =>
+  size * Math.abs(Math.sin((meters / STRIDE) * Math.PI));
 
 function eye(c: T.PerspectiveCamera, at: Vec, yaw = 0, pitch = 0, roll = 0) {
   c.position.set(...at);
@@ -70,8 +120,7 @@ function light(
 }
 /** A luz sai um palmo à frente da lente, para a mão não fazer sombra nela. */
 const ahead = new T.Vector3(0, 0, 0.12);
-const UP = new T.Vector3(0, 1, 0),
-  nape = new T.Vector3();
+const gaze = new T.Vector3();
 /** Ponto do mundo visto da câmera, para levar a mão até um objeto. */
 const local = new T.Vector3();
 function seen(c: T.PerspectiveCamera, at: Vec): Vec {
@@ -195,7 +244,45 @@ function room(
     if (b - a > 0.01)
       plane(wall, b - a, h, [w / 2, h / 2, (a + b) / 2], [0, -Math.PI / 2, 0]);
   plane(wall, w, h, [0, h / 2, front], [0, Math.PI, 0]);
+  plane(wall, w, h, [0, h / 2, back], [0, 0, 0]);
   return { wall, floor, plane };
+}
+/**
+ * A chave-mestra do Coração, em miniatura da que o Arconte carrega: argola em
+ * trevo com uma brasa no meio, haste e palhetão dos dois lados. Origem no meio
+ * da argola; a haste desce em -Y.
+ */
+function masterKey(k: Kit) {
+  const g = k.group(),
+    brass = k.mat(0xc08a34, null, 0x2a1a04),
+    iron = k.mat(0x6e6a62, null, 0x0c0a08),
+    ember = k.glow(0xffa23a);
+  for (let i = 0; i < 3; i++) {
+    const a = Math.PI / 2 + (i * Math.PI * 2) / 3;
+    k.put(
+      new T.TorusGeometry(0.0185, 0.0046, 8, 22),
+      brass,
+      [Math.cos(a) * 0.0205, Math.sin(a) * 0.0205, 0],
+      undefined,
+      undefined,
+      g,
+    );
+  }
+  k.put(k.ball, ember, [0, 0, 0], [0.0095, 0.0095, 0.0095], undefined, g);
+  k.rod(iron, [0, -0.118, 0], 0.0062, 0.185, undefined, g);
+  for (const y of [-0.034, -0.042, -0.152]) k.rod(brass, [0, y, 0], 0.0095, 0.005, undefined, g);
+  k.rod(brass, [0, -0.213, 0], 0.0085, 0.012, undefined, g);
+  for (const [x, y, w, h] of [
+    [0.022, -0.196, 0.034, 0.018],
+    [0.036, -0.196, 0.008, 0.032],
+    [0.019, -0.169, 0.028, 0.012],
+    [-0.015, -0.195, 0.022, 0.022],
+    [-0.012, -0.169, 0.016, 0.01],
+  ])
+    k.box(iron, [x, y, 0], [w, h, 0.0085], undefined, g);
+  bake(g);
+  for (const o of g.children) o.castShadow = false;
+  return { g, ember };
 }
 /** Faíscas: pontos que saem de `at` e caem. */
 function sparks(k: Kit, n: number, seed = 3) {
@@ -312,7 +399,7 @@ function signature({
   k.box(dark, [0, 0.95, -2.75], [2.6, 0.12, 0.5]);
   const button = k.glow(0xff3524);
   k.rod(button, [-0.27, 1.05, -2.62], 0.045, 0.06);
-  const maya = k.person(MAYA, [0, 0, -3.15]);
+  const maya = k.person({ who: "maya" }, [0, 0, -3.15]);
   // Mesa com o telefone, na frente da cadeira.
   k.box(steel, [0, 0.76, -1.45], [2.3, 0.06, 0.62]);
   k.box(dark, [0, 0.38, -1.6], [2.2, 0.7, 0.3]);
@@ -321,7 +408,8 @@ function signature({
     plastic = k.mat(0x2b3235);
   k.box(dark, [0, 0.035, 0], [0.25, 0.07, 0.2], [0.16, 0, 0], phone);
   // Berço: o cabo do fone deita nele e as duas pontas ficam para fora.
-  k.box(dark, [0, 0.085, -0.065], [0.13, 0.04, 0.05], undefined, phone);
+  for (const x of [-0.052, 0.052])
+    k.box(dark, [x, 0.086, -0.065], [0.022, 0.044, 0.05], undefined, phone);
   k.box(dark, [0, 0.115, -0.118], [0.05, 0.09, 0.02], undefined, phone);
   const cap = k.mat(0x8d938f);
   for (let i = 0; i < 12; i++)
@@ -341,7 +429,14 @@ function signature({
   k.box(lcd.mat, [0, 0.173, -0.098], [0.27, 0.07, 0.004], [-0.3, 0, 0], phone);
   // Fone, no gancho e depois na mão.
   const handset = k.group();
-  k.box(plastic, [0, 0, 0], [0.2, 0.024, 0.032], undefined, handset);
+  k.rod(
+    plastic,
+    [0, 0, 0],
+    FIST.thick.radius,
+    0.2,
+    [0, 0, Math.PI / 2],
+    handset,
+  );
   for (const x of [-0.1, 0.1]) {
     k.rod(plastic, [x, -0.016, 0], 0.029, 0.034, undefined, handset);
     k.rod(dark, [x, -0.034, 0], 0.023, 0.003, undefined, handset);
@@ -349,9 +444,11 @@ function signature({
   const cord = coil(k, k.mat(0x1d2325)),
     plugA = new T.Vector3(DESK[0] + 0.125, DESK[1] + 0.045, DESK[2] - 0.05),
     plugB = new T.Vector3(),
+    // Inclinação do braço no gancho: cotovelo baixo, longe dos olhos.
+    REACH = [0.52, 0.36],
     // Como o fone fica na mão que o pegou: igual a quando estava no gancho.
     clasp = new T.Quaternion()
-      .setFromEuler(new T.Euler(0.22, 0.22, -0.06, "YXZ"))
+      .setFromEuler(new T.Euler(REACH[0], REACH[1], -0.06, "YXZ"))
       .invert()
       .multiply(
         new T.Quaternion().setFromEuler(new T.Euler(-0.52, 0, 0)).invert(),
@@ -398,10 +495,7 @@ function signature({
     k.box(leather, [x, 0.86, -0.4], [0.13, 0.07, 0.72]);
     k.box(steel, [x, 0.8, -0.4], [0.05, 0.08, 0.76]);
   }
-  const left = k.arm({
-    tone: 0xb7917e,
-    sleeve: { mat: k.mat(0xa3aaa2), from: 0.36, wide: 1.25 },
-  });
+  const left = k.arm({ who: "first" });
   left.curl(0.35);
   left.place([-0.36, 0.93, -0.62], 0, 0.05, 0);
   k.put(
@@ -410,11 +504,7 @@ function signature({
     [-0.36, 0.915, -0.52],
     [1, 0.8, 1.9],
   );
-  const right = k.arm({
-    tone: 0xb7917e,
-    right: true,
-    sleeve: { mat: k.mat(0xa3aaa2), from: 0.36, wide: 1.05 },
-  });
+  const right = k.arm({ who: "first", right: true });
   c.add(right.root);
   c.add(handset);
   const digits = CALL.digits,
@@ -455,9 +545,9 @@ function signature({
       n = keys.filter((at) => t >= at).length;
     // Indicador esticado para discar; a mão se abre e fecha em volta do fone.
     right.curl(
-      mix(mix(0.75, 0.3, grab), 0.66, close),
-      mix(mix(0.05, 0.3, grab), 0.66, close),
-      mix(0.6, 0.35, grab) + 0.3 * close,
+      mix(mix(0.75, 0.3, grab), FIST.thick.curl, close),
+      mix(mix(0.05, 0.3, grab), FIST.thick.curl, close),
+      mix(mix(0.6, 0.2, grab), FIST.along, close),
     );
     if (grab === 0) {
       // A ponta do dedo vai de tecla em tecla e afunda no instante do bipe.
@@ -488,8 +578,8 @@ function signature({
       right.touch(
         [right.grip],
         [at[0], at[1] - 0.75 * drop, at[2]],
-        mix(mix(0.4, 0.22, grab), 0.5, ear),
-        mix(0.23, 0.18, ear),
+        mix(mix(0.4, REACH[0], grab), 0.5, ear),
+        mix(mix(0.23, REACH[1], grab), 0.18, ear),
         mix(-0.08, -1.68, ear),
       );
     }
@@ -566,11 +656,24 @@ function tank(s: Stage): Play {
   room(k, 4.6, 3.2, 1.4, -11, { wall: "#2c3a3d", floor: "#20292b", seed: 6 });
   const steel = k.mat(0x3b464a),
     dark = k.mat(0x12171a),
-    water = k.glass(0x4fd0c4, 0.07);
+    lamp = k.glow(
+      0xffffff,
+      k.paint(128, 128, (p) => {
+        const g = p.createRadialGradient(64, 64, 6, 64, 64, 64);
+        g.addColorStop(0, "#f2fffb");
+        g.addColorStop(0.45, "#9fd6ca");
+        g.addColorStop(1, "#1d3f3c");
+        p.fillStyle = g;
+        p.fillRect(0, 0, 128, 128);
+      }),
+    ),
+    water = k.glass(0x4fd0c4, 0.085);
   const tube = (x: number, z: number) => {
     k.rod(steel, [x, 0.14, z], 0.55, 0.28);
     k.rod(steel, [x, 2.62, z], 0.55, 0.36);
     k.put(k.round, water, [x, 1.36, z], [0.48, 2.2, 0.48]);
+    // Lâmpada na tampa: é ela que mostra quem está dentro.
+    k.rod(lamp, [x, 2.435, z], 0.42, 0.02);
     k.pipe(
       dark,
       [
@@ -581,28 +684,51 @@ function tank(s: Stage): Play {
       0.07,
     );
   };
-  // Vizinhos: gente acesa por dentro, tentando respirar.
+  // Vizinhos: gente de camisola e respirador, boiando faz meses.
   const others: Person[] = [];
-  for (const [x, z] of [
+  for (const [i, [x, z]] of [
     [-1.55, -1.5],
     [1.55, -1.9],
     [-1.55, -3.7],
     [1.55, -4.1],
     [-1.55, -5.9],
     [1.55, -6.3],
-  ]) {
+  ].entries()) {
     tube(x, z);
-    const long = others.length % 2 ? 0 : 0.12,
+    const man = i % 4 === 0 || i === 3,
       p = k.person(
         {
-          outfit: "soul",
-          cut: { front: 0.045, side: -0.09 - long, back: -0.1 - long },
+          who: man ? "tankman" : "tankwoman",
+          murky: true,
+          pallor: [0xffffff, 0xffffff, 0xe6ccb4, 0xf2dcc8, 0xc9a68c, 0xffffff][i],
         },
         [x, 0.27, z],
-        x < 0 ? 0.75 : -0.75,
+        x < 0 ? 0.62 : -0.62,
       );
+    // A lanterna que faz sombra fica entre mim e eles: a deles não cai em nada.
+    p.root.traverse((o) => (o.castShadow = false));
+    // A mangueira sai da máscara e sobe até a tampa do tanque.
+    const s = i % 2 ? -1 : 1;
+    k.pipe(
+      dark,
+      [
+        [0, -0.095, 0.139],
+        [s * 0.03, -0.165, 0.19],
+        [s * 0.15, -0.16, 0.21],
+        [s * 0.25, 0.03, 0.12],
+        [s * 0.23, 0.35, 0.03],
+        [s * 0.14, 0.66, 0],
+      ],
+      0.0105,
+      p.head,
+      7,
+    );
     others.push(p);
   }
+  // Porta aberta no fundo: é por ela que se entra e se sai desta sala.
+  for (const x of [-0.95, 0.95]) k.box(steel, [x, 1.2, -10.9], [0.16, 2.4, 0.2]);
+  k.box(steel, [0, 2.46, -10.9], [2.06, 0.16, 0.2]);
+  k.box(k.mat(0x020303), [0, 1.2, -10.97], [1.76, 2.4, 0.03]);
   // O meu próprio tanque: aro, vidro e rachaduras.
   for (const y of [0.55, 2.35])
     k.put(new T.TorusGeometry(0.72, 0.05, 10, 48).rotateX(Math.PI / 2), steel, [
@@ -665,13 +791,16 @@ function tank(s: Stage): Play {
   });
   // Bolhas subindo rente ao rosto.
   const r = dice(21),
-    n = 90,
-    seeds = Array.from({ length: n }, () => [
-      (r() - 0.5) * 1.1,
-      r() * 2,
-      -0.12 - r() * 0.5,
-      0.2 + r() * 0.5,
-    ]),
+    mine = 70,
+    n = mine + 60,
+    seeds = Array.from({ length: n }, (_, i) => {
+      const spot = others[i % 4].root.position,
+        a = r() * 6.3,
+        q = 0.2 + r() * 0.22;
+      return i < mine
+        ? [(r() - 0.5) * 1.1, r() * 2, -0.12 - r() * 0.5, 0.2 + r() * 0.5]
+        : [spot.x + Math.cos(a) * q, r() * 2, spot.z + Math.sin(a) * q, 0.25 + r() * 0.4];
+    }),
     film = k.paint(64, 64, (p) => {
       // Película fina: borda clara, miolo vazio e o brilho da luz de cima.
       const g = p.createRadialGradient(32, 32, 0, 32, 32, 31);
@@ -704,27 +833,24 @@ function tank(s: Stage): Play {
     size = new T.Vector3();
   bubbles.frustumCulled = false;
   k.root.add(bubbles);
-  const skin = k.ghost(0xffd9a0, 1.9),
-    hands = [false, true].map((right) => {
-      const h = k.arm({ skin, right });
-      c.add(h.root);
-      return h;
-    });
-  // Quem passa sem olhar, e quem para.
-  const walkers = [MAYA, GUARD, MAYA].map((look) => k.person(look, [0, 0, -3]));
-  const kai = k.person({ ...KAI, open: true }, [0, 0, -9]);
-  const torch = k.glow(0xf4fbff);
-  k.put(
-    k.ball,
-    torch,
-    [0, -0.1, 0.085],
-    [0.024, 0.024, 0.008],
-    undefined,
-    kai.arms[1].hand,
-  );
-  k.rod(dark, [0, -0.1, 0.01], 0.019, 0.13, [Math.PI / 2, 0, 0], kai.arms[1].hand);
-  k.rod(dark, [0, -0.1, 0.07], 0.028, 0.03, [Math.PI / 2, 0, 0], kai.arms[1].hand);
-  const flare = k.halo(0xdff0ff, 2.6, kai.arms[1].hand, [0, -0.1, 0.09]),
+  const hands = [false, true].map((right) => {
+    const h = k.arm({ who: "first", right, shade: 0.85 });
+    c.add(h.root);
+    return h;
+  });
+  // Quem passa sem olhar, e quem para. Vão pelo corredor, entre os tanques: ou
+  // vêm da porta e passam ao lado do meu, ou saem dali e somem na porta.
+  const walkers = [
+    { who: "maya", from: 7.5, line: trail([-0.42, -10.6], [-0.42, -4], [-0.5, -2.2], [-1, -0.75], [-1.75, 0.9]) },
+    { who: "guard", from: 9, line: trail([1.75, 0.9], [1, -0.85], [0.5, -2.4], [0.42, -4.4], [0.42, -10.6]) },
+    { who: "maya", from: 10.6, line: trail([-1.75, 0.9], [-1, -0.75], [-0.5, -2.2], [-0.42, -4], [-0.42, -10.6]) },
+  ].map(({ who, ...way }) => ({
+    ...way,
+    body: k.person({ who: who as "maya" | "guard" }, [0, 0, -3]),
+  }));
+  const kai = k.person({ who: "kai" }, [0, 0, -5]),
+    path = trail([0, -4.9], [0, -1.2]);
+  const flare = torch(k, kai, 1, 2.6),
     held = new T.Vector3();
   const hits = [8, 8.7, 9.4, 10.4, 11.6],
     TOUCH: Vec = [-0.17, 1.5, -0.68],
@@ -747,11 +873,17 @@ function tank(s: Stage): Play {
       calm ? 0 : 0.045 * Math.sin(t * 0.8) + 0.03 * jolt,
     );
     others.forEach((p, i) => {
-      // Peito sobe em falso; as mãos tateiam o vidro.
+      // Peito sobe em falso; as mãos tateiam o vidro e as pernas pendem.
       const gasp = Math.max(0, Math.sin(t * 1.5 + i * 1.9));
-      p.torso.scale.set(1 + 0.05 * gasp, 1 + 0.025 * gasp, 1 + 0.14 * gasp);
-      p.head.rotation.x = -0.35 * gasp + 0.1;
-      p.head.rotation.z = 0.12 * Math.sin(t * 0.7 + i);
+      p.breathe(1 + 0.03 * gasp, 1 + 0.015 * gasp, 1 + 0.09 * gasp);
+      p.head.rotation.x = 0.16 - 0.2 * gasp;
+      p.head.rotation.z = 0.07 * Math.sin(t * 0.7 + i);
+      p.legs.forEach(({ thigh, shin, foot }, n) => {
+        const kick = Math.sin(t * 0.8 + i * 1.7 + n * 2.4);
+        thigh.rotation.x = -0.2 - 0.12 * n + 0.07 * kick;
+        shin.rotation.x = 0.42 + 0.14 * n - 0.1 * kick;
+        foot.rotation.x = 0.62;
+      });
       // Uns apoiam as mãos no vidro, outros boiam largados.
       if (i % 3 === 0) {
         // Mãos na própria garganta.
@@ -760,17 +892,17 @@ function tank(s: Stage): Play {
       } else if (i % 3 === 2) {
         p.reach(0, 0.35 + 0.1 * Math.sin(t * 0.8), 0.35, 0.5);
         p.reach(1, 0.2 + 0.1 * Math.sin(t * 0.9), 0.3, 0.7);
-        p.torso.rotation.x = 0.25;
+        p.torso.rotation.x = 0.12;
       } else {
         p.reach(0, 1.15 + 0.1 * Math.sin(t + i), 0.16, 0.75);
         p.reach(1, 0.95 + 0.1 * Math.sin(t * 1.2 + i), 0.2, 1.05);
       }
-      p.root.position.y = 0.3 + 0.03 * Math.sin(t * 0.9 + i * 2);
+      p.root.position.y = 0.36 + 0.03 * Math.sin(t * 0.9 + i * 2);
     });
     seeds.forEach(([x, y, z, v], i) => {
-      const yy = 0.5 + ((y + t * v) % 2);
+      const yy = 0.4 + ((y + t * v) % 2);
       // Achata e estica enquanto sobe, sempre de frente para quem olha.
-      const r = 0.003 + 0.0016 * ((i * 7) % 5),
+      const r = (0.003 + 0.0016 * ((i * 7) % 5)) * (i < mine ? 1 : 1.7),
         wobble = calm ? 0 : 0.12 * Math.sin(t * 7 + i * 2.3);
       place.compose(
         spot.set(x + Math.sin(t * 2 + i) * 0.012, yy, z),
@@ -821,20 +953,22 @@ function tank(s: Stage): Play {
           0.25 * i * ease(t, hits[i + 2], hits[i + 2] + 0.05),
       );
     });
-    // Meses em segundos: vultos atravessam entre um lampejo e outro.
-    walkers.forEach((w, i) => {
-      const go = (t - 7.6 - i * 1.55) / 1.5;
-      w.root.visible = go > 0 && go < 1;
-      w.root.position.set(mix(-2, 2, i % 2 ? 1 - go : go), 0, -2.5 - i * 0.5);
-      w.root.rotation.y = (i % 2 ? -1 : 1) * (Math.PI / 2);
-      w.walk(t * 9);
+    // Meses em segundos: passam pelo corredor entre um lampejo e outro.
+    walkers.forEach(({ body, line, from }) => {
+      const k = (t - from) / 3.4;
+      body.root.visible = k > 0 && k < 1;
+      if (!body.root.visible) return;
+      tread(body, line, k * line.getLength());
+      [0, 1].forEach((i) =>
+        body.reach(i, 0.3 * body.legs[1 - i].thigh.rotation.x * -1, 0.02, 0.3),
+      );
     });
-    const come = ease(t, 13.2, 16.1);
+    // Kai acende a lanterna no escuro e vem até o vidro.
     kai.root.visible = t > 12.9;
-    kai.root.position.z = mix(-8.6, -1.2, come);
-    flare.material.opacity = 1 - 0.93 * ease(t, 14.6, 16);
-    kai.walk(come * 17, 1 - ease(t, 15.4, 16.1));
-    kai.reach(1, 0.7, 0.1, 0.9);
+    tread(kai, path, WALK.rescue(t));
+    if (t > 15.3) kai.walk(STEP * WALK.rescue(t), 1 - ease(t, 15.5, 16.1));
+    flare.material.opacity = ease(t, 13, 13.15) * (1 - 0.93 * ease(t, 14.6, 16));
+    shine(kai, 1);
     kai.reach(0, 0.2, 0.02, 0.6);
     // As duas palmas se encontram no mesmo ponto, uma de cada lado do vidro.
     kai.palm(0, contact, meet);
@@ -847,16 +981,22 @@ function tank(s: Stage): Play {
           : 1,
       night = ease(t, 12.4, 13);
     s.scene.fog!.color.setHex(0x061412);
-    ambient.intensity = (0.4 - 0.25 * night) * strobe + 0.12 * beat;
+    lamp.color.setHex(0xffffff).multiplyScalar(mix(0.95, 0.32, night) * strobe);
+    ambient.intensity = (0.5 - 0.28 * night) * strobe + 0.1 * beat;
     light(
       key,
       0xe9f7ff,
-      60 * ease(t, 13, 13.6),
+      60 * ease(t, 13, 13.15),
       flare.getWorldPosition(held).add(ahead).toArray(),
       [0, 1.35, 0],
     );
-    light(fill, 0xffcf8a, 1.2 + 2.6 * meet + 2.4 * beat, [0.12, 1.5, -0.45]);
-    light(rim, 0x58d6c6, (13 - 9 * night) * strobe, [0, 2.9, -3]);
+    // No fim a luz fica entre os dois vidros: mostra o rosto dela e as palmas.
+    light(fill, 0xa8ece0, 0.55 + 1.5 * meet + 0.9 * beat, [
+      mix(0.12, 0.3, meet),
+      mix(1.62, 1.74, meet),
+      mix(-0.36, -0.62, meet),
+    ]);
+    light(rim, 0x9be9dc, (19 - 13 * night) * strobe, [0, 2.45, -2.7]);
     return { black: Math.max(1 - ease(t, 0, 1), ease(t, 18.5, 18.95)) };
   };
 }
@@ -875,24 +1015,23 @@ function triage(s: Stage): Play {
           r() < 0.6 ? "rgba(20,30,30,0.1)" : "rgba(255,255,255,0.08)";
         p.fillRect(r() * 256, r() * 256, 3 + r() * 7, 40 + r() * 90);
       }
-      p.fillStyle = "rgba(92,16,14,0.5)";
-      for (let i = 0; i < 9; i++) {
-        p.beginPath();
-        p.ellipse(
-          110 + r() * 60,
-          90 + r() * 60,
-          4 + r() * 16,
-          3 + r() * 12,
-          r() * 3,
-          0,
-          7,
-        );
-        p.fill();
+      // Manchas velhas: escuras no meio, sumindo na borda.
+      for (let i = 0; i < 12; i++) {
+        const x = 40 + r() * 176,
+          y = 40 + r() * 176,
+          q = 5 + r() * 15,
+          g = p.createRadialGradient(x, y, 0, x, y, q);
+        g.addColorStop(0, "rgba(58,17,12,0.5)");
+        g.addColorStop(0.7, "rgba(66,24,16,0.34)");
+        g.addColorStop(1, "rgba(66,24,16,0)");
+        p.fillStyle = g;
+        p.fillRect(x - q, y - q, q * 2, q * 2);
       }
     }),
     linen = k.mat(0xffffff, sheetTex);
   // Seis leitos, a mesma mulher em todos.
-  const ward = k.group(),
+  const quilt = shroud(TUCKED.bed.cover),
+    ward = k.group(),
     beds = Array.from({ length: 6 }, (_, i) => {
       const side = i % 2 ? 1 : -1,
         z = -2.3 - Math.floor(i / 2) * 2,
@@ -901,7 +1040,7 @@ function triage(s: Stage): Play {
       const frame = k.group(bed);
       k.box(steel, [0, 0.62, 0], [0.86, 0.06, 2], undefined, frame);
       k.box(linen, [0, 0.7, 0], [0.8, 0.12, 1.94], undefined, frame);
-      k.box(linen, [0, 0.79, -0.72], [0.5, 0.1, 0.32], undefined, frame);
+      k.put(k.ball, linen, [0, 0.765, -0.72], [0.3, 0.062, 0.19], undefined, frame);
       for (const [x, zz] of [
         [-0.38, -0.92],
         [0.38, -0.92],
@@ -911,63 +1050,19 @@ function triage(s: Stage): Play {
         k.rod(steel, [x, 0.32, zz], 0.022, 0.64, undefined, frame);
       k.box(steel, [0, 0.95, -0.98], [0.86, 0.5, 0.03], undefined, frame);
       bake(frame);
-      // Lençol até o pescoço: ombros, peito, joelhos e a ponta dos pés.
-      const body = k.put(
-        loft(
-          [
-            [0.45, 0.08, 0.03],
-            [0.43, 0.18, 0.07],
-            [0.37, 0.25, 0.115],
-            [0.16, 0.25, 0.135],
-            [-0.1, 0.205, 0.105],
-            [-0.35, 0.2, 0.115],
-            [-0.66, 0.165, 0.08],
-            [-0.82, 0.15, 0.125],
-            [-0.89, 0.12, 0.1],
-            [-0.91, 0.06, 0.02],
-          ],
-          28,
-        ).rotateX(-Math.PI / 2),
-        linen,
-        [0, 0.765, 0],
-        undefined,
-        undefined,
-        bed,
-      );
-      const neck = k.put(
-        loft([
-          [-0.03, 0.052, 0.05],
-          [0.3, 0.043, 0.044],
-          [0.75, 0.042, 0.045],
-          [1.1, 0.045, 0.05],
-        ]),
-        k.skinMat(0xa8968c),
-        [0, 0.835, -0.42],
-        undefined,
-        undefined,
-        bed,
-      );
-      const head = k.group(bed, [0, 0.93, -0.66]),
-        rest = new T.Quaternion().setFromAxisAngle(
-          new T.Vector3(1, 0, 0),
-          -Math.PI / 2,
-        );
-      const make = (shut: boolean) => {
-        const m = k.personParts({
-            ...GOWN,
-            shut,
-            skin: 0xa8968c,
-            hair: 0x3a2352,
-            cut: KAI.cut,
-            glow: shut ? undefined : "both",
-            eyes: 0xb9cfd2,
-          }),
-          g = k.group(head);
-        k.put(m.skull, m.face, undefined, undefined, undefined, g);
-        k.put(m.wig!, m.hair, undefined, undefined, undefined, g);
-        return g;
+      // Deitada de corpo inteiro: pés para o corredor, coberta até a cintura.
+      const make = (who: "sleeper" | "waker") => {
+        const p = k.person({ who, pallor: 0xc9beb8, curl: 0.22 }, [0, 0.855, 0.88]);
+        p.root.rotation.x = -Math.PI / 2;
+        TUCKED.bed.tuck(p, i);
+        bed.add(p.root);
+        return p;
       };
-      return { bed, body, neck, head, rest, asleep: make(true), awake: make(false) };
+      const asleep = make("sleeper"),
+        cover = k.put(quilt, linen, undefined, undefined, undefined, bed);
+      cover.position.copy(asleep.root.position);
+      cover.rotation.copy(asleep.root.rotation);
+      return { bed, cover, asleep, awake: make("waker") };
     });
   // Laudo na prancheta.
   const paper = k.paint(384, 512, (p) => {
@@ -1006,19 +1101,30 @@ function triage(s: Stage): Play {
     board,
   );
   k.box(steel, [0, 0.15, 0.01], [0.09, 0.025, 0.012], undefined, board);
-  const coat = k.mat(0xaab0ac),
-    look = {
-      glove: "full" as const,
-      gloveColor: 0x2c211a,
-      sleeve: { mat: coat, from: 0.05, wide: 1.15 },
-    },
-    left = k.arm(look),
-    right = k.arm({ ...look, right: true });
+  const left = k.arm({ who: "maya" }),
+    right = k.arm({ who: "maya", right: true });
   c.add(left.root, right.root);
-  // Canal de manutenção, longe da enfermaria.
+  left.curl(...CLIP.curl);
+  left.root.updateMatrixWorld(true);
+  const clasp = pinched(
+      left.root.worldToLocal(left.press.getWorldPosition(new T.Vector3())),
+      CLIP,
+    ),
+    carry = new T.Matrix4();
+  // Canal de manutenção, longe da enfermaria: um vão na parede, rente ao chão,
+  // onde cabe uma pessoa deitada.
   const duct = k.group(undefined, [30, 0, 0]);
-  const shell = k.mat(0xffffff, k.metal("#4a3f39", 14));
-  k.box(shell, [0, 1.2, -1.75], [4, 2.6, 0.1], undefined, duct);
+  const shell = k.mat(0xffffff, k.metal("#4a3f39", 14)),
+    pit = k.mat(0x2a2422),
+    GAP = { left: -0.56, right: 0.5, low: 0.17, high: 0.76 };
+  const { left: gl, right: gr, low: gy, high: gh } = GAP;
+  for (const [x0, x1, y0, y1] of [
+    [-2, gl, 0, 2.5],
+    [gr, 2, 0, 2.5],
+    [gl, gr, 0, gy],
+    [gl, gr, gh, 2.5],
+  ])
+    k.box(shell, [(x0 + x1) / 2, (y0 + y1) / 2, -1.75], [x1 - x0, y1 - y0, 0.1], undefined, duct);
   k.box(shell, [0, 2.4, -0.4], [4, 0.1, 3], undefined, duct);
   k.box(shell, [0, 0, -0.4], [4, 0.06, 3], undefined, duct);
   k.box(shell, [2, 1.2, 0], [0.1, 2.6, 9], undefined, duct);
@@ -1029,7 +1135,6 @@ function triage(s: Stage): Play {
   for (const [y, r] of [
     [2.05, 0.09],
     [1.86, 0.05],
-    [0.24, 0.07],
   ])
     k.pipe(
       steel,
@@ -1041,53 +1146,71 @@ function triage(s: Stage): Play {
       r,
       duct,
     );
-  const pit = k.mat(0x050505);
-  k.box(pit, [0, 1.05, -1.69], [0.62, 0.5, 0.012], undefined, duct);
+  // Por dentro o canal segue para a direita, com as pernas dela.
+  k.box(pit, [0.45, gy + 0.02, -2.1], [2.1, 0.04, 0.72], undefined, duct);
+  k.box(pit, [0.45, gh + 0.02, -2.1], [2.1, 0.04, 0.72], undefined, duct);
+  k.box(pit, [0.45, 0.46, -2.44], [2.1, 0.64, 0.04], undefined, duct);
+  k.box(pit, [gl - 0.02, 0.46, -2.1], [0.04, 0.64, 0.72], undefined, duct);
   for (const [x, y, w, h] of [
-    [0, 1.32, 0.7, 0.05],
-    [0, 0.78, 0.7, 0.05],
-    [-0.33, 1.05, 0.05, 0.56],
-    [0.33, 1.05, 0.05, 0.56],
+    [(gl + gr) / 2, gh + 0.02, gr - gl + 0.1, 0.05],
+    [(gl + gr) / 2, gy - 0.02, gr - gl + 0.1, 0.05],
+    [gl - 0.025, 0.465, 0.05, 0.64],
   ])
-    // Moldura funda: o nicho tem onde a cápsula se apoiar.
-    k.box(steel, [x, y, -1.62], [w, h, 0.15], undefined, duct);
-  const hatch = k.group(duct, [0.33, 1.05, -1.53]);
-  k.box(shell, [-0.32, 0, 0], [0.62, 0.52, 0.03], undefined, hatch);
-  for (let i = 0; i < 5; i++)
+    k.box(steel, [x, y, -1.69], [w, h, 0.05], undefined, duct);
+  for (const y of [gy - 0.055, gh + 0.055])
+    k.box(dark, [0.6, y, -1.675], [2.3, 0.022, 0.03], undefined, duct);
+  // A cópia que ela tirou da triagem, enrolada no mesmo lençol.
+  const stray = (["sleeper", "waker"] as const).map((who) => {
+      const p = k.person({ who, pallor: 0xd8ccc4, curl: 0.3 }, [1.3, 0.3, -2.08]);
+      p.root.rotation.set(-Math.PI / 2, 0, Math.PI / 2);
+      TUCKED.duct.tuck(p);
+      duct.add(p.root);
+      return p;
+    }),
+    wrap = k.put(
+      shroud(TUCKED.duct.cover),
+      linen,
+      [1.3, 0.3, -2.08],
+      undefined,
+      [-Math.PI / 2, 0, Math.PI / 2],
+      duct,
+    );
+  k.put(k.ball, linen, [-0.29, 0.205, -2.08], [0.15, 0.045, 0.2], undefined, duct);
+  // Grade de correr: ela puxa pelo puxador, da direita para a esquerda.
+  const hatch = k.group(duct, [0, 0, -1.655]),
+    wideness = gr - gl + 0.03;
+  for (const y of [gy + 0.01, gh - 0.01])
+    k.box(steel, [wideness / 2, y, 0], [wideness, 0.045, 0.02], undefined, hatch);
+  for (const x of [0.022, wideness - 0.022])
+    k.box(steel, [x, 0.465, 0], [0.044, 0.6, 0.02], undefined, hatch);
+  for (let i = 0; i < 9; i++)
     k.box(
       dark,
-      [-0.32, 0.14 - i * 0.07, 0.018],
-      [0.42, 0.022, 0.006],
-      undefined,
+      [wideness / 2, gy + 0.062 + i * 0.058, 0],
+      [wideness - 0.05, 0.034, 0.008],
+      [0.55, 0, 0],
       hatch,
     );
-  const flask = k.group(duct);
-  k.put(
-    k.round,
-    k.mat(0xffb347, null, 0xc06a10),
-    undefined,
-    [0.048, 0.17, 0.048],
-    undefined,
-    flask,
+  bake(hatch);
+  k.pipe(
+    steel,
+    [
+      [0.022, 0.36, 0.008],
+      [0.022, 0.375, 0.05],
+      [0.022, 0.465, 0.056],
+      [0.022, 0.555, 0.05],
+      [0.022, 0.57, 0.008],
+    ],
+    0.0095,
+    hatch,
+    8,
   );
-  for (const y of [-0.095, 0.095])
-    k.rod(steel, [0, y, 0], 0.053, 0.035, undefined, flask);
+  const handle = k.group(hatch, [0.022, 0.465, 0.056]);
   // Luminária do fundo: é ela que recorta os dois por trás.
   k.box(k.glow(0xb9d2dc), [-0.2, 2.34, 6.4], [0.9, 0.03, 0.16], undefined, duct);
   const guards = [0, 1].map((i) => {
-    const g = k.person({ ...GUARD, glow: "both" }, [30.2 - i * 0.9, 0, 7]);
-    g.root.rotation.y = Math.PI;
-    g.reach(1, 1.05, 0.05, 0.5);
-    k.put(
-      k.ball,
-      k.glow(0xf4fbff),
-      [0, -0.1, 0.03],
-      [0.035, 0.035, 0.035],
-      undefined,
-      g.arms[1].hand,
-    );
-    const lamp = k.halo(0xe6f2ff, 3.4, g.arms[1].hand, [0, -0.1, 0.04]);
-    return { ...g, lamp };
+    const g = k.person({ who: "guard" }, [30.2 - i * 0.9, 0, 7], Math.PI);
+    return { ...g, lamp: torch(k, g, 1, 3.4) };
   }),
     beam = new T.Vector3();
   return (t, calm) => {
@@ -1096,14 +1219,14 @@ function triage(s: Stage): Play {
     s.scene.fog!.color.setHex(0x05080a);
     if (!second) {
       const read = ease(t, 0.4, 1.2) - ease(t, 4.9, 5.8),
-        walk = ease(t, 5.2, 9.6);
+        walk = WALK.ward(t) / 2.9;
       eye(
         c,
         [
           breath(t * 0.7, calm) -
             0.45 * (ease(t, 5.8, 6.8) - ease(t, 7.6, 8.6)) +
             0.4 * ease(t, 7.8, 9),
-          1.58 + breath(t, calm) + (calm ? 0 : 0.012 * Math.sin(walk * 22)),
+          1.58 + breath(t, calm) + (calm ? 0 : gait(2.9 * walk, 0.016)),
           0.4 - 2.9 * walk,
         ],
         0.95 * (ease(t, 6.1, 6.8) - ease(t, 7.6, 8.4)) -
@@ -1114,33 +1237,45 @@ function triage(s: Stage): Play {
       board.visible = true;
       board.position.set(-0.02, mix(-0.68, -0.1, read), -0.43);
       board.rotation.set(-0.3, 0.05, 0.03);
-      left.curl(0.55, undefined, 0.2);
-      left.place([-0.18, board.position.y - 0.13, -0.38], 0.5, -0.35, -0.7);
-      right.curl(0.7, 0.05, 0.6);
-      right.place(
-        [0.17, board.position.y - 0.13 + 0.1 * ease(t, 2.4, 3), -0.33],
-        0.35,
-        0.35,
-        0.2,
-      );
+      board.updateMatrix();
+      left.curl(...CLIP.curl);
+      carry.multiplyMatrices(board.matrix, clasp);
+      carry.decompose(left.root.position, left.root.quaternion, local);
+      // O dedo corre por baixo do que alguém escreveu em vermelho.
+      const line = ease(t, 2.5, 3.9),
+        rest = 1 - ease(t, 1.7, 2.4) + ease(t, 4.4, 4.9);
+      local
+        .set(mix(-0.005, 0.088, line) + 0.05 * rest, -0.052 - 0.11 * rest, 0.008 + 0.05 * rest)
+        .applyMatrix4(board.matrix);
+      right.curl(0.74, 0.12, 0.6);
+      right.touch([right.point], local.toArray(), 0.42, 0.62, 0.25);
       beds.forEach((b, i) => {
         // Acordam na ordem em que ela passa, e viram o rosto para ela.
         const at = [6.4, 7.2, 7.9, 8.3, 9, 8.8][i],
           on = ease(t, at, at + 0.7);
-        b.asleep.visible = on < 0.3;
-        b.awake.visible = !b.asleep.visible;
-        b.head.position.set(0, 0.9 + 0.13 * on, -0.62 + 0.05 * on);
-        b.head.lookAt(c.position);
-        b.head.quaternion.copy(b.rest.clone().slerp(b.head.quaternion, on));
-        b.body.scale.y = 1 + 0.07 * Math.sin(t * (1.4 + on) + i);
-        // O pescoço liga o ombro à nuca em qualquer pose.
-        nape
-          .set(0, -0.075, -0.014)
-          .applyQuaternion(b.head.quaternion)
-          .add(b.head.position)
-          .sub(b.neck.position);
-        b.neck.scale.y = nape.length();
-        b.neck.quaternion.setFromUnitVectors(UP, nape.normalize());
+        b.asleep.root.visible = on < 0.3;
+        b.awake.root.visible = !b.asleep.root.visible;
+        const air = Math.sin(t * (1.4 + on) + i);
+        for (const p of [b.asleep, b.awake]) {
+          p.torso.rotation.x = 0.1 * on;
+          p.neck.rotation.x = 0.16 + 0.3 * on;
+          p.breathe(1, 1, 1 + 0.025 * air);
+          // A mão que estava largada agarra o lençol.
+          p.grab(i % 2, 0.22 + 0.5 * on);
+        }
+        b.cover.scale.z = 1 + 0.015 * air;
+        // Do rosto para o teto ao rosto para ela, sem passar do que o pescoço dá.
+        const { neck, head } = b.awake;
+        neck.updateWorldMatrix(true, false);
+        gaze.copy(c.position);
+        neck.worldToLocal(gaze).sub(head.position);
+        const yaw = Math.atan2(gaze.x, gaze.z),
+          pitch = Math.atan2(gaze.y, Math.hypot(gaze.x, gaze.z));
+        head.rotation.set(
+          -T.MathUtils.clamp(pitch, -0.6, 0.3) * on,
+          T.MathUtils.clamp(yaw, -1, 1) * on,
+          0,
+        );
       });
       ambient.intensity = 0.34;
       const f = flicker(t * (1 + walk), calm);
@@ -1158,70 +1293,79 @@ function triage(s: Stage): Play {
       ]);
       light(rim, 0xff3a22, 5, [0, 2.5, -8]);
     } else {
-      const shut = ease(t, 13.2, 14.1),
+      const shut = ease(t, 12.9, 14.1),
         turn = ease(t, 14.7, 15.4);
       board.visible = false;
+      // Agachada na frente do vão; levanta quando ouve os passos.
       eye(
         c,
-        [30 + 0.02 + breath(t, calm), 1.24 + breath(t * 1.3, calm, 1.6), -0.92],
-        turn * 3.02,
-        -0.18 + 0.2 * turn,
+        [
+          30 - 0.12 * (1 - turn) + breath(t, calm),
+          mix(0.92, 1.24, turn) + breath(t * 1.3, calm, 1.6),
+          -1.02 + 0.1 * turn,
+        ],
+        turn * 3.02 + 0.05 * (1 - turn),
+        mix(-0.52, 0.02, turn),
         calm ? 0 : 0.06 * turn,
       );
-      // Entra pelo vão e desce até deitar no fundo do nicho.
-      const lay = ease(t, 12.2, 12.8),
-        tilt = 0.25 * (1 - lay);
-      flask.position.set(
-        0,
-        mix(0.98, 1.0, ease(t, 11.2, 12.2)) - 0.141 * lay,
-        mix(-1.33, -1.615, ease(t, 11.2, 12.3)),
-      );
-      flask.rotation.set(tilt, 0, Math.PI / 2 - tilt);
-      flask.visible = shut < 0.97;
-      // As duas mãos levam o cilindro; a direita fecha a tampa.
-      const off = ease(t, 12.8, 13.3);
-      left.curl(mix(0.42, 0.2, off), undefined, 0.4);
-      right.curl(mix(0.42, 0.1, off), undefined, 0.4);
-      // Cada palma segura uma ponta; soltam só depois que ela assentou.
-      const end = (side: number): Vec => {
-        const [x, y, z] = flask.position.toArray();
-        return seen(c, [
-          30 + x + side * 0.062 * Math.cos(tilt),
-          y - side * 0.062 * Math.sin(tilt) + 0.047,
-          z + 0.024,
-        ]);
-      };
-      const l = end(-1),
-        r = end(1);
+      // No último palmo de fresta, a que ela escondeu abre os olhos.
+      const wide = t > 13.62;
+      stray[0].root.visible = !wide && shut < 0.999;
+      stray[1].root.visible = wide && shut < 0.999;
+      wrap.visible = shut < 0.999;
+      stray.forEach((p) => {
+        p.head.rotation.set(-0.12, -0.72 - 0.12 * ease(t, 13.62, 13.8), 0);
+        p.breathe(1, 1, 1 + 0.03 * Math.sin(t * 2));
+      });
+      wrap.scale.z = 1 + 0.02 * Math.sin(t * 2);
+      hatch.position.x = mix(gr + 0.02, gl - 0.015, shut);
+      // Primeiro ela ajeita o lençol no ombro da outra; depois fecha a grade.
+      const tuck = ease(t, 10.5, 11.2),
+        tug = 0.05 * Math.sin(ease(t, 11.3, 12.1) * Math.PI),
+        off = ease(t, 12.1, 12.7),
+        push = ease(t, 12.2, 12.8);
+      left.curl(mix(0.54, 0.25, off), undefined, 0.52);
+      const edge = seen(c, [30.04 - tug, 0.4, -1.9]);
       left.touch(
-        [left.pad],
-        [l[0] - 0.08 * off, l[1] - 0.6 * ease(t, 13, 13.6), l[2] + 0.22 * off],
+        [left.point, left.press],
+        [edge[0], edge[1] - 0.45 * (1 - tuck) - 0.55 * off, edge[2] + 0.25 * off],
+        0.42,
+        -0.3,
         0.3,
-        -0.35,
-        0.5,
       );
-      // A direita empurra a tampa pela borda, do lado de fora, até fechar.
-      hatch.rotation.y = -2.1 * (1 - shut);
       hatch.updateWorldMatrix(true, false);
-      const edge = seen(
-          c,
-          hatch.localToWorld(new T.Vector3(-0.5, -0.1, 0.02)).toArray(),
+      handle.getWorldPosition(local);
+      const bar = seen(c, local.toArray()),
+        fold = seen(c, [30.3 - tug, 0.43, -1.88]),
+        rest = blend(
+          [fold[0], fold[1] - 0.45 * (1 - tuck), fold[2]],
+          [bar[0] + 0.07, bar[1] + 0.02, bar[2] + 0.1],
+          push,
         ),
-        reach = ease(t, 12.9, 13.3),
-        at = blend(r, edge, reach);
-      right.touch(
-        [right.pad],
-        [at[0], at[1] - 0.6 * ease(t, 14.15, 14.7), at[2]],
-        mix(0.3, 1.0, reach),
-        mix(0.35, 0.15, reach),
-        -0.5 * (1 - reach),
+        hold = ease(t, 12.7, 12.9),
+        gone = ease(t, 14.15, 14.6);
+      // Em volta do puxador, que é uma barra em pé: polegar para cima.
+      right.curl(
+        mix(0.5, FIST.thin.curl, hold),
+        undefined,
+        mix(0.45, FIST.thin.thumb, hold),
       );
-      const gain = ease(t, 14.9, 17.9);
+      right.touch(
+        [right.grip],
+        [
+          mix(rest[0], bar[0], hold),
+          mix(rest[1], bar[1], hold) - 0.6 * gone,
+          mix(rest[2], bar[2], hold) + 0.1 * gone,
+        ],
+        mix(0.42, 0.3, push),
+        mix(0.3, 0.42, push),
+        mix(-0.3, -1.42, push),
+      );
       guards.forEach((g, i) => {
-        g.root.position.z = 7.4 - gain * 5 + i * 0.8;
-        g.walk(t * 6 + i, 0.8);
+        g.root.position.z = 7.4 - WALK.guards(t) + i * 0.8;
+        g.walk(WALK.guards(t) * STEP + i * Math.PI, ease(t, 14.8, 15.1));
         // O facho procura de um lado para o outro.
-        g.reach(1, 1.05 + 0.05 * Math.sin(t * 2 + i), 0.05, 0.5);
+        shine(g, 1, 0.05 * Math.sin(t * 2 + i));
         g.head.rotation.y = 0.12 * Math.sin(t * 1.7 + i * 2);
       });
       ambient.intensity = 0.2;
@@ -1233,11 +1377,7 @@ function triage(s: Stage): Play {
         [29.9, 1.25, -0.8],
       );
       if (turn < 0.05)
-        light(fill, 0xffa93a, 2.1 * (1 - shut) + 0.05, [
-          30,
-          flask.position.y + 0.08,
-          flask.position.z + 0.16,
-        ]);
+        light(fill, 0xd6ece6, 1.5 - 0.5 * shut, [29.92, 0.98, -1.28]);
       else
         light(fill, 0xb9d2dc, 16 * turn, [29.8, 2.2, 6.4]);
       light(rim, 0xff3020, (5 + 2 * Math.sin(t * 5)) * (1 - 0.6 * turn), [
@@ -1303,7 +1443,11 @@ function mirror(s: Stage): Play {
   k.box(dark, [0, 2.85, -11.5], [3.4, 0.4, 0.3]);
   k.box(k.glow(0xdfeeff), [0, 1.4, -14.5], [2.2, 2.6, 0.05]);
   const squad = [0, 1, 2].map((i) =>
-    k.person(GUARD, [[-0.42, 0.45, 0][i], 0, -2.6 - i * 1.0], Math.PI),
+    k.person(
+      { who: "guard", curl: 0.8 },
+      [[-0.42, 0.45, 0][i], 0, -2.6 - i * 1.0],
+      Math.PI,
+    ),
   );
   // Vidro escuro na parede direita: o reflexo mora atrás dele.
   const M: Vec = [1.7, 1.45, -4.55];
@@ -1328,10 +1472,13 @@ function mirror(s: Stage): Play {
   k.box(steel, [2.1, 2.72, 0], [0.16, 0.12, 2.8], undefined, nook);
   k.box(lamp, [1.98, 2.6, 0], [0.06, 0.05, 0.7], undefined, nook);
   const twin = k.person(
-    { ...KAI, open: true },
+    { who: "kai" },
     [M[0] + 0.9, 0, M[2]],
     -Math.PI / 2,
   );
+  // Espelho troca os lados: o olho de vidro, que é o esquerdo dela, aparece à
+  // esquerda da tela, e a mão que encosta na minha direita é a direita.
+  twin.root.scale.x = -1;
   const shards = k.paint(512, 512, (p, r) => {
     p.clearRect(0, 0, 512, 512);
     p.strokeStyle = "rgba(220,242,250,0.7)";
@@ -1378,12 +1525,7 @@ function mirror(s: Stage): Play {
     undefined,
     [0, -Math.PI / 2, 0],
   );
-  const sleeve = k.mat(0x181b23),
-    look = {
-      glove: "half" as const,
-      sleeve: { mat: sleeve, from: 0.06, wide: 1.05 },
-    },
-    right = k.arm({ ...look, right: true });
+  const right = k.arm({ who: "kai", right: true });
   c.add(right.root);
   /** Gesto dela em um instante: 0 punho no alto, 1 palma no vidro. */
   const gesture = (t: number) => ({
@@ -1391,11 +1533,11 @@ function mirror(s: Stage): Play {
     touch: ease(t, 13, 13.6),
   });
   return (t, calm) => {
-    const run = ease(t, 0, 2.1),
+    const run = WALK.chase(t) / 2.9,
       turn = ease(t, 8.6, 9.7),
       close = ease(t, 9.4, 11.6);
-    const z = mix(1.6, -1.3, run) - 3.25 * ease(t, 6, 9.4),
-      bob = calm ? 0 : 0.02 * Math.sin(t * 12.4) * (1 - ease(t, 1.7, 2.1));
+    const z = mix(1.6, -1.3, run) - WALK.cross(t),
+      bob = calm ? 0 : gait(WALK.chase(t), 0.03) + gait(WALK.cross(t), 0.018);
     eye(
       c,
       [
@@ -1438,11 +1580,11 @@ function mirror(s: Stage): Play {
       );
     }
     // A equipe para com o punho dela e volta a andar com a voz do rádio.
-    const go = ease(t, 6.2, 10.5);
+    const go = 1.9 * pace(t, 0, 2.2) + 9 * pace(t, 6.2, 10.5);
     squad.forEach((p, i) => {
       const stop = 1 - ease(t, 1.9 + i * 0.12, 2.3 + i * 0.12);
-      p.root.position.z = -2.6 - i - 1.9 * ease(t, 0, 2.2) - 9 * go;
-      p.walk(t * 9 + i * 2, Math.max(stop, ease(t, 6.2, 6.6)));
+      p.root.position.z = -2.6 - i - go;
+      p.walk(go * STEP + i * 2, Math.max(stop, ease(t, 6.2, 6.6)));
       p.reach(0, 0.9, 0.05, 0.9);
       p.reach(1, 1, 0.05, 0.8);
       p.head.rotation.y =
@@ -1458,16 +1600,16 @@ function mirror(s: Stage): Play {
       M[0] + mix(0.95, 0.4, ease(t, 11, 13)) - 0.06 * ease(t, 15, 15.3);
     const slam = ease(t, 15.1, 15.4);
     twin.reach(
-      1,
+      0,
       0.1 + 1.5 * ahead.touch,
       0.06,
       0.2 + 0.75 * ahead.touch,
       0.02,
     );
-    twin.reach(0, 0.08 + 1.5 * slam, 0.05, 0.2 + 0.75 * slam, 0.05);
+    twin.reach(1, 0.08 + 1.5 * slam, 0.05, 0.2 + 0.75 * slam, 0.05);
     // A palma dela já espera, do outro lado do vidro, onde a minha vai tocar.
-    twin.palm(1, mine.set(PANE + 0.03, 1.5, c.position.z + 0.2), ahead.touch);
-    twin.palm(0, mine.set(PANE + 0.03, 1.5, CRACK), slam);
+    twin.palm(0, mine.set(PANE + 0.03, 1.5, c.position.z + 0.2), ahead.touch);
+    twin.palm(1, mine.set(PANE + 0.03, 1.5, CRACK), slam);
     twin.head.rotation.x = 0.1 - 0.05 * ahead.touch;
     twin.head.rotation.z = 0.28 * ease(t, 13.8, 14.6);
     broken.visible = t > 15.4;
@@ -1498,6 +1640,80 @@ function mirror(s: Stage): Play {
 }
 
 // -------------------------------------------------------- 05 · Olho de vidro
+/**
+ * Como ela segura a própria placa: o polegar na face da frente e a lateral do
+ * indicador dobrado atrás. Medido no modelo da mão: `face` é a normal da placa
+ * no espaço da mão, `front` a distância até a face da frente, `at` o ponto da
+ * placa embaixo do polegar e `lean` o ângulo dos dedos com a altura dela.
+ */
+export const PINCH = {
+  size: 0.052,
+  /** Faces de trás e da frente da placa, em unidades dela. */
+  back: -0.03,
+  front: 0.08,
+  curl: [0.86, 0.78, 0.32] as const,
+  face: [1, -0.05, 0] as Vec,
+  depth: 0.0441,
+  at: [-0.28, -0.6] as const,
+  lean: 0.36,
+};
+/**
+ * O estilete na mão direita, como uma caneta: cabo entre o polegar e a lateral
+ * do indicador, saindo por cima da mão. Medido no mesmo modelo.
+ */
+export const BLADE = {
+  /** Espessura, altura, quanto o cabo passa do polegar e quanto sobra atrás. */
+  thick: 0.0105,
+  tall: 0.015,
+  ahead: 0.02,
+  behind: 0.096,
+  curl: [0.82, 0.58, 0.2] as const,
+  face: [-1, -0.25, 0] as Vec,
+  tilt: 0.96,
+  shift: 0.004,
+  depth: 0.0561,
+};
+/** Do estilete (lâmina em -Z, face larga em X) para a mão direita. */
+export function wielded(press: T.Vector3) {
+  const { face, tilt, shift, depth, thick } = BLADE,
+    n = new T.Vector3(...face).normalize(),
+    u = new T.Vector3(0, -Math.sin(tilt), -Math.cos(tilt));
+  u.addScaledVector(n, -u.dot(n)).normalize();
+  const z = u.clone().negate(),
+    y = new T.Vector3().crossVectors(z, n),
+    at = press
+      .clone()
+      .addScaledVector(n, depth - thick / 2 - press.dot(n))
+      .addScaledVector(new T.Vector3().crossVectors(u, n), shift);
+  return new T.Matrix4().makeBasis(n, y, z).setPosition(at);
+}
+/** Maya segura a prancheta pela borda esquerda, do mesmo jeito; medidas em metros. */
+export const CLIP = {
+  size: 1,
+  back: -0.004,
+  front: 0.0058,
+  curl: [0.7, 0.6, 0.28] as const,
+  face: [1, 0, 0.2] as Vec,
+  depth: 0.0253,
+  at: [-0.0955, -0.06] as const,
+  lean: 0.785,
+};
+/** Do que está na pinça para a mão que segura: vale para qualquer pose dele. */
+export function pinched(press: T.Vector3, how: typeof PINCH | typeof CLIP = PINCH) {
+  const { size, front, face, depth, at, lean } = how,
+    n = new T.Vector3(...face).normalize(),
+    f = new T.Vector3(0, 0, -1).addScaledVector(n, n.z).normalize(),
+    side = new T.Vector3().crossVectors(f, n),
+    x = f.clone().multiplyScalar(Math.sin(lean)).addScaledVector(side, Math.cos(lean)),
+    y = f.clone().multiplyScalar(Math.cos(lean)).addScaledVector(side, -Math.sin(lean)),
+    // Base da placa vista da mão; a inversa leva a mão até a placa.
+    basis = new T.Matrix4().makeBasis(x, y, n),
+    on = press.clone().addScaledVector(n, depth - press.dot(n));
+  return new T.Matrix4()
+    .makeTranslation(at[0] * size, at[1] * size, front * size)
+    .multiply(basis.invert())
+    .multiply(new T.Matrix4().makeTranslation(-on.x, -on.y, -on.z));
+}
 function tags(s: Stage): Play {
   const { kit: k, camera: c, ambient, key, fill, rim } = s;
   room(k, 6, 3.2, 2.5, -3.4, { wall: "#2c3337", floor: "#1f2527", seed: 23 });
@@ -1529,7 +1745,7 @@ function tags(s: Stage): Play {
     bead = k.mat(0x9da3a4);
   const tag = (n: number) =>
     k.paint(256, 400, (p, r) => {
-      p.fillStyle = "#5d6467";
+      p.fillStyle = "#4c5356";
       p.fillRect(0, 0, 256, 400);
       for (let i = 0; i < 90; i++) {
         p.strokeStyle =
@@ -1549,15 +1765,23 @@ function tags(s: Stage): Play {
       p.font = "bold 36px monospace";
       p.fillText("K-09", 128, 222);
       p.fillText(n ? "SESSÃO 0" + n : "AETHER", 128, 268);
+      // O furo por onde passa a argola.
+      p.beginPath();
+      p.arc(128, 36, 17, 0, 7);
+      p.fill();
+      p.strokeStyle = "rgba(225,235,238,0.7)";
+      p.lineWidth = 3;
+      p.stroke();
     });
-  /** Risco em diagonal, revelado por escala. */
-  const scratch = k.glow(0xe9f6f7);
+  /** Risco em diagonal, revelado por escala: sulco escuro com a borda viva. */
+  const scratch = k.glow(0x0a0d0e),
+    burr = k.glow(0xc9d6d8);
   const plate = (
     n: number,
     size: number,
     parent: T.Object3D,
-    /** No pescoço: a corrente cai pelos lados e volta para quem a usa. */
-    worn = false,
+    /** Pendurada na gaveta por um cordão; a dela tem corrente própria. */
+    hung = true,
   ) => {
     const g = k.group(parent),
       shape = new T.Shape(),
@@ -1593,44 +1817,30 @@ function tags(s: Stage): Play {
       k.box(
         scratch,
         [0.4, 0, 0],
-        [0.8, 0.026 - i * 0.004, 0.006],
+        [0.8, 0.034 - i * 0.004, 0.006],
         undefined,
         holder,
       );
+      k.box(burr, [0.4, -0.022, 0], [0.8, 0.01, 0.007], undefined, holder);
       return holder;
     });
-    for (const x of [-1, 1])
-      k.pipe(
-        bead,
-        worn
-          ? x > 0
-            ? [
-                [0, 0.66, 0.05],
-                [0.45, 0.86, 0.12],
-                [1.15, 0.2, 0.7],
-                [1.7, -1.6, 2.2],
-                [1.9, -4.6, 4.8],
-              ]
-            : // Deste lado ela passa por trás da mão que segura a placa.
-              [
-                [0, 0.66, 0.05],
-                [-0.45, 0.84, -0.1],
-                [-1.1, 0.1, -0.9],
-                [-1.7, -2, -1],
-                [-2.2, -5, -0.6],
-              ]
-          : [
-              [0, 0.66, 0.03],
-              [x * 0.065, 1.22, 0],
-              [x * 0.025, 2.4, -0.05],
-            ],
-        0.022,
-        g,
-        6,
-      );
+    if (hung)
+      for (const x of [-1, 1])
+        k.pipe(
+          bead,
+          [
+            [0, 0.66, 0.03],
+            [x * 0.065, 1.22, 0],
+            [x * 0.025, 2.4, -0.05],
+          ],
+          0.022,
+          g,
+          6,
+        );
     g.scale.setScalar(size);
     return { g, marks };
   };
+  const quilt = shroud(TUCKED.tray.cover);
   // Gaveteiro: seis ocupadas e a sétima, vazia, à espera.
   const at = (i: number): Vec =>
     i < 6
@@ -1674,73 +1884,116 @@ function tags(s: Stage): Play {
       k.box(edge, [0, bed + 0.045, -0.31], [0.2, 0.07, 0.07], undefined, face);
     bake(face);
     if (i < 6) {
-      // A cabeça cai para trás na borda: cabelo curto e roxo, igual ao dela, e
-      // os olhos fechados de ponta-cabeça.
-      const m = k.personParts({
-          ...KAI,
-          shut: true,
-          glow: undefined,
-          hair: 0x21152e,
-          skin: 0x8b837f,
-        }),
-        head = k.group(g, [0, 0.03, -0.17]);
-      k.put(m.skull, m.face, undefined, undefined, undefined, head);
-      k.put(m.wig!, m.hair, undefined, undefined, undefined, head);
-      head.rotation.set(-Math.PI / 2 + (i < 3 ? 1 : 0.75), 0, Math.PI);
-      // Lençol até o queixo: ombros, peito e pernas por baixo.
-      k.put(
-        loft(
-          [
-            [0.3, 0.3, 0.02],
-            [0.31, 0.33, 0.05],
-            [0.36, 0.36, 0.1],
-            [0.5, 0.37, 0.125],
-            [0.75, 0.36, 0.1],
-            [1.2, 0.35, 0.095],
-          ],
-          32,
-        ).rotateX(-Math.PI / 2),
-        linen,
-        [0, -0.115, 0],
-        undefined,
-        undefined,
-        g,
-      );
-      k.pipe(
-        m.skin,
-        [
-          [0, -0.05, -0.4],
-          [0, -0.03, -0.3],
-          [0, 0.0, -0.2],
-        ],
-        0.043,
-        g,
-      );
+      // Uma pessoa inteira na bandeja, de cabeça para quem abre: rosto e ombros
+      // de fora, o resto debaixo do lençol e para dentro da parede. As de cima
+      // ficam mais altas, senão a frente da gaveta esconde o rosto.
+      const p = k.person({ who: "sleeper", pallor: 0xa39b98 }, [
+        0,
+        i < 3 ? 0.075 : 0.01,
+        -1.68,
+      ]);
+      p.root.rotation.set(-Math.PI / 2, 0, Math.PI);
+      TUCKED.tray.tuck(p, i);
+      g.add(p.root);
+      const cover = k.put(quilt, linen, undefined, undefined, undefined, g);
+      cover.position.copy(p.root.position);
+      cover.rotation.copy(p.root.rotation);
     }
     const hang = i < 6 ? plate(i + 1, 0.12, g) : undefined;
     hang?.g.position.set(0.2, -0.3, 0.16);
     return { g, hang, flap };
   });
-  const own = plate(7, 0.052, c, true);
-  const sleeve = k.mat(0x181b23),
-    look = {
-      glove: "half" as const,
-      sleeve: { mat: sleeve, from: 0.06, wide: 1.05 },
-    },
-    left = k.arm(look),
-    right = k.arm({ ...look, right: true });
+  const own = plate(7, PINCH.size, c, false);
+  const ring = k.put(
+    new T.TorusGeometry(0.15, 0.022, 7, 20),
+    bead,
+    [0, 0.79, 0.02],
+    undefined,
+    [0, 1.15, 0],
+    own.g,
+  );
+  ring.castShadow = false;
+  // Corrente de bolinhas: um laço que sai da argola e pende atrás da placa. O
+  // desenho é fixo, com espaço igual entre as contas; por quadro só balança.
+  const LOOP = 0.31,
+    loop = (() => {
+      const pts: T.Vector3[] = [];
+      for (let i = 0; i <= 80; i++) {
+        const a = (i / 80) * Math.PI * 2,
+          q = (1 - Math.cos(a)) / 2;
+        pts.push(
+          new T.Vector3(
+            Math.sin(a) * 0.017 * Math.min(1, 0.25 + q * 2.4),
+            -LOOP * q,
+            -0.004 * Math.sin(a),
+          ),
+        );
+      }
+      const line = new T.CatmullRomCurve3(pts);
+      line.arcLengthDivisions = 400;
+      return line.getSpacedPoints(Math.round(line.getLength() / 0.0044)).slice(0, -1);
+    })(),
+    beads = new T.InstancedMesh(
+      k.own(new T.IcosahedronGeometry(0.0016, 1)),
+      bead,
+      loop.length,
+    ),
+    link = new T.Matrix4(),
+    hole = new T.Vector3();
+  beads.frustumCulled = false;
+  beads.castShadow = false;
+  c.add(beads);
+  // A lanterna está a um palmo das mãos.
+  const left = k.arm({ who: "kai", shade: 0.42 }),
+    right = k.arm({ who: "kai", right: true, shade: 0.42 });
   c.add(left.root, right.root);
-  // Estilete preso entre o polegar e o indicador; a origem é a pinça.
+  // Estilete entre o polegar e o indicador; a origem é embaixo do polegar.
   const knife = k.group(right.root),
-    grey = k.mat(0x23282a),
-    /** Inclinação do cabo na vista dela: para cima e para a direita. */
-    slant = new T.Quaternion().setFromUnitVectors(
-      new T.Vector3(0, 0, 1),
-      new T.Vector3(0.5, 0.16, 0.85).normalize(),
-    );
-  k.box(k.mat(0xb9c4c8), [0, 0, -0.045], [0.0025, 0.011, 0.05], undefined, knife);
-  k.box(grey, [0, 0, 0.025], [0.008, 0.012, 0.095], undefined, knife);
-  const nib = k.group(knife, [0, -0.004, -0.07]);
+    { thick, tall, ahead, behind } = BLADE;
+  k.box(
+    k.mat(0x4d1f16),
+    [0, 0, (behind - ahead) / 2],
+    [thick, tall, behind + ahead],
+    undefined,
+    knife,
+  );
+  k.box(k.mat(0x3a1a14), [thick / 2, 0, 0.04], [0.002, 0.005, 0.05], undefined, knife);
+  k.box(k.mat(0x8d979a), [0, 0, -ahead - 0.006], [0.0075, 0.0125, 0.014], undefined, knife);
+  // Lâmina de encaixe, com a ponta cortada em diagonal.
+  const cut = new T.Shape();
+  cut.moveTo(0, -0.005).lineTo(0.05, -0.005).lineTo(0.04, 0.005).lineTo(0, 0.005);
+  const steelEdge = k.put(
+    new T.ExtrudeGeometry(cut, { depth: 0.0012, bevelEnabled: false }),
+    k.mat(0x8a969b),
+    [0.0006, 0, -ahead - 0.012],
+    undefined,
+    [0, Math.PI / 2, 0],
+    knife,
+  );
+  steelEdge.castShadow = false;
+  const nib = new T.Vector3(0, -0.005, -ahead - 0.062);
+  right.curl(...BLADE.curl);
+  right.root.updateMatrixWorld(true);
+  wielded(
+    right.root.worldToLocal(right.press.getWorldPosition(new T.Vector3())),
+  ).decompose(knife.position, knife.quaternion, knife.scale);
+  knife.updateMatrix();
+  nib.applyMatrix4(knife.matrix);
+  // Como a mão fica de frente para a placa: lâmina para a esquerda e um pouco
+  // para dentro, polegar virado para ela, antebraço para baixo e para a direita.
+  const aim = (() => {
+    const z = new T.Vector3(0.86, 0.2, 0.46).normalize(),
+      x = new T.Vector3(-0.3, 0.1, 1);
+    x.addScaledVector(z, -x.dot(z)).normalize();
+    return new T.Quaternion()
+      .setFromRotationMatrix(
+        new T.Matrix4().makeBasis(x, new T.Vector3().crossVectors(z, x), z),
+      )
+      .multiply(knife.quaternion.clone().invert());
+  })();
+  left.curl(...PINCH.curl);
+  left.root.updateMatrixWorld(true);
+  const clasp = pinched(left.root.worldToLocal(left.press.getWorldPosition(new T.Vector3())));
   const T_line = new T.Matrix4(),
     ONE = new T.Vector3(1, 1, 1),
     pinA = new T.Vector3(),
@@ -1763,51 +2016,67 @@ function tags(s: Stage): Play {
     // A própria placa, riscada em três golpes.
     const cuts = [1.2, 2.2, 3.2],
       swing = Math.max(0, ...cuts.map((a) => hop(t, a - 0.1, 0.5)));
-    own.g.position.set(-0.015, 0.0 - 0.55 * lower, -0.3);
-    own.g.rotation.set(-0.1, 0.12, 0.04 + 0.03 * Math.sin(t * 1.3));
+    // O braço cansa e treme um pouco, e cada risco empurra placa e mão juntas.
+    const still = calm ? 0 : 1;
+    own.g.position.set(
+      0.002 + 0.0012 * still * Math.sin(t * 2.1) + 0.003 * swing,
+      -0.012 + 0.0015 * still * Math.sin(t * 1.3) - 0.004 * swing - 0.5 * lower,
+      -0.3 - 0.004 * swing,
+    );
+    own.g.rotation.set(
+      -0.3 - 0.05 * swing,
+      0.06,
+      0.03 + 0.02 * still * Math.sin(t * 1.3) - 0.05 * swing,
+    );
     own.marks.forEach(
       (m, i) =>
         (m.scale.x = Math.max(0.0001, ease(t, cuts[i], cuts[i] + 0.35))),
     );
-    // Polegar e indicador seguram a placa pela borda de baixo.
-    left.curl(0.7, 0.46, 0.55);
-    left.touch(
-      [left.point, left.press],
-      [-0.03, -0.04 - 0.55 * lower, -0.297],
-      0.95,
-      -0.45,
-      -0.25,
-    );
+    // A mão vai aonde a placa for: polegar na frente, indicador atrás.
+    own.g.updateMatrix();
+    T_line.compose(own.g.position, own.g.quaternion, ONE).multiply(clasp);
+    T_line.decompose(left.root.position, left.root.quaternion, pinB);
+    left.root.visible = own.g.visible = beads.visible = t < 6;
+    // A corrente pende na vertical de verdade, com o balanço dos golpes.
+    hole.set(0, 0.66, -0.12).applyMatrix4(own.g.matrix);
+    if (beads.visible) {
+      const since = Math.min(...cuts.map((a) => (t > a ? t - a : 9))),
+        swayX =
+          still *
+          (0.1 * Math.exp(-since * 1.6) * Math.sin(since * 7.4) +
+            0.02 * Math.sin(t * 1.9)) -
+          0.25 * (ease(t, 4.8, 5.1) - ease(t, 5.1, 5.6)) * still,
+        fore = Math.tan(c.rotation.x);
+      loop.forEach((p, i) => {
+        const d = -p.y,
+          far = d * (0.6 + (0.4 * d) / LOOP);
+        beads.setMatrixAt(
+          i,
+          link.makeTranslation(
+            hole.x + p.x + swayX * far,
+            hole.y + p.y,
+            hole.z + p.z + fore * d,
+          ),
+        );
+      });
+      beads.instanceMatrix.needsUpdate = true;
+    }
     const n = cuts.filter((a) => t > a - 0.3).length - 1,
       k2 = n < 0 ? 0 : ease(t, cuts[n], cuts[n] + 0.35);
     // A ponta da lâmina corre em cima do próprio risco.
-    right.curl(0.72, 0.46, 0.55);
     const line = own.marks[Math.max(0, n)];
-    own.g.updateMatrix();
     line.updateMatrix();
     const tipAt = local
       .set(0.8 * k2, 0, 0.02)
       .applyMatrix4(T_line.compose(line.position, line.quaternion, ONE))
       .applyMatrix4(own.g.matrix)
       .toArray();
-    right.place([0, 0, 0], 0.8, 0.5, 0.15);
-    right.root.updateMatrixWorld(true);
-    knife.position
-      .copy(right.root.worldToLocal(right.point.getWorldPosition(pinA)))
-      .add(right.root.worldToLocal(right.press.getWorldPosition(pinB)))
-      .multiplyScalar(0.5);
-    knife.quaternion.copy(right.root.quaternion).invert().multiply(slant);
-    right.touch(
-      [nib],
-      [
-        tipAt[0] + 0.004,
-        tipAt[1] - 0.6 * ease(t, 3.8, 4.5),
-        tipAt[2] + 0.03 * (1 - swing),
-      ],
-      0.8,
-      0.5,
-      0.15,
-    );
+    // Levanta a lâmina entre um risco e outro; no fim a mão desce e sai.
+    right.root.quaternion.copy(aim);
+    right.root.position
+      .set(tipAt[0], tipAt[1] - 0.6 * ease(t, 3.8, 4.5), tipAt[2] + 0.022 * (1 - swing))
+      .sub(pinA.copy(nib).applyQuaternion(aim));
+    right.root.visible = t < 4.6;
     drawers.forEach(({ g, hang, flap }, i) => {
       const from = i < 6 ? 6.1 + i * 0.8 : 15.6,
         out = ease(t, from, from + (i < 6 ? 0.55 : 1.4));
@@ -1882,28 +2151,44 @@ function bridge(s: Stage): Play {
       ],
       0.03,
     );
-  // O cabo vai da tomada à mão dela, em um tubo recalculado por quadro.
-  const segs = 16,
-    ribs = 10,
-    cableGeo = new T.CylinderGeometry(0.042, 0.042, 1, ribs, segs, true),
+  // Conector grande, desses de alavanca: uma barra atravessada para as duas mãos
+  // e, por baixo, o cabo que desce até o chão. A origem é a face que encosta na
+  // tomada; ela puxa em +Z.
+  const PLUG: Vec = [0, 1.28, -2.62],
+    /** Barra: distância da tomada e meia distância entre as mãos. */
+    BAR = 0.27,
+    GRIP = 0.105,
+    copper = k.mat(0xc79a4a),
+    yellow = k.mat(0x9a7a1c),
+    plug = k.group();
+  k.rod(steel, [0, 0, 0.09], 0.092, 0.17, [Math.PI / 2, 0, 0], plug);
+  k.rod(dark, [0, 0, 0.185], 0.078, 0.04, [Math.PI / 2, 0, 0], plug);
+  k.rod(yellow, [0, 0, 0.03], 0.098, 0.02, [Math.PI / 2, 0, 0], plug);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.3;
+    k.rod(copper, [Math.cos(a) * 0.045, Math.sin(a) * 0.045, -0.035], 0.0095, 0.09, [Math.PI / 2, 0, 0], plug);
+  }
+  for (const x of [-0.186, 0.186]) {
+    k.box(steel, [x, 0, 0.17], [0.014, 0.034, 0.22], undefined, plug);
+    k.box(steel, [x * 0.76, 0, 0.09], [0.1, 0.034, 0.02], undefined, plug);
+  }
+  k.rod(rubber, [0, 0, BAR], FIST.thick.radius, 0.38, [0, 0, Math.PI / 2], plug);
+  bake(plug);
+  // O cabo, em um tubo recalculado por quadro: do conector ao ralo no chão.
+  const segs = 22,
+    ribs = 9,
+    cableGeo = new T.CylinderGeometry(0.036, 0.036, 1, ribs, segs, true),
     cable = k.put(cableGeo, rubber);
   cable.frustumCulled = false;
-  const plug = k.group();
-  k.rod(steel, [0, 0, 0], 0.075, 0.16, [Math.PI / 2, 0, 0], plug);
-  k.rod(k.mat(0xc79a4a), [0, 0, -0.1], 0.05, 0.08, [Math.PI / 2, 0, 0], plug);
-  const sleeve = k.mat(0x2c2f31),
-    arms = [false, true].map((right) => {
-      const a = k.arm({
-        right,
-        tone: 0xb98f7a,
-        sleeve: { mat: sleeve, from: 0.26, wide: 1.2 },
-      });
-      c.add(a.root);
-      return a;
-    });
+  k.rod(steel, [0.62, 0.02, -2.2], 0.075, 0.05);
+  const arms = [false, true].map((right) => {
+    const a = k.arm({ who: "iris", right, shade: 0.62 });
+    c.add(a.root);
+    return a;
+  });
   const burst = sparks(k, 130, 8);
   // Corpo dela no chão, visto de cima depois.
-  const body = k.person(IRIS, [0.1, 0.13, -0.9]);
+  const body = k.person({ who: "iris", pallor: 0xcfc6c4 });
   body.root.rotation.set(-Math.PI / 2, 0, 0.35);
   body.root.position.set(0.35, 0.12, 0.35);
   body.reach(0, 0.3, 0.9, 0.5);
@@ -1911,24 +2196,6 @@ function bridge(s: Stage): Play {
   body.legs[0].thigh.rotation.set(-0.35, 0, -0.18);
   body.legs[0].shin.rotation.x = 0.8;
   body.head.rotation.set(-0.1, 0.5, 0.1);
-  const cup = k.mat(0x5a5a48);
-  for (const x of [-0.085, 0.085])
-    k.put(
-      k.ball,
-      cup,
-      [x, 0.0, 0],
-      [0.024, 0.042, 0.042],
-      undefined,
-      body.head,
-    );
-  k.put(
-    new T.TorusGeometry(0.105, 0.01, 6, 24, Math.PI),
-    cup,
-    [0, 0.03, 0],
-    undefined,
-    undefined,
-    body.head,
-  );
   // Lado de dentro: um corredor de telas no escuro, longe da sala.
   const inside = k.group(undefined, [40, 0, 0]),
     screens = Array.from({ length: 3 }, () => k.screen(256, 192)),
@@ -1948,27 +2215,36 @@ function bridge(s: Stage): Play {
   k.box(dark, [0, 0, -0.06], [2.7, 2.05, 0.12], undefined, last);
   k.box(screens[2].mat, [0, 0, 0.004], [2.5, 1.86, 0.006], undefined, last);
   const v = new T.Vector3(),
-    path = [0, 1, 2, 3].map(() => new T.Vector3()),
+    way = new T.Vector3(),
+    side = new T.Vector3(),
+    up = new T.Vector3(),
+    path = [0, 1, 2, 3, 4].map(() => new T.Vector3()),
     curve = new T.CatmullRomCurve3(path);
   return (t, calm) => {
     const digital = t >= 7.6;
     if (!digital) {
+      // Três trancos, cada um cede um pouco mais; no quarto o conector sai.
       const tugs = [0.9, 1.7, 2.6].map((a) => hop(t, a, 0.6)),
         tug = Math.max(...tugs),
+        load = Math.max(tug, ease(t, 3.15, 3.42)),
+        loose =
+          0.012 * ease(t, 1.7, 1.85) +
+          0.02 * ease(t, 2.6, 2.75) +
+          0.014 * Math.max(tug, load),
         free = ease(t, 3.45, 3.62),
         fall = clamp((t - 3.72) / 0.55) ** 2,
         soul = ease(t, 5.2, 7.5);
-      const shake = calm ? 0 : tug * 0.012 * Math.sin(t * 90);
+      const shake = calm ? 0 : load * 0.009 * Math.sin(t * 90);
       if (t < 5.15)
         eye(
           c,
           [
             0.08 + shake + 0.5 * fall,
-            mix(1.56, 0.17, fall) + breath(t, calm),
-            -1.42 + 0.14 * tug + 0.55 * free + 0.5 * fall,
+            mix(1.6 - 0.07 * load, 0.17, fall) + breath(t, calm),
+            -1.86 + 0.13 * load + 0.42 * free + 0.8 * fall,
           ],
           0.1 * fall,
-          -0.13 - 0.04 * tug + 0.2 * fall,
+          -0.36 + 0.1 * load + 0.16 * free + 0.27 * fall,
           (calm ? 0.2 : 1.25) * fall + shake,
         );
       // Morri: a vista sobe e deixa o corpo lá embaixo.
@@ -1987,60 +2263,82 @@ function bridge(s: Stage): Play {
         );
       }
       body.root.visible = t >= 5.15;
-      const hold = 1 - ease(t, 3.72, 3.95);
+      // O conector: encaixado, cedendo, arrancado com as mãos e largado no chão.
+      const drop = clamp((t - 3.78) / 0.42),
+        out = free * 0.4;
+      plug.position.set(
+        PLUG[0] - 0.42 * drop,
+        t < 5.15 ? mix(PLUG[1] - 0.05 * free, 0.1, drop * drop) : 0.1,
+        PLUG[2] + loose + out + 0.55 * drop,
+      );
+      plug.rotation.set(-1.1 * drop, 0.5 * drop, 1.3 * drop);
+      if (!calm && drop === 0) plug.rotation.z = 0.03 * load * Math.sin(t * 60);
+      plug.updateMatrixWorld(true);
+      c.updateMatrixWorld();
+      // Punhos fechados na barra, dorso para cima, cotovelos para baixo e para
+      // fora. Chegam abertos, fecham antes do primeiro tranco e soltam na queda.
+      const near = ease(t, 0.05, 0.55),
+        hold = ease(t, 0.5, 0.72) * (1 - ease(t, 3.76, 3.92));
       arms.forEach((a, i) => {
         const side = i ? 1 : -1;
         a.root.visible = t < 5.15;
-        a.curl(mix(0.12, 0.72, hold), undefined, mix(0.1, 0.8, hold));
-        a.place(
-          fall > 0.2
-            ? [side * 0.2 - 0.1, -0.06 - 0.1 * i, -0.42 - 0.1 * i]
-            : [
-                side * 0.098,
-                -0.165 + 0.012 * tug,
-                -0.44 - (i ? 0.12 : 0) + 0.05 * tug,
-              ],
-          fall > 0.2 ? 0.05 : 0.3,
-          side * mix(1.1, 0.25, ease(t, 3.72, 3.95)),
-          fall > 0.2 ? side * -1.15 : 0,
+        a.curl(
+          mix(0.22, FIST.thick.curl, hold),
+          undefined,
+          mix(0.15, FIST.thick.thumb, hold),
         );
+        plug.localToWorld(way.set(side * GRIP, 0, BAR));
+        c.worldToLocal(way);
+        a.touch(
+          [a.grip],
+          [
+            way.x,
+            way.y - 0.3 * (1 - near) + 0.03 * (1 - hold),
+            way.z + 0.12 * (1 - near),
+          ],
+          0.5 - 0.12 * load,
+          side * 0.2,
+          side * 0.06,
+        );
+        // Caída de lado: as duas mãos largadas no piso, na frente do rosto.
+        const slack = ease(t, 3.8, 4.25);
+        if (slack === 0) return;
+        const from = a.root.position.toArray();
+        a.touch(
+          [a.pad],
+          seen(c, i ? [0.86, 0.03, -1.02] : [0.56, 0.03, -1.16]),
+          mix(0.4, 0.04, slack),
+          mix(side * 0.2, i ? 0.35 : 0.1, slack),
+          mix(side * 0.06, -1.25, slack),
+        );
+        a.root.position.set(...blend(from, a.root.position.toArray(), slack));
       });
-      c.updateMatrixWorld();
-      // Cabo: da tomada (ou solto) até as mãos, e daí para trás dela.
-      const grip = v.set(0, -0.205, -0.5).applyMatrix4(c.matrixWorld),
-        end: Vec =
-          free > 0.02
-            ? [
-                0.05 + 0.1 * free,
-                mix(1.28, 0.1, fall),
-                Math.min(grip.z - 0.25, -1.9),
-              ]
-            : [0, 1.28, -2.6];
-      plug.position.set(...end);
-      path[0].set(...end);
-      path[1].set(
-        mix(end[0], grip.x, 0.55),
-        (end[1] + grip.y) / 2 - 0.05 * (1 - tug),
-        mix(end[2], grip.z, 0.55),
+      // O cabo pende do conector e corre pelo chão até o ralo.
+      plug.localToWorld(path[0].set(0, -0.07, 0.12));
+      plug.localToWorld(path[1].set(0, -0.2, 0.15));
+      const slackness = 0.25 * free + 0.3 * drop;
+      path[1].y = Math.max(0.05, path[1].y);
+      path[2].set(
+        mix(path[0].x, 0.62, 0.35),
+        Math.max(0.045, path[0].y * 0.42 - 0.1),
+        mix(path[0].z, -2.2, 0.3) + 0.12 + slackness * 0.6,
       );
-      path[2].copy(grip);
-      if (fall > 0.2) path[2].set(0.1, 0.08, -1.3);
-      path[3].set(
-        path[2].x + 0.35,
-        path[2].y - 0.55 * (1 - fall),
-        path[2].z + 0.65,
-      );
+      path[3].set(0.5, 0.05, -2.05 + slackness * 0.5);
+      path[4].set(0.62, 0.0, -2.2);
       curve.updateArcLengths();
       const pos = cableGeo.attributes.position;
       for (let j = 0; j <= segs; j++) {
         const q = curve.getPoint(j / segs);
+        curve.getTangent(j / segs, way);
+        side.set(way.y, -way.x, 0).normalize().multiplyScalar(0.034);
+        up.crossVectors(way, side);
         for (let i = 0; i <= ribs; i++) {
           const a = (i / ribs) * Math.PI * 2;
           pos.setXYZ(
             j * (ribs + 1) + i,
-            q.x + Math.cos(a) * 0.036,
-            q.y + Math.sin(a) * 0.036,
-            q.z,
+            q.x + side.x * Math.cos(a) + up.x * Math.sin(a),
+            q.y + side.y * Math.cos(a) + up.y * Math.sin(a),
+            q.z + side.z * Math.cos(a) + up.z * Math.sin(a),
           );
         }
       }
@@ -2061,7 +2359,7 @@ function bridge(s: Stage): Play {
         [0.3, 2.95, 0.3],
         [0.2, 0, soul > 0 ? -0.6 : -1.6],
       );
-      light(fill, 0x8fe6ff, 1.4 * (1 - free) + 26 * arc, [0, 1.3, -2.2]);
+      light(fill, 0x8fe6ff, 1.1 * (1 - free) + 9 * arc, [0, 1.98, -2.3]);
       light(rim, 0xff3422, 4 + 3 * dead, [-2, 2.6, 0.4]);
       return {
         black: Math.max(
@@ -2176,7 +2474,7 @@ function heir(s: Stage): Play {
     k.box(rack, [x * 1.88, 1.35, z + 0.78], [0.3, 2.7, 0.6]);
     k.box(dark, [x * 1.94, 1.35, z], [0.12, 2.7, 0.96]);
     const p = k.person(
-      { ...GUARD, scale: 1.14 },
+      { who: "guard", scale: 1.14, curl: 0.5 },
       [x * 1.72, 0.12, z],
       x > 0 ? -Math.PI / 2 : Math.PI / 2,
     );
@@ -2198,16 +2496,7 @@ function heir(s: Stage): Play {
         7,
       );
     }
-    const mat = k.glow(0x200604),
-      eyes = k.box(
-        mat,
-        [0, 0.008, 0.115],
-        [0.122, 0.03, 0.02],
-        undefined,
-        p.head,
-      );
-    eyes.castShadow = false;
-    return { p, mat };
+    return p;
   });
   // O Coração: lustre de cabos sobre a cadeira.
   const Z = -7.4;
@@ -2240,12 +2529,18 @@ function heir(s: Stage): Play {
   for (const x of [-0.36, 0.36])
     k.box(steel, [x, 0.56, 0], [0.1, 0.1, 0.6], undefined, chair);
   bake(chair);
-  const girl = k.person({ ...GOWN, glow: undefined }, [0, 0.2, Z + 0.75]);
-  const queen = k.person({ ...GOWN, glow: "both", eyes: 0xffc24a }, [
-    0,
-    0.2,
-    Z + 0.02,
-  ]);
+  // Fechadura na ponta do braço esquerdo do trono, o esquerdo dela: a chave fica na
+  // mesma mão que a recebeu.
+  const LOCK: Vec = [0.36, 0.835, Z + 0.13];
+  k.box(steel, [LOCK[0], LOCK[1] - 0.05, LOCK[2]], [0.13, 0.1, 0.13]);
+  k.rod(gold, [LOCK[0], LOCK[1] + 0.004, LOCK[2]], 0.034, 0.016);
+  const latch = k.glow(0xff3018);
+  k.box(latch, [LOCK[0], LOCK[1] - 0.045, LOCK[2] + 0.067], [0.07, 0.014, 0.004]);
+  const girl = k.person({ who: "first" }, [0, 0.2, Z + 0.84]);
+  const queen = k.person(
+    { who: "first", lit: { right: 0xffc24a, left: 0xffc24a } },
+    [0, 0.2, Z + 0.02],
+  );
   queen.sit();
   queen.hips.position.y = 0.58;
   // Cabos que descem por trás dela e entram na nuca e nos ombros.
@@ -2266,44 +2561,19 @@ function heir(s: Stage): Play {
     ).castShadow = false;
     return g;
   });
-  const hand = k.arm({
-    tone: 0xb98a34,
-    metal: true,
-    right: true,
-    sleeve: { mat: k.mat(0x17181c), from: 0.03, wide: 1.05 },
-  });
+  const hand = k.arm({ who: "cael", right: true });
   c.add(hand.root);
   hand.root.traverse((o) => (o.castShadow = false));
-  const keyRing = k.group();
-  k.put(
-    new T.TorusGeometry(0.02, 0.005, 8, 24),
-    k.mat(0xffc850, null, 0x4a3000),
-    [0, 0, 0.03],
-    undefined,
-    [Math.PI / 2, 0, 0],
-    keyRing,
-  );
-  k.box(
-    k.mat(0xffc850, null, 0x4a3000),
-    [0, 0, -0.025],
-    [0.008, 0.006, 0.075],
-    undefined,
-    keyRing,
-  );
-  for (const z of [-0.055, -0.04])
-    k.box(
-      k.mat(0xffc850, null, 0x4a3000),
-      [0.011, 0, z],
-      [0.017, 0.006, 0.009],
-      undefined,
-      keyRing,
-    );
+  const { g: master, ember } = masterKey(k);
   const v = new T.Vector3(),
-    turned = new T.Quaternion();
+    bow = new T.Vector3(),
+    fist = new T.Vector3(),
+    upright = new T.Vector3(0, 1, 0),
+    /** Onde ela fecha a mão: no meio da haste, abaixo da argola. */
+    HELD = 0.092;
   return (t, calm) => {
-    const go = ease(t, 0, 7.6),
+    const go = WALK.heart(t) / 6.65,
       kneel = ease(t, 7.4, 8.4),
-      take = ease(t, 10.1, 10.9),
       sit = t >= 13.3;
     eye(
       c,
@@ -2313,67 +2583,87 @@ function heir(s: Stage): Play {
           0.22 * kneel -
           0.1 * ease(t, 13.4, 15) +
           breath(t, calm) +
-          (calm ? 0 : 0.014 * Math.abs(Math.sin(go * 19))),
+          (calm ? 0 : gait(6.65 * go, 0.018)),
         mix(1.2, Z + 1.95, go) - 0.35 * ease(t, 13.5, 18.5),
       ],
       (calm ? 0.4 : 1) *
         (0.85 * (ease(t, 0.8, 1.7) - ease(t, 2.4, 3.2)) -
           0.85 * (ease(t, 2.9, 3.7) - ease(t, 4.8, 5.8))),
-      -0.03 - 0.04 * kneel + 0.05 * ease(t, 14, 16),
+      -0.03 - 0.05 * kneel - 0.06 * ease(t, 13.3, 13.4) + 0.12 * ease(t, 15.8, 17),
       0,
     );
     // Um a um, os olhos acendem quando ele passa; no fim, todos juntos.
-    bosses.forEach(({ p, mat }, i) => {
+    bosses.forEach((p, i) => {
       const on = Math.max(
         ease(t, 1.3 + i * 0.62, 1.5 + i * 0.62) * (sit ? 0.4 : 1),
         ease(t, 17, 17.2),
       );
-      mat.color.setRGB(0.12 + 1.9 * on, 0.02 + 0.13 * on, 0.02 + 0.07 * on);
+      p.mood!.lamp.setScalar(0.06 + 1.7 * on);
       p.head.rotation.x = 0.5 - 0.42 * on;
       p.head.rotation.y = 0.35 * on * (i % 2 ? 1 : -1);
-      p.torso.scale.z = 1 + 0.04 * Math.sin(t * 1.4 + i);
+      p.breathe(1, 1, 1 + 0.04 * Math.sin(t * 1.4 + i));
     });
-    // A mão dourada oferece a chave.
-    const offer = ease(t, 7.6, 8.8) - ease(t, 11.4, 12.6);
-    hand.curl(0.14, 0.1, 0.15);
-    hand.place(
-      [0.1, -0.62 + 0.46 * offer, -0.5 - 0.1 * offer],
-      0.1,
-      0.12,
-      Math.PI - 0.25,
+    // A mão dourada mostra a chave pendurada pela argola, entre o indicador e o
+    // polegar. Ela fecha a mão na haste; só então ele solta e recolhe o braço.
+    const offer = ease(t, 7.6, 8.7),
+      reach = ease(t, 9.2, 10.15),
+      close = ease(t, 10.1, 10.45),
+      let_go = ease(t, 10.6, 10.85),
+      leave = ease(t, 10.85, 12),
+      lift = ease(t, 11.2, 12.2);
+    c.updateMatrixWorld();
+    bow.set(0.085, mix(-0.62, -0.115, offer), -0.66);
+    hand.curl(mix(0.74, 0.35, let_go), mix(0.47, 0.18, let_go), mix(0.56, 0.2, let_go));
+    hand.touch(
+      [hand.point, hand.press],
+      [
+        bow.x + 0.05 * leave,
+        bow.y + 0.034 + 0.03 * let_go - 0.6 * leave,
+        bow.z + 0.02 * let_go + 0.2 * leave,
+      ],
+      0.2,
+      0.42,
+      -0.4,
     );
+    // Pende e balança até ela segurar.
+    const sway = calm ? 0 : 0.22 * Math.exp(-(t - 8.2) * 0.9) * Math.sin(t * 6.5) * offer;
+    bow.applyMatrix4(c.matrixWorld);
     girl.root.visible = !sit;
     queen.root.visible = sit;
-    girl.reach(
-      1,
-      0.1 + 0.92 * (ease(t, 9.3, 10.2) - 0.75 * ease(t, 11, 12)),
-      0.02,
-      0.1 + 0.25 * take,
-      0.12,
-    );
+    girl.reach(1, 0.1 + 0.5 * reach, 0.03, 0.15 + 0.6 * reach);
     girl.reach(0, 0.05, 0.06, 0.1);
-    girl.head.rotation.x = 0.35 * (ease(t, 8.8, 9.6) - ease(t, 11.2, 12));
+    girl.head.rotation.x = 0.3 * ease(t, 8.8, 9.6);
+    girl.head.rotation.y = 0.12 * ease(t, 8.8, 9.6);
     girl.root.rotation.y = Math.PI * 0.9 * ease(t, 12.3, 13.2);
-    c.updateMatrixWorld();
-    // Da palma dourada para o punho dela, sem salto no meio.
-    v.set(0.075, -0.118 + 0.46 * (offer - 1), -0.69).applyMatrix4(
-      c.matrixWorld,
-    );
-    keyRing.position.copy(v);
-    keyRing.rotation.set(0, 0.4, 0);
-    if (take > 0) {
-      const { hand: fist } = girl.arms[1];
+    girl.grab(1, mix(0.16, 0.9, close), undefined, mix(0.1, 0.92, close));
+    if (!sit) {
+      // Da mão dele até o peito dela.
+      fist.copy(bow).y -= HELD;
       girl.root.updateMatrixWorld(true);
-      keyRing.position.lerp(
-        fist.localToWorld(v.set(-0.032, -0.088, 0.012)),
-        take,
-      );
-      keyRing.quaternion.slerp(fist.getWorldQuaternion(turned), take);
+      girl.root.localToWorld(v.set(0.1, 1.2, 0.27));
+      fist.lerp(v, lift);
+      // Aberta, a mão chega por trás da haste e só depois encosta.
+      v.copy(fist).z -= 0.05 * (1 - ease(t, 9.9, 10.2));
+      girl.grasp(1, v, upright, reach);
+      master.position.copy(fist).y += HELD;
+      master.rotation.set(sway * (1 - close), 0.35, sway * 0.6 * (1 - close));
+      master.visible = t > 7.5;
+    } else {
+      // Sentada, ela gira a chave na fechadura do trono: as portas trancam.
+      const push = ease(t, 13.7, 14.3),
+        turn = ease(t, 15.15, 15.6);
+      master.visible = true;
+      master.position.set(LOCK[0], LOCK[1] + mix(0.215, 0.165, push), LOCK[2]);
+      master.rotation.set(0, 0.35 - 1.45 * turn, 0);
+      queen.grab(1, 0.9, 0.9, 0.92);
+      v.copy(master.position).y -= 0.045;
+      queen.reach(1, 0.62, 0.12, 0.75);
+      queen.grasp(1, v, upright, 1, [0.9 - 0.5 * turn, -1, -0.25 + 0.3 * turn]);
+      latch.color.setHex(turn > 0.9 ? 0xffb43a : 0xff3018);
     }
-    keyRing.visible = t > 7.4 && !sit;
+    ember.color.setRGB(1.25, 0.62 + 0.12 * Math.sin(t * 3), 0.2);
     const plugIn = ease(t, 14.4, 16.6);
     queen.reach(0, 0.62, 0.12, 0.75);
-    queen.reach(1, 0.62, 0.12, 0.75);
     queen.head.rotation.x = 0.55 * (1 - ease(t, 16.7, 17.3));
     drops.forEach((g, i) => {
       g.visible = t > 13.3;

@@ -6,19 +6,20 @@ import {
   level,
   monsterVoices,
   prepareClips,
+  rateOf,
   voiceMix,
   type Asset,
   type Clip,
   type Growl,
 } from "./audioAssets";
 import { radioBank, type Voice } from "./dialogue";
-import { scream } from "./scream";
 import { CAPTURE, captureImpact, capturePulse } from "./capture";
 import { blows, type Blow } from "./maul";
+import { deathCries, entry, strikeCries, toneAt, type Cry as Scream } from "./screams";
 import { finish, type SoundPrefs } from "./soundOutput";
 import { cook, type Cooked, type Order } from "./foley";
 import { loudness, type SoundChannel } from "./settings";
-import { SCREAM, screamGain, type Body } from "./haunts";
+import { SCREAM, screamGain } from "./haunts";
 
 type Ambience = "room" | "hunt" | "escape";
 type PlayingClip = { source: AudioBufferSourceNode; gain: GainNode };
@@ -95,7 +96,7 @@ const pull = (asset: Asset) =>
 const prepared = async (asset: Asset): Promise<Clip[]> => {
   const bytes = await pull(asset);
   if (!bytes) return [];
-  const desk = new OfflineAudioContext(2, 1, 24000);
+  const desk = new OfflineAudioContext(2, 1, rateOf(asset));
   return prepareClips(desk, await desk.decodeAudioData(bytes), asset);
 };
 const early = new Map<Asset, Promise<Clip[]>>();
@@ -107,9 +108,10 @@ if (typeof OfflineAudioContext !== "undefined") {
     last = made;
   }
 }
+/** Volume do grito nos sustos. Ele toca sozinho, sem nada por baixo. */
+const LOUD = 1.2;
 export class AudioEngine {
   private c = new AudioContext();
-  private readonly shrieks = new Map<number, AudioBuffer>();
   private radio = radioBank(this.c);
   private nextBlip = 0;
   private clips = new Map<string, AudioBuffer>();
@@ -536,6 +538,22 @@ export class AudioEngine {
     }
   }
 
+  /**
+   * Segundos desde o instante `from` do som, contados pelo que já saiu na caixa.
+   * Sem som correndo não há resposta, e a imagem segue sozinha.
+   */
+  heard(from: number): number | undefined {
+    const { c } = this;
+    if (c.state !== "running") return;
+    const { contextTime = 0, performanceTime = 0 } =
+        c.getOutputTimestamp?.() ?? {},
+      since = (performance.now() - performanceTime) / 1000;
+    return (
+      (contextTime > 0 && performanceTime > 0 && since >= 0 && since < 0.5
+        ? contextTime + since
+        : c.currentTime - this.lag) - from
+    );
+  }
   private playClip(
     clip: Clip,
     amount: number,
@@ -1088,136 +1106,124 @@ export class AudioEngine {
     this.tone(254, 701, 0.6, 0.12, "sawtooth");
     this.hiss(1400, 0.55, 0.32);
   }
-  // Prenúncio do clarão: um sopro grave subindo, sussurro agudo e uma batida
-  // surda no fim. Constrói a tensão sem entregar o susto; vai direto ao master.
-  scareCue(duration = 0.65) {
-    if (this.c.state === "closed") return;
-    const d = Math.max(0.25, Math.min(1.2, duration));
-    this.tone(44, 72, d, 0.2, "sine", 0, this.scareOut);
-    this.burst(420, 90, d * 0.95, 0.14, 0, this.scareOut);
-    const f = 210 + Math.random() * 60;
-    this.tone(f, f * 0.82, d * 0.9, 0.032, "sawtooth", 0, this.scareOut);
-    this.hiss(3300, d * 0.88, 0.055, 0, this.scareOut);
-    this.tone(64, 30, 0.2, 0.19, "sine", Math.max(0, d - 0.14), this.scareOut);
+  /**
+   * Um grito dos sustos, de `zero` (o começo da cena no relógio do som) até o
+   * instante `end` dela. Só a gravação, no tom que `screams.ts` dá a cada um.
+   */
+  private shout(
+    cry: Scream,
+    zero: number,
+    end: number,
+    fade: number,
+    output: AudioNode = this.scareOut,
+    amount = 1,
+  ) {
+    const c = this.c,
+      clip = this.assets.get("scare")?.[0];
+    if (!clip) return;
+    const throats = cry.twin === undefined ? [0] : [0, cry.twin],
+      peak = (clip.gain * LOUD * cry.gain * amount) / Math.sqrt(throats.length);
+    cry.shouts.forEach((shout, i) => {
+      const next = cry.shouts[i + 1],
+        from = entry(shout),
+        // O grito seguinte entra por cima do fim deste, sem buraco.
+        to = next ? entry(next) + 0.02 : end,
+        out = Math.min(next ? 0.02 : fade, (to - from) * 0.45),
+        points = Math.ceil((to - from) * 250) + 1;
+      for (const apart of throats) {
+        const source = c.createBufferSource(),
+          gain = c.createGain(),
+          start = Math.max(c.currentTime, zero + from),
+          stop = zero + to;
+        source.buffer = clip.buffer;
+        source.detune.setValueCurveAtTime(
+          Float32Array.from(
+            { length: points },
+            (_, k) =>
+              100 * (apart + toneAt(cry, from + (k / (points - 1)) * (to - from))),
+          ),
+          start,
+          stop - start,
+        );
+        gain.gain.setValueAtTime(0, start);
+        gain.gain.linearRampToValueAtTime(peak, start + 0.006);
+        gain.gain.setValueAtTime(peak, stop - out);
+        gain.gain.linearRampToValueAtTime(peak * 0.16, stop - out * 0.45);
+        gain.gain.linearRampToValueAtTime(0, stop);
+        source.connect(gain).connect(output);
+        source.onended = () => {
+          source.disconnect();
+          gain.disconnect();
+        };
+        source.start(start, shout[1]);
+        source.stop(stop);
+      }
+    });
   }
   /**
-   * O bote. O corredor cala junto com a luz, o grito entra quando o rosto
-   * entra, e termina no eco: `screamGain` é a mesma curva que os testes
-   * conferem, então não há corte em lugar nenhum.
+   * O bote. Só o grito daquele andar, com o resto do jogo calado: entra com o rosto, chega ao máximo com ele na lente e some no escuro (`screamGain`).
+   * Devolve o zero da cena no relógio do som: é a imagem que o segue.
    */
-  strike(body: Body, calm = false) {
+  strike(floor: number, calm = false) {
     if (this.c.state === "closed") return;
     this.hushStrike(0.05);
     const c = this.c,
       now = c.currentTime,
-      // Desconta o caminho até a caixa de som: o grito chega junto com o rosto.
-      t = now + (calm ? 0.02 : Math.max(0.02, SCREAM.start - this.lag));
-    // Silêncio antes do golpe; o resto do som volta aos poucos.
-    const room = this.atmosphere.gain;
-    room.setTargetAtTime(calm ? 0.5 : 0.04, now, 0.02);
-    room.setTargetAtTime(1, t + SCREAM.hold + 0.9, 0.9);
-    const grit = c.createWaveShaper(),
+      t = now + (calm ? 0.02 : SCREAM.start),
+      scene = this.sceneMix.gain,
       out = c.createGain(),
-      dull = c.createBiquadFilter(),
       gone = c.createGain(),
-      echo = c.createDelay(0.4),
-      back = c.createGain(),
-      far = c.createBiquadFilter(),
-      wet = c.createGain();
-    const drive = calm ? 0.8 : 1.7;
-    grit.curve = Float32Array.from(
-      { length: 257 },
-      (_, i) => Math.tanh((i / 128 - 1) * drive) / Math.tanh(drive),
-    );
-    const steps = 170,
-      loud = calm ? 0.34 : 0.82;
+      steps = 340;
+    scene.cancelScheduledValues(now);
+    scene.setTargetAtTime(0, now, 0.012);
+    scene.setTargetAtTime(1, t + SCREAM.hold + 0.6, 0.4);
     out.gain.setValueAtTime(0, now);
     out.gain.setValueCurveAtTime(
-      Float32Array.from(
-        { length: steps + 1 },
-        (_, i) => loud * screamGain((i / steps) * SCREAM.end),
+      Float32Array.from({ length: steps + 1 }, (_, i) =>
+        screamGain((i / steps) * SCREAM.end, calm),
       ),
       t,
       SCREAM.end,
     );
-    // Ele se afasta: primeiro somem os agudos, depois o resto.
-    dull.type = "lowpass";
-    dull.Q.value = 0.4;
-    dull.frequency.setValueAtTime(calm ? 2600 : 15000, t + SCREAM.hold);
-    dull.frequency.exponentialRampToValueAtTime(620, t + SCREAM.hold + 1.6);
-    echo.delayTime.value = 0.127;
-    back.gain.value = 0.46;
-    far.type = "lowpass";
-    far.frequency.value = 1500;
-    wet.gain.value = 0.34;
-    grit.connect(out).connect(dull).connect(gone).connect(this.scareOut);
-    dull.connect(echo).connect(far).connect(wet).connect(gone);
-    far.connect(back).connect(echo);
+    out.connect(gone).connect(this.scareOut);
     this.striking = gone;
-    const nodes = [grit, out, dull, gone, echo, back, far, wet];
     this.later(
       () => {
-        for (const node of nodes) node.disconnect();
+        out.disconnect();
+        gone.disconnect();
         if (this.striking === gone) this.striking = undefined;
       },
-      (SCREAM.end + 1.4) * 1000,
+      (SCREAM.end + 0.3) * 1000,
     );
-    const scares = this.assets.get("scare"),
-      whole = scares?.[scares.length - 1],
-      rate = 0.95 + Math.random() * 0.1;
-    if (whole)
-      this.playClip(whole, 0.8, rate, t - now, grit, 0, Infinity, [0.006, 0.1]);
-    else {
-      let buffer = this.shrieks.get(0);
-      if (!buffer) {
-        buffer = scream(c, 0);
-        this.shrieks.set(0, buffer);
-      }
-      this.playClip({ buffer, gain: 0.62 }, 1, rate, t - now, grit);
-    }
-    // A voz de quem deu o bote, por baixo do grito.
-    const [clip, pitch] = (
-      {
-        girl: [9, 1.32],
-        husk: [10, 1.04],
-        hooded: [16, 1.1],
-        doctor: [11, 0.86],
-        double: [14, 1.18],
-      } as const
-    )[body];
-    const own = this.assets.get("monster")?.[clip];
-    if (own)
-      this.playClip(own, 0.62, pitch, t - now + 0.03, grit, 0, Infinity, [
-        0.02, 0.2,
-      ]);
-    if (calm) return;
-    // O golpe cai quando o rosto chega na lente, 0,15 s depois da luz.
-    const hit = t - now + 0.15;
-    this.tone(138, 31, 0.36, 0.36, "triangle", hit, this.scareOut);
-    this.burst(2500, 160, 0.26, 0.26, hit, this.scareOut);
-    this.hiss(3100, 0.1, 0.18, hit, this.scareOut);
-    // No escuro, depois: o coração dela e o ar que faltou.
-    const beat = this.assets.get("heart")?.[0],
-      air = this.assets.get("breath")?.[0];
-    for (const [at, amount] of [
-      [1.32, 0.62],
-      [1.9, 0.5],
-      [2.55, 0.36],
-    ])
-      if (beat) this.playClip(beat, amount, 1.12, at, this.bodyOut);
-      else this.tone(74, 40, 0.2, 0.3 * amount, "sine", at, this.bodyOut);
-    if (air) this.playClip(air, 0.5, 1.08, 1.5, this.bodyOut, 0, 2.2, [0.12, 1]);
+    this.shout(
+      strikeCries[floor] ?? strikeCries[0],
+      calm ? t - SCREAM.start : now,
+      SCREAM.start + SCREAM.end,
+      0.1,
+      out,
+      calm ? 0.42 : 1,
+    );
+    return now;
   }
   /** Atraso da saída de som deste computador, em segundos. */
   private get lag() {
     return Math.min(0.07, this.c.outputLatency || 0);
+  }
+  /** O mesmo atraso, para quem pede o som na hora de desenhar. */
+  delay() {
+    return this.lag;
   }
   private striking?: GainNode;
   /** Interrompe o bote (captura, elevador, terminal) sem estalo. */
   hushStrike(fade = 0.2) {
     const { striking } = this;
     if (!striking || this.c.state === "closed") return;
-    striking.gain.setTargetAtTime(0, this.c.currentTime, fade / 3);
+    const now = this.c.currentTime,
+      scene = this.sceneMix.gain;
+    striking.gain.setTargetAtTime(0, now, fade / 3);
+    // O jogo volta a ser ouvido junto com o susto que saiu.
+    scene.cancelScheduledValues(now);
+    scene.setTargetAtTime(1, now, fade / 3);
     this.striking = undefined;
   }
   /** Som de uma assombração, preso a ela até `leave`. */
@@ -1647,6 +1653,12 @@ export class AudioEngine {
     this.nextPulse = 0;
     this.effort = 0;
   }
+  /**
+   * A morte: o jogo cala na hora e ficam os ruídos da cena (passos, correntes,
+   * pancadas), cada um na sua marca. A voz é só a gravação do grito, limpa: estoura
+   * com a boca e some com o corte para o preto. Devolve o zero da cena no relógio
+   * do som.
+   */
   capture(floor: number, lead = 0) {
     this.stopScore();
     this.quietLoops();
@@ -1662,85 +1674,24 @@ export class AudioEngine {
     // Pego: o tranco soa na hora, enquanto a lanterna ainda falha.
     this.tone(118, 34, 0.2, 0.5, "triangle", 0, this.scareOut);
     this.burst(1900, 260, 0.13, 0.3, 0, this.scareOut);
-    lead = Math.max(0, lead - this.lag);
-    const pulse = capturePulse(floor);
-    const hit = lead + captureImpact(floor);
-    // O grito cai no golpe; antes dele, passos, respiração e silêncio.
-    const score = blows[floor] ?? blows[0];
-    const cry = score.find(([, kind]) => kind === "scream")![0];
-    const onset = lead + cry;
-    const tail = CAPTURE.end - cry;
+    const pulse = capturePulse(floor),
+      hit = lead + captureImpact(floor);
     this.dread.gain.setTargetAtTime(0, t, 0.05);
-    for (const [at, kind] of score) this.blow(kind, floor, lead + at);
-    const palette = [
-      [0, 0.94, -155],
-      [1, 1.2, 190],
-      [2, 0.83, -340],
-      [1, 1.03, 105],
-      [2, 1.11, 245],
-      [0, 1.23, 135],
-      [2, 0.78, -410],
-    ];
-    const [variant, rate, cents] = palette[floor];
-    const clip = this.assets.get("scare")?.[variant];
-    if (clip) {
-      const grit = c.createWaveShaper(),
-        send = c.createGain();
-      const amount = floor === 3 || floor === 4 ? 2.55 : 1.65;
-      grit.curve = Float32Array.from(
-        { length: 257 },
-        (_, i) => Math.tanh((i / 128 - 1) * amount) / Math.tanh(amount),
-      );
-      send.gain.value = 0.82;
-      grit.connect(send).connect(this.scareOut);
-      const echo = c.createDelay(0.2),
-        wet = c.createGain(),
-        low = c.createBiquadFilter();
-      echo.delayTime.value = floor === 2 || floor === 6 ? 0.112 : 0.075;
-      low.type = "lowpass";
-      low.frequency.value = 1700;
-      wet.gain.value = floor === 3 ? 0.15 : 0.09;
-      grit.connect(echo).connect(low).connect(wet).connect(this.scareOut);
-      this.playClip(
-        clip,
-        0.82,
-        rate,
-        onset,
-        grit,
-        cents,
-        tail - 0.095,
-        [0.008, 0.27],
-      );
-      this.later(
-        () => {
-          grit.disconnect();
-          send.disconnect();
-          wet.disconnect();
-        },
-        (lead + CAPTURE.end + 0.35) * 1000,
-      );
-    } else {
-      let buffer = this.shrieks.get(floor);
-      if (!buffer) {
-        buffer = scream(c, floor);
-        this.shrieks.set(floor, buffer);
-      }
-      this.playClip(
-        { buffer, gain: 0.69 },
-        1,
-        1,
-        onset,
-        this.scareOut,
-        0,
-        tail - 0.06,
-      );
-    }
+    for (const [at, kind] of blows[floor] ?? blows[0])
+      this.blow(kind, floor, lead + at);
+
+    this.shout(
+      deathCries[floor] ?? deathCries[0],
+      t + lead,
+      CAPTURE.end,
+      CAPTURE.end - CAPTURE.cut,
+    );
     const { weight, pitch } = pulse;
     this.tone(
       96 * pitch,
       23,
       0.54,
-      (clip ? 0.48 : 0.74) * weight,
+      0.48 * weight,
       "sine",
       hit,
       this.scareOut,
@@ -1750,7 +1701,7 @@ export class AudioEngine {
       2800 * pitch,
       190,
       0.36,
-      (clip ? 0.25 : 0.62) * weight,
+      0.25 * weight,
       hit,
       this.scareOut,
     );
@@ -1766,42 +1717,25 @@ export class AudioEngine {
           this.scareOut,
         );
     }
+    return t;
   }
   /** Um ruído da morte, direto no volume geral (o resto do jogo está mudo). */
   private blow(kind: Blow, floor: number, at: number) {
     const out = this.scareOut,
       { weight, pitch } = capturePulse(floor);
     switch (kind) {
-      case "roar":
-      case "growl": {
-        const clips = this.assets.get("monster"),
-          voice = monsterVoices[floor] ?? monsterVoices[0],
-          pool = voice[kind];
-        if (clips?.length)
-          this.playClip(
-            this.voiceClip(floor, pool[0]),
-            kind === "roar" ? 0.95 : 0.7,
-            voice.rate,
-            at,
-            out,
-            0,
-            1.7,
-            [0.02, 0.2],
-          );
-        break;
-      }
       case "step":
         this.tone(74 * pitch, 30, 0.26, 0.5 * weight, "sine", at, out);
         this.burst(620, 90, 0.2, 0.3 * weight, at, out);
         break;
       case "paw":
-        this.tone(118, 52, 0.09, 0.26, "sine", at, out);
-        this.burst(1500, 240, 0.07, 0.2, at, out);
+        this.tone(118, 52, 0.09, 0.4, "sine", at, out);
+        this.burst(1500, 240, 0.07, 0.32, at, out);
         break;
       case "swing":
         // Ar deslocado: cresce e some antes do golpe.
         for (let i = 0; i < 4; i++)
-          this.hiss(420 + i * 210, 0.13, 0.08 + i * 0.07, at + i * 0.035, out);
+          this.hiss(420 + i * 210, 0.13, 0.2 + i * 0.18, at + i * 0.035, out);
         break;
       case "slam":
         this.tone(92 * pitch, 24, 0.6, 0.62 * weight, "sine", at, out);
@@ -1827,10 +1761,10 @@ export class AudioEngine {
         this.burst(560, 120, 0.2, 0.42, at, out);
         break;
       case "bite":
-        this.hiss(2900, 0.03, 0.6, at, out);
-        this.tone(410, 120, 0.05, 0.26, "square", at, out);
-        this.burst(880, 140, 0.24, 0.5, at + 0.012, out);
-        this.hiss(520, 0.2, 0.24, at + 0.05, out);
+        this.hiss(2900, 0.03, 0.95, at, out);
+        this.tone(410, 120, 0.05, 0.42, "square", at, out);
+        this.burst(880, 140, 0.24, 0.8, at + 0.012, out);
+        this.hiss(520, 0.2, 0.38, at + 0.05, out);
         break;
       case "blade":
         this.hiss(6200, 0.24, 0.22, at, out);
@@ -1860,8 +1794,8 @@ export class AudioEngine {
         for (let i = 0; i < 9; i++) {
           const d = i * 0.019 + 0.007 * ((i * 7) % 3),
             f = 1750 + ((i * 1213) % 1900);
-          this.tone(f, f * 0.94, 0.05, 0.035, "triangle", at + d, out);
-          this.hiss(3100 + ((i * 691) % 1700), 0.018, 0.13, at + d, out);
+          this.tone(f, f * 0.94, 0.05, 0.09, "triangle", at + d, out);
+          this.hiss(3100 + ((i * 691) % 1700), 0.018, 0.34, at + d, out);
         }
         break;
       case "rip":
@@ -1902,10 +1836,6 @@ export class AudioEngine {
           this.tone(i % 2 ? 610 : 760, 420, 0.022, 0.2, "square", at + d, out);
           this.hiss(i % 2 ? 1900 : 2500, 0.014, 0.4, at + d, out);
         }
-        break;
-      case "ring":
-        // Ouvido zunindo depois da pancada.
-        this.tone(3120, 3060, 0.95, 0.04, "sine", at, out);
     }
   }
   end(win: boolean) {

@@ -43,6 +43,62 @@ export interface Reel {
   noises: [time: number, noise: Noise, note?: number][];
   length: number;
 }
+export const clamp = (n: number) => Math.max(0, Math.min(1, n));
+/** Transição suave de 0 a 1 entre os instantes a e b. */
+export const ease = (t: number, a: number, b: number) => {
+  const k = clamp((t - a) / (b - a));
+  return k * k * (3 - 2 * k);
+};
+export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+/** Solavanco único: sobe e volta a zero. */
+export const hop = (t: number, from: number, time: number) =>
+  t > from && t < from + time ? Math.sin(((t - from) / time) * Math.PI) : 0;
+/** De 0 a 1 em passo constante, só com a saída e a parada suaves. */
+export const pace = (t: number, a: number, b: number) => {
+  const u = clamp((t - a) / (b - a)),
+    r = 0.16,
+    v = 1 / (1 - r);
+  return u < r
+    ? (v * u * u) / (2 * r)
+    : u > 1 - r
+      ? 1 - (v * (1 - u) ** 2) / (2 * r)
+      : v * (u - r / 2);
+};
+/** Radianos do ciclo de passada por metro andado, e o tamanho de um passo. */
+export const STEP = 4.7;
+export const STRIDE = Math.PI / STEP;
+/** Metros que cada um andou até o instante `t`; a cena e os passos usam a mesma conta. */
+export const WALK = {
+  /** Memória 2: Kai chega ao vidro. */
+  rescue: (t: number) => 3.7 * pace(t, 13.2, 15.9),
+  /** Memória 3: Maya entre os leitos, e os guardas no canal. */
+  ward: (t: number) => 2.9 * pace(t, 5.2, 9.6),
+  guards: (t: number) => 5 * pace(t, 14.9, 18),
+  /** Memória 4: Kai corre atrás da equipe, depois anda até o vidro. */
+  chase: (t: number) => 2.9 * pace(t, 0, 2.1),
+  cross: (t: number) => 3.25 * pace(t, 6, 9.4),
+  /** Memória 7: Cael até o Coração. */
+  heart: (t: number) => 6.65 * pace(t, 0, 7.6),
+};
+/**
+ * Instantes em que um pé pisa. De quem se vê, no meio de cada passada; de quem
+ * empresta os olhos, no ponto mais baixo do balanço da câmera.
+ */
+export function falls(
+  walked: (t: number) => number,
+  from: number,
+  to: number,
+  own = false,
+): Reel["noises"] {
+  const out: Reel["noises"] = [];
+  let next = own ? STRIDE : STRIDE / 2;
+  for (let t = from; t < to; t += 0.005)
+    if (walked(t) >= next) {
+      out.push([+t.toFixed(3), "step"]);
+      next += STRIDE;
+    }
+  return out;
+}
 /** Tomadas em sequência: [duração, legenda]. */
 const reel = (
   eyes: string,
@@ -123,10 +179,7 @@ export const reels: Reel[] = [
       [9.4, "glass"],
       [10.4, "glass"],
       [11.6, "glass"],
-      [14, "step"],
-      [14.6, "step"],
-      [15.2, "step"],
-      [15.8, "step"],
+      ...falls(WALK.rescue, 13.2, 15.9),
       [16.7, "glass"],
       ...beats(17, 18.8, 0.85),
     ],
@@ -135,7 +188,7 @@ export const reels: Reel[] = [
   reel(
     "MAYA",
     [
-      [5.4, "Laudo rasurado: Vértice-01 continua acordando em cópias novas."],
+      [5.4, "Laudo rasurado: a Sessão 01 continua acordando em cópias novas."],
       [5, "As antigas não estão morrendo."],
       [
         7.4,
@@ -143,21 +196,15 @@ export const reels: Reel[] = [
       ],
     ],
     [
-      [5.7, "step"],
+      ...falls(WALK.ward, 5.2, 9.6, true),
+      // Um lençol mexe a cada cópia que acorda.
       [6.4, "scuff"],
-      [6.5, "step"],
       [7.2, "scuff"],
-      [7.4, "step"],
       [7.9, "scuff"],
-      [8.3, "step"],
       [8.8, "scuff"],
-      [9.2, "step"],
       [9.9, "static"],
       [14.1, "wall"],
-      [15.2, "step"],
-      [15.8, "step"],
-      [16.4, "step"],
-      [17, "step"],
+      ...falls(WALK.guards, 14.9, 17.7),
     ],
   ),
   // A operação de Kai e o reflexo adiantado dois segundos.
@@ -172,15 +219,9 @@ export const reels: Reel[] = [
       [6.2, "A Aether tem a minha voz desde a Sessão 01."],
     ],
     [
-      [0.3, "step"],
-      [0.8, "step"],
-      [1.3, "step"],
-      [1.8, "step"],
+      ...falls(WALK.chase, 0, 2.1, true),
       [4.4, "static"],
-      [6.6, "step"],
-      [7.1, "step"],
-      [7.6, "step"],
-      [8.1, "step"],
+      ...falls(WALK.cross, 6, 9.4, true),
       [8.4, "door"],
       [13.55, "glass"],
       [15.4, "glass"],
@@ -236,7 +277,7 @@ export const reels: Reel[] = [
       ...beats(13.6, 18.6, 1.1),
     ],
   ),
-  // Cael entrega as chaves à Sessão 01.
+  // Cael entrega à Sessão 01 a chave que tranca os andares; ela usa.
   reel(
     "CAEL",
     [
@@ -244,22 +285,21 @@ export const reels: Reel[] = [
         6.8,
         "Fundimos os chefes de segurança aos corredores: precisávamos de vigias que nunca dormissem.",
       ],
-      [6.2, "Quando a Sessão 01 chegou ao Coração, ofereci as minhas chaves."],
-      [6.8, "Ela aceitou. Nunca mais saiu."],
+      [
+        6.2,
+        "Quando a Sessão 01 chegou ao Coração, dei a ela a chave que tranca todos os andares.",
+      ],
+      [6.8, "Ela trancou tudo por dentro. Nunca mais saiu."],
     ],
     [
       // Um passo para cada balanço da câmera, até parar diante dela.
-      [1, "step"],
-      [1.94, "step"],
-      [2.93, "step"],
-      [3.78, "step"],
-      [4.62, "step"],
-      [5.59, "step"],
-      [7.2, "step"],
+      ...falls(WALK.heart, 0, 7.6, true),
       [2, "static"],
       [3.4, "static"],
       [10.6, "chain"],
       [13.4, "scuff"],
+      [14.3, "click"],
+      [15.4, "click"],
       [15.6, "slam"],
       [16.1, "slam"],
       [16.6, "slam"],
@@ -268,13 +308,3 @@ export const reels: Reel[] = [
   ),
 ];
 
-export const clamp = (n: number) => Math.max(0, Math.min(1, n));
-/** Transição suave de 0 a 1 entre os instantes a e b. */
-export const ease = (t: number, a: number, b: number) => {
-  const k = clamp((t - a) / (b - a));
-  return k * k * (3 - 2 * k);
-};
-export const mix = (a: number, b: number, k: number) => a + (b - a) * k;
-/** Solavanco único: sobe e volta a zero. */
-export const hop = (t: number, from: number, time: number) =>
-  t > from && t < from + time ? Math.sin(((t - from) / time) * Math.PI) : 0;

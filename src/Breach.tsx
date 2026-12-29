@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
 import { CAPTURE, captureImpact, capturePulse } from "./game/capture";
 import { wounds } from "./game/maul";
 
@@ -189,8 +189,19 @@ const copy = (to: HTMLCanvasElement | null, from: HTMLCanvasElement) =>
   to?.getContext("2d")?.drawImage(from, 0, 0);
 
 /** Por cima da cena da captura: lanterna que falha, clarão, sangue e o corte. */
-export function Breach({ floor, lead }: { floor: number; lead: number }) {
-  const blood = useRef<HTMLCanvasElement>(null),
+export function Breach({
+  floor,
+  lead,
+  clock,
+}: {
+  floor: number;
+  lead: number;
+  /** Segundos de cena. Sem ele, quem montou a cena acerta as animações. */
+  clock?: () => number;
+}) {
+  const root = useRef<HTMLDivElement>(null),
+    time = useRef(clock),
+    blood = useRef<HTMLCanvasElement>(null),
     edge = useRef<HTMLCanvasElement>(null),
     burst = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
@@ -198,6 +209,24 @@ export function Breach({ floor, lead }: { floor: number; lead: number }) {
     copy(burst.current, flashed());
     copy(blood.current, bled(floor));
   }, [floor]);
+  // O clarão e o corte são animações de CSS, com relógio próprio, que começa
+  // atrasado: aqui elas são trazidas de volta para o da cena.
+  useEffect(() => {
+    if (!time.current) return;
+    let raf = 0;
+    const follow = () => {
+      raf = requestAnimationFrame(follow);
+      const now = 1000 * time.current!();
+      for (const a of root.current?.getAnimations?.({ subtree: true }) ?? [])
+        if (
+          a.playState === "running" &&
+          Math.abs(now - Number(a.currentTime ?? now)) > 20
+        )
+          a.currentTime = now;
+    };
+    raf = requestAnimationFrame(follow);
+    return () => cancelAnimationFrame(raf);
+  }, []);
   const at = (t: number) => `${(lead + t).toFixed(3)}s`;
   const style = {
     "--impact": at(captureImpact(floor)),
@@ -207,7 +236,13 @@ export function Breach({ floor, lead }: { floor: number; lead: number }) {
     "--flash": capturePulse(floor).flash,
   } as CSSProperties;
   return (
-    <div aria-hidden="true" className="breach" data-floor={floor} style={style}>
+    <div
+      ref={root}
+      aria-hidden="true"
+      className="breach"
+      data-floor={floor}
+      style={style}
+    >
       <canvas ref={edge} className="breach-veil" width={256} height={144} />
       <canvas ref={burst} className="breach-flash" width={256} height={144} />
       <canvas ref={blood} className="breach-blood" width={960} height={540} />

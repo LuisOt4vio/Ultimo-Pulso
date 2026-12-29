@@ -199,13 +199,19 @@ const sentinel: Act = (p, t) => {
     0.04,
     run(t, [0.95, 0.8], [1.34, 0.4], [1.62, 0.36], [1.84, 0.7]),
   );
+  // Berra na pancada, cala enquanto ela cai e se abaixa, e berra na cara dela.
   p.jaw = run(
     t,
     [0.1, 0.75],
-    [b.hit, 0.3, "in"],
-    [1, 0.2],
-    [1.3, 0.95],
-    [end, 0.7],
+    [b.hit - 0.01, 0.35, "in"],
+    [b.hit + 0.05, 1.05, "out"],
+    [b.floor, 0.9],
+    [1.08, 0.16],
+    [1.22, 0.16],
+    [1.32, 1.05, "out"],
+    [1.6, 0.9],
+    [b.again, 0.3],
+    [end, 1, "in"],
   );
   p.head.z = 0.32 * run(t, [0.95, 0], [1.3, 1]) + 0.03 * Math.sin(t * 47);
   // Marreta: vem de trás das costas, por cima da cabeça, com as duas mãos.
@@ -288,7 +294,9 @@ const hound: Act = (p, t) => {
     [second - 0.05, 0.95],
     [second, 0.22, "in"],
     [1.8, 0.28],
-    [1.92, 1.15],
+    [1.9, 1.15, "out"],
+    [end - 0.1, 1.15],
+    [end - 0.03, 0.2, "in"],
   );
   clasp(p, 0.52, -0.24, 0.24, run(t, [b.leap, 0], [b.hit, 1]));
 };
@@ -346,9 +354,13 @@ const warden: Act = (p, t) => {
     t,
     [0.08, 0.45],
     [b.swing, 0.95],
-    [b.hit, 0.35, "in"],
-    [b.stop, 0.3],
-    [1.36, 1],
+    [b.hit - 0.01, 0.4, "in"],
+    [b.hit + 0.06, 1.05, "out"],
+    [0.96, 0.85],
+    [b.stop, 0.18, "in"],
+    [1.26, 0.18],
+    [1.36, 1.05, "out"],
+    [b.shut, 1],
     [end, 0.7],
   );
   p.gate = run(
@@ -456,7 +468,9 @@ const mimic: Act = (p, t) => {
   p.jaw = run(
     t,
     [b.hit, 0.7],
-    [1.14, 0.12],
+    [b.hit + 0.05, 1.1, "out"],
+    [1.04, 0.95],
+    [1.16, 0.12],
     [b.rip, 0.16],
     [b.rip + 0.16, 1.05, "out"],
     [end, 1.2],
@@ -535,7 +549,7 @@ const watcher: Act = (p, t) => {
     [b.blink, 0, "in"],
     [b.blink + 0.12, 1],
     [end - 0.09, 1.05],
-    [end, 0.25, "in"],
+    [end - 0.02, 0.1, "in"],
   );
   p.jaw = 0.62 * p.gate;
   // Uma haste de cada lado do rosto dela, girando junto com ele.
@@ -614,10 +628,12 @@ const reaper: Act = (p, t) => {
     [0.05, 0.2],
     [b.close, 0.85],
     [b.hit, 0.15, "in"],
-    [1.1, 0.2],
-    [b.hook, 0.35],
-    [b.gulp + 0.08, 0.95, "out"],
-    [end, 1.1],
+    [1.1, 0.16],
+    [b.hook - 0.01, 0.2],
+    [b.hook + 0.06, 1, "out"],
+    [b.gulp, 0.85],
+    [end - 0.1, 1.1],
+    [end - 0.03, 0.2, "in"],
   );
   const shut = run(t, [b.close, 0], [b.hit, 1, "in"]),
     away = run(t, [0.8, 0], [1.06, 1]),
@@ -696,8 +712,9 @@ const archon: Act = (p, t) => {
     [0.9, 0.12],
     [b.open, 0.08],
     [b.open + 0.07, 0.6, "out"],
-    [b.lunge, 0.5],
-    [end, 0.85],
+    [b.lunge, 0.55],
+    [end - 0.1, 0.85],
+    [end - 0.03, 0.12, "in"],
   );
   // A chave: recua ao lado do corpo e entra de uma vez.
   const thrust = run(t, [0.84, 0], [b.hit, 1, "in"]),
@@ -759,11 +776,9 @@ export const wounds: readonly number[] = [
   beats.archon.hit,
 ];
 
-/** Ruídos da cena. "roar" é a voz do próprio Firewall; "scream", o grito. */
+/** Ruídos da cena. "scream" é a gravação do grito, a única voz da morte. */
 export type Blow =
   | "scream"
-  | "roar"
-  | "growl"
   | "step"
   | "paw"
   | "swing"
@@ -779,21 +794,21 @@ export type Blow =
   | "lock"
   | "breath"
   | "saw"
-  | "gears"
-  | "ring";
+  | "gears";
 
-/** Trilha de cada morte, na mesma contagem de tempo da imagem. */
+/**
+ * Trilha de cada morte, na mesma contagem de tempo da imagem: cada som sai no
+ * instante em que a animação o mostra.
+ */
 export const blows: readonly (readonly (readonly [number, Blow])[])[] = [
   [
     // As pisadas dele soam quando o pé toca o chão (GameScene.footfalls).
-    [0.08, "roar"],
     [beats.sentinel.swing, "swing"],
     [beats.sentinel.hit, "slam"],
     [beats.sentinel.hit, "scream"],
     [beats.sentinel.hit + 0.01, "crunch"],
-    [beats.sentinel.hit + 0.08, "ring"],
     [beats.sentinel.floor, "body"],
-    [1.12, "growl"],
+    [1.08, "creak"],
     [beats.sentinel.again, "swing"],
     [end - 0.02, "slam"],
     [end - 0.01, "crunch"],
@@ -802,21 +817,18 @@ export const blows: readonly (readonly (readonly [number, Blow])[])[] = [
     ...[0.08, 0.17, 0.27, 0.36, 0.45, 0.54].map(
       (at) => [at, "paw"] as [number, Blow],
     ),
-    [0.1, "growl"],
     [beats.hound.leap, "swing"],
     [beats.hound.hit, "scream"],
     [beats.hound.hit, "slam"],
     [beats.hound.floor, "body"],
     [1.12, "breath"],
     [1.18, "creak"],
-    [beats.hound.bites[0] - 0.05, "growl"],
     [beats.hound.bites[0], "bite"],
     [beats.hound.bites[1], "bite"],
-    [end - 0.04, "bite"],
-    [end - 0.03, "crunch"],
+    [end - 0.03, "bite"],
+    [end - 0.02, "crunch"],
   ],
   [
-    [0.1, "roar"],
     [0.12, "step"],
     [0.18, "chain"],
     [0.32, "chain"],
@@ -824,11 +836,11 @@ export const blows: readonly (readonly (readonly [number, Blow])[])[] = [
     [beats.warden.hit - 0.05, "chain"],
     [beats.warden.hit, "bite"],
     [beats.warden.hit, "slam"],
-    [beats.warden.hit + 0.02, "scream"],
+    [beats.warden.hit, "scream"],
     [0.78, "chain"],
     [0.9, "chain"],
     [beats.warden.stop, "body"],
-    [1.36, "breath"],
+    [1.16, "breath"],
     [beats.warden.shut, "creak"],
     [1.8, "creak"],
     [beats.warden.last, "crunch"],
@@ -845,7 +857,6 @@ export const blows: readonly (readonly (readonly [number, Blow])[])[] = [
     [beats.mimic.hit, "blade"],
     [1.26, "breath"],
     [beats.mimic.rip - 0.04, "rip"],
-    [beats.mimic.rip + 0.14, "growl"],
     [beats.mimic.snip - 0.05, "blade"],
     [beats.mimic.snip, "bite"],
     [beats.mimic.snip + 0.01, "crunch"],
@@ -862,35 +873,31 @@ export const blows: readonly (readonly (readonly [number, Blow])[])[] = [
     [1.24, "breath"],
     [beats.watcher.blink, "bite"],
     [beats.watcher.gulp, "rip"],
-    [beats.watcher.gulp + 0.03, "roar"],
-    [end - 0.05, "bite"],
-    [end - 0.03, "crunch"],
+    [end - 0.02, "bite"],
+    [end - 0.01, "crunch"],
   ],
   [
-    [0.1, "growl"],
     [0.18, "paw"],
     [0.3, "blade"],
     [0.38, "paw"],
     [beats.reaper.close, "swing"],
     [beats.reaper.hit, "blade"],
     [beats.reaper.hit + 0.01, "bite"],
-    [beats.reaper.hit + 0.04, "ring"],
     [beats.reaper.floor, "body"],
     [1.14, "paw"],
-    [1.22, "scream"],
-    [1.38, "swing"],
+    [1.22, "breath"],
+    [1.4, "swing"],
+    [beats.reaper.hook, "scream"],
     [beats.reaper.hook, "blade"],
     [beats.reaper.hook + 0.01, "crunch"],
     [beats.reaper.gulp - 0.12, "saw"],
-    [beats.reaper.gulp, "growl"],
-    [end - 0.05, "bite"],
-    [end - 0.03, "crunch"],
+    [end - 0.03, "bite"],
+    [end - 0.02, "crunch"],
   ],
   [
-    [0.1, "roar"],
     [beats.archon.pull, "swing"],
     [0.4, "gears"],
-    [0.7, "swing"],
+    [0.88, "swing"],
     [beats.archon.hit, "slam"],
     [beats.archon.hit + 0.01, "bite"],
     [beats.archon.turn - 0.14, "gears"],
@@ -898,7 +905,7 @@ export const blows: readonly (readonly (readonly [number, Blow])[])[] = [
     [beats.archon.turn + 0.11, "crunch"],
     [beats.archon.open, "scream"],
     [beats.archon.open, "rip"],
-    [end - 0.05, "bite"],
-    [end - 0.03, "crunch"],
+    [end - 0.03, "bite"],
+    [end - 0.02, "crunch"],
   ],
 ];

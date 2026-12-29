@@ -82,7 +82,7 @@ export default function SceneRoom() {
         ]);
         await prepareSurfaces();
         if (gone) return;
-        game.current = new GameScene(canvas.current!, map.current!, set, () => firstSession + 1, idle);
+        game.current = new GameScene(canvas.current!, map.current!, set, () => firstSession, idle);
         room.current = new Projector(game.current);
         room.current.onchange = () => refresh((n) => n + 1);
         setState("ready");

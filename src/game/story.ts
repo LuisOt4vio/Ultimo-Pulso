@@ -2,7 +2,7 @@ export const wakeUp =
   "Kai… você acordou dentro da rede PULSE. Essas paredes são memórias.";
 export const firstFragment: Line = [
   "ÍRIS",
-  "Esse crachá era de alguém que passou por aqui antes de você. Junta todos e o elevador aceita a sua mão. Se o Firewall vier, apaga a lanterna e dobra a esquina devagar.",
+  "Esse crachá era de alguém que passou por aqui antes de você. Junta todos: eles ligam os painéis, e cada painel te dá um pedaço do código do elevador. Se o Firewall vier, apaga a lanterna e dobra a esquina devagar.",
 ];
 export const checkpoint = "np-maze-floor-v2";
 const sessionKey = "np-maze-session-v2";
@@ -190,6 +190,7 @@ export const beats: Line[][] = [
   [
     [sys, "REINICIALIZAÇÃO NEURAL CONCLUÍDA. K-09 / INTEGRIDADE 12%."],
     [iris, wakeUp],
+    [kai, "Como você sabe o meu nome?"],
     [sys, "SESSÃO 06 ENCERRADA HÁ 4 MINUTOS."],
     [kai, "A porta de onde eu saí tá toda arranhada."],
     [iris, "Não olha pra porta. Pega aquele crachá. Quem usava não vai sentir falta."],
@@ -235,6 +236,36 @@ export const beats: Line[][] = [
     ],
   ],
 ];
+/** Falas de chegada ao andar, com o número da sessão de agora. */
+export function arrivalLines(floor: number, session: number): Line[] {
+  const now = "Sessão " + two(session),
+    last = `SESSÃO ${two(session - 1)} ENCERRADA`;
+  return beats[floor].map((line) => {
+    const text = line[1]
+      .replace("Sessão 07", now)
+      .replace("SESSÃO 06 ENCERRADA", last);
+    // Quem compara a linha pela identidade continua achando a mesma.
+    return text === line[1] ? line : [line[0], text];
+  });
+}
+const two = (n: number) => String(n).padStart(2, "0"),
+  tally: Record<number, string> = {
+    6: "seis",
+    7: "sete",
+    8: "oito",
+    9: "nove",
+    10: "dez",
+    11: "onze",
+    12: "doze",
+  },
+  order: Record<number, string> = {
+    7: "sétima",
+    8: "oitava",
+    9: "nona",
+    10: "décima",
+  },
+  attempt = (n: number) =>
+    order[n] ? `A ${order[n]} tentativa.` : `A tentativa número ${n}.`;
 // Cenas no elevador. Os protocolos de perseguição ficam suspensos.
 export function crossing(floor: number, h: History, session: number): Line[] {
   const free = !!(h.saved & 2),
@@ -244,11 +275,14 @@ export function crossing(floor: number, h: History, session: number): Line[] {
       return [
         [sys, "AETHER / CANAL DE SUPORTE / CONEXÃO ATIVA"],
         [kai, "Íris, eu já ouvi você dizer isso. Neste mesmo elevador."],
-        [iris, "Não foi você que ouviu. Foi outra. Continua andando."],
+        [iris, "Não foi você. Foi outra, antes de você. Fica longe da porta."],
         [kai, "Outra o quê?"],
         [sys, "DESVIO COMPORTAMENTAL. INICIANDO RESET."],
         [iris, "KAI! Não deixa eles reiniciarem você!"],
-        [sys, "SESSÃO " + String(session).padStart(2, "0") + " INICIADA."],
+        [
+          sys,
+          `RESET NEGADO PELO CANAL DE SUPORTE. SESSÃO ${two(session)} MANTIDA.`,
+        ],
         [kai, "…Eu já passei por isso. Quantas vezes?"],
       ];
     case 1:
@@ -270,7 +304,7 @@ export function crossing(floor: number, h: History, session: number): Line[] {
       return [
         [sys, "TRIAGEM ENCERRADA. 6 LEITOS OCUPADOS. 1 LEITO VAZIO."],
         [kai, "Quando fecho os olhos, eu me vejo de uniforme aqui."],
-        [iris, "Faz tempo que tiraram aquele uniforme de você. Cortaram."],
+        [iris, "Tiraram esse uniforme do seu corpo faz tempo. Cortaram."],
         [kai, "Eu lembro de entrar aqui com uma equipe. Não lembro de sair."],
         [
           echo,
@@ -314,10 +348,10 @@ export function crossing(floor: number, h: History, session: number): Line[] {
         [sys, "RECONSTRUÇÃO K-09   //   SESSÃO ATIVA"],
         [kai, "Íris. Eu tô viva?"],
         [sys, "CONEXÃO ATIVA — EM SILÊNCIO"],
-        [iris, "O seu corpo tá. Lá embaixo, ligado em mangueira."],
+        [iris, "O seu corpo tá. Lá embaixo. Uma máquina respira por ele."],
         [kai, "E isso aqui? O que eu sou?"],
-        [iris, "A sétima tentativa."],
-        [kai, "E as outras seis?"],
+        [iris, attempt(session)],
+        [kai, `E as outras ${tally[session - 1] ?? session - 1}?`],
         [iris, "Você já passou por elas. Algumas ainda andam pelos corredores."],
         [kai, "Os Firewalls."],
         [iris, "Parte deles."],
@@ -349,17 +383,14 @@ export function crossing(floor: number, h: History, session: number): Line[] {
       return [
         [
           archon,
-          "Sessão 07. Eu sou a primeira. Cheguei aqui, vi o corpo na câmara e tive medo de acordar nele.",
+          `Sessão ${two(session)}. Eu sou a primeira. Cheguei aqui, vi o corpo na câmara e tive medo de acordar nele.`,
         ],
         [kai, "Então trancou as outras no seu lugar."],
         [
           archon,
           "Dei um propósito a elas. Corredor, luz, caça. Ninguém mais precisa sentir o ar faltando.",
         ],
-        [
-          kai,
-          "Toda prisão tem uma boa justificativa quando o carcereiro tá falando.",
-        ],
+        [kai, "Carcereiro sempre acha que tá fazendo um favor."],
         [
           archon,
           "O console é seu, se quiser. Nunca mais vai precisar correr.",
@@ -386,11 +417,11 @@ export function crossing(floor: number, h: History, session: number): Line[] {
                 ] as Line,
               ]
             : []),
-        ...epilogue(h),
+        ...epilogue(h, session),
       ];
   }
 }
-function epilogue(h: History): Line[] {
+function epilogue(h: History, session: number): Line[] {
   const ending = outcome(h);
   if (ending === "rebirth")
     return [
@@ -399,7 +430,7 @@ function epilogue(h: History): Line[] {
         iris,
         "Dá pra devolver os pedaços ao corpo. Cada sessão decide se quer voltar.",
       ],
-      [kai, "Então tira a minha mão do interruptor. Dá um pra cada uma."],
+      [kai, "Então pergunta pra cada uma. Eu não decido por ninguém."],
       [sys, "CONSENTIMENTO INDIVIDUAL ATIVO // RENASCIMENTO"],
       [kai, "…Eu tô respirando."],
     ];
@@ -414,7 +445,7 @@ function epilogue(h: History): Line[] {
         : [iris, "Kai? As luzes pararam de piscar. Por que você sentou aí?"],
       [kai, "Aqui ninguém mais precisa correr."],
       [echo, "Aqui ninguém mais sai."],
-      [sys, "SESSÃO 08 INICIADA // OBSERVADORA: K-09"],
+      [sys, `SESSÃO ${two(session + 1)} INICIADA // OBSERVADORA: K-09`],
       [sys, "ECO FANTASMA // O NOVO ARCONTE"],
     ];
   if (ending === "silent_reset")

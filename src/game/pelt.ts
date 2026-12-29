@@ -20,7 +20,8 @@ function sheet() {
   map.needsUpdate = true;
   return map;
 }
-const skin = { value: sheet() },
+/** As duas folhas, vivas: o elenco humano (flesh.ts) usa as mesmas. */
+export const skin = { value: sheet() },
   wear = { value: sheet() };
 let ordered: Promise<void> | undefined;
 function hang(map: T.DataTexture, data: Uint8Array) {

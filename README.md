@@ -139,6 +139,7 @@ src/            Telas e painéis em React
 src/game/       Cena 3D, Firewalls, mapa, tasks, áudio e história
 public/         Imagens, texturas e sons
 tests/          Testes de lógica e de campanha
+tools/elenco/   Escultura dos personagens humanos (gera public/cast)
 assets.json     Origem das imagens e vozes geradas (usado nos testes)
 ```
 
@@ -156,11 +157,13 @@ Por onde começar em `src/game`:
 - `badgePlan.ts`, `badgeStands.ts` e `badges.ts`: onde fica cada crachá, no que ele está preso e a mão de Kai.
 - `sculpt.ts`: a escultura dos corpos. Cada Firewall tem o seu arquivo (`sentinel.ts`, `hound.ts`, `warden.ts`, `mimic.ts`, `watcher.ts`, `reaper.ts` e `archon.ts`); a criança, em `waifBody.ts`.
 - Cada Firewall tem três pesos de malha (até cerca de 45, 90 e 160 mil triângulos), que seguem o ajuste de texturas; longe da câmera vale sempre o mais leve. Os lados são sempre os de quem o encara: no Sentinel, marreta à direita, garra e perna manca à esquerda.
+- `troupe.ts`, `flesh.ts` e `actors.ts`: os personagens humanos das cenas (Kai, Íris, Maya, os guardas, a Sessão 01, as cópias e as almas): carga e esqueleto, acabamento e movimento. As malhas ficam em `public/cast` e são geradas por `node tools/elenco/assar.mjs`. O olho de vidro da Kai é o esquerdo dela; a mão dourada do Cael, a direita dele.
 - `works.ts`: as peças que eles dividem (metais, lona, lentes, engrenagens, mãos de aço) e como as luzes piscam.
 - `pelt.ts` e `dermis.ts`: o acabamento de metal, pano e pele e as texturas dele.
 - `gait.ts` e `crawl.ts`: o jeito de andar, com dois pés ou com quatro patas ou mais.
 - `foley.ts`: os sons do corpo de cada Firewall (passos, motor e voz) e o da marreta.
 - `wield.ts` e `maul.ts`: as armas dos Firewalls e a cena de morte de cada um.
+- `screams.ts`: o grito de cada susto, todos tirados de uma gravação só, com tom e caminho próprios.
 - `hew.ts`: os tempos da martelada do Sentinel, usados pelo menu e pela abertura.
 
 ## Próximos passos

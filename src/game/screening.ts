@@ -13,6 +13,7 @@ import { carved } from "./quarry";
 import { reels } from "./recall";
 import { prefs } from "./settings";
 import { crossing, outcome, persist, type Line } from "./story";
+import { AHEAD, pace } from "./sync";
 import { Theatre } from "./theatre";
 
 /** Folga no fim: a cena para antes de o jogo seguir para a próxima. */
@@ -55,6 +56,8 @@ export class Projector {
   private turn = 0;
   private engine?: AudioEngine;
   private silent = mute((speaker, text) => this.spoken(speaker, text));
+  /** O zero da morte no relógio do som, enquanto ele estiver no lugar. */
+  private zero?: number;
   /** O som saiu do lugar (câmera lenta, salto): precisa recomeçar. */
   private stale = false;
   /** Sons agendados de uma vez só, para poder calar no meio. */
@@ -258,7 +261,7 @@ export class Projector {
     this.real = now;
     if (!this.ready || !this.playing || dt <= 0) return;
     const left = this.length - EDGE - this.time,
-      step = dt * this.speed;
+      step = this.paced(dt * this.speed);
     if (step < left) return this.step(step);
     if (left > 0) this.step(left);
     if (this.loop) {
@@ -266,6 +269,12 @@ export class Projector {
       this.play();
     } else this.pause();
   };
+  /** A morte anda pelo relógio do som, como no jogo; o bote já faz isso sozinho. */
+  private paced(step: number) {
+    if (this.zero === undefined || this.game["audio"] !== this.engine) return step;
+    const heard = this.engine?.heard(this.zero);
+    return pace(step, heard === undefined ? undefined : heard + AHEAD - this.dying - step);
+  }
   private step(dt: number) {
     this.fair(() => this.advance(dt));
   }
@@ -422,7 +431,7 @@ export class Projector {
     g["stageReady"] = true;
     g["ui"].scene = true;
     if (this.clip!.kind === "ending") g["ui"].ending = outcome(g["log"]);
-    this.lines = crossing(this.clip!.floor, g["log"], 8);
+    this.lines = crossing(this.clip!.floor, g["log"], g["session"]());
     g["lines"] = [...this.lines];
     g["crossingLength"] = this.lines.length;
     g["time"] = this.from = 100;
@@ -496,7 +505,9 @@ export class Projector {
     // O último quadro do jogo, que fica na tela enquanto a lanterna falha.
     g["render"]();
     g["capture"]();
-    g["capturedAt"] = this.now;
+    g["capturedAt"] = g["dying"].now = this.now;
+    this.zero = g["dying"].zero;
+    g["dying"].zero = undefined;
   }
   /** O corredor antes da morte, sem a cena dela por cima. */
   private lastSight() {
@@ -529,10 +540,7 @@ export class Projector {
     const g = this.game;
     if (this.cued || this.time < CALM) return;
     this.cued = true;
-    this.booking = true;
     g["preScareUntil"] = g["scareStrikeAt"] = this.from + CALM + SCARE_PRELUDE;
-    g["audio"]?.scareCue(SCARE_PRELUDE);
-    this.booking = false;
   }
 
   // ——— Som ———
@@ -567,6 +575,10 @@ export class Projector {
     }
     if (this.stale) {
       this.hush();
+      // Daqui em diante o que se ouve não é mais esta cena.
+      this.zero = undefined;
+      const { bout } = g["haunting"] as unknown as { bout?: { from?: number } };
+      if (bout) bout.from = undefined;
       // No zero quem chama os sons é o próprio começo da cena.
       if (this.time > 0.02 && this.clip?.kind === "opening") real.introCue(g["intro"].shot);
       if (this.clip?.kind === "memory") real.recallBed(this.clip.floor);

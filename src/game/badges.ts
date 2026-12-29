@@ -362,23 +362,19 @@ void main(){
 
     const kit = new Kit(this.rig);
     this.arm = kit.arm({
-      glove: "half",
-      sleeve: { mat: kit.mat(0x181b23), from: 0.06, wide: 1.05 },
+      who: "kai",
+      also: {
+        key: "badge-hand",
+        patch: (s) => {
+          s.uniforms.spill = this.uniforms.spill;
+          nearView(s);
+        },
+      },
     });
     this.rig.add(this.held);
     this.rig.traverse((o) => {
       o.castShadow = o.receiveShadow = false;
       o.frustumCulled = false;
-      if (o instanceof T.Mesh && o !== this.held)
-        for (const m of [o.material].flat())
-          if (!m.userData.near) {
-            m.userData.near = true;
-            m.customProgramCacheKey = () => "badge-hand";
-            m.onBeforeCompile = (s: T.WebGLProgramParametersWithUniforms) => {
-              s.uniforms.spill = this.uniforms.spill;
-              nearView(s);
-            };
-          }
     });
     this.rig.visible = false;
   }

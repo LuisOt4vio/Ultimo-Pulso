@@ -404,8 +404,10 @@
   74% {
     opacity: 0.4;
   }
+  /* Preto, mas não opaco: atrás de uma folha opaca o navegador não prepara nada, e
+     o sangue e o clarão travariam a imagem quando ela abrisse. */
   100% {
-    opacity: 1;
+    opacity: 0.996;
   }
 }
 @keyframes breach-reveal {

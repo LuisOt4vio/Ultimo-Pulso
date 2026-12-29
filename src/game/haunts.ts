@@ -440,17 +440,20 @@ export function lunge(age: number, calm: boolean): Lunge {
 }
 
 /**
- * Volume do grito. Fica cheio enquanto o rosto está na tela e depois morre no
- * corredor, sem corte: cai sempre pela mesma proporção até sumir.
+ * Volume do grito, contado a partir do rosto (`LUNGE.cut`). Estoura com ele, fica
+ * cheio enquanto ele está na tela e depois morre no corredor, sem corte: cai sempre
+ * pela mesma proporção até sumir.
  */
 export const SCREAM = {
   start: LUNGE.cut,
-  hold: 0.82,
+  hold: LUNGE.gone - LUNGE.cut,
   end: 3.4,
-  fall: 0.5,
+  fall: 0.4,
 } as const;
-export function screamGain(age: number) {
+export function screamGain(age: number, calm = false) {
   if (age <= 0 || age >= SCREAM.end) return 0;
+  // Movimento reduzido: o rosto surge e some devagar, e a voz também.
+  if (calm) return lunge(age, true).fade;
   const attack = Math.min(1, age / 0.012);
   if (age <= SCREAM.hold) return attack;
   const tail = Math.exp(-(age - SCREAM.hold) / SCREAM.fall),

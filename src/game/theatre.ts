@@ -55,10 +55,21 @@ export class Theatre {
     this.film = undefined;
   }
   memory(t: number, calm: boolean): Frame {
-    return this.film!(t, calm);
+    const frame = this.film!(t, calm);
+    this.ready();
+    return frame;
   }
   descend(t: number, ride: Ride, calm: boolean): Frame {
-    return this.ride!(t, ride, calm);
+    const frame = this.ride!(t, ride, calm);
+    this.ready();
+    return frame;
+  }
+  /** O que dá para poupar neste quadro, com a cena já no lugar. */
+  private ready() {
+    this.kit!.detail(this.camera.position);
+    // Lâmpada apagada não faz sombra: não vale desenhar a cena toda por ela.
+    const { shadow, intensity } = this.key;
+    shadow.autoUpdate = intensity > 0.05 || !shadow.map;
   }
   shadows(on: boolean) {
     this.key.castShadow = on;
@@ -71,7 +82,8 @@ export class Theatre {
   private clear() {
     // As mãos ficam presas à câmera; saem junto com a cena.
     this.camera.traverse((o) => {
-      if (o instanceof T.Mesh) o.geometry.dispose();
+      if (o instanceof T.Mesh && !o.geometry.userData.shared)
+        o.geometry.dispose();
     });
     this.camera.clear();
     this.kit?.dispose();

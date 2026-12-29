@@ -31,13 +31,11 @@ const tones: Record<string, number> = {
   ARCONTE: 0xffa03a,
   PULSE: 0xffcd70,
 };
+/** Uma cópia esquecida no patamar: pele de porão e os dois olhos acesos. */
 const COPY: Look = {
-  outfit: "gown",
-  hair: 0x2a1a3a,
-  cut: { front: 0.035, side: -0.1, back: -0.1 },
-  skin: 0x8f817b,
-  glow: "both",
-  eyes: 0xcfe8ee,
+  who: "copy",
+  pallor: 0xa9a09c,
+  lit: { right: 0xcfe8ee, left: 0xcfe8ee },
 };
 /** Distância entre patamares do poço e velocidade da descida, em metros. */
 const GAP = 7.5,

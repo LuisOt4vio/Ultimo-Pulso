@@ -37,15 +37,14 @@ export default function App() {
     let scene: GameScene | null = null;
     let previous = initial.status;
     let current = readSession();
-    function updateSession(reset = false) {
-      current = reset ? firstSession : current + 1;
+    function startSession(next: number) {
+      current = next;
       saveSession(current);
       setN(current);
-      return current;
     }
     function sync(next: HUD) {
       if (next.status === "dead" && previous !== "dead") {
-        updateSession();
+        startSession(current + 1);
       }
       previous = next.status;
       set(next);
@@ -62,7 +61,10 @@ export default function App() {
           canvas.current!,
           fieldMap.current!,
           sync,
-          updateSession,
+          (reset) => {
+            if (reset) startSession(firstSession);
+            return current;
+          },
           () => setConfig("video"),
         );
         game.current = scene;
@@ -186,7 +188,11 @@ export default function App() {
           restart={() => game.current?.startGame()}
         />
       ) : status === "capture" ? (
-        <Breach floor={ui.floor} lead={ui.captureLead} />
+        <Breach
+          floor={ui.floor}
+          lead={ui.captureLead}
+          clock={() => game.current?.sinceCaught ?? 0}
+        />
       ) : playing && ui.opening && active ? (
         <Intro dialogue={active.dialogue} clock={active.intro} />
       ) : playing && ui.recall && active ? (

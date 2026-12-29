@@ -308,6 +308,8 @@ async function pursuit() {
 async function captureApproaches() {
   const g = window.testGame;
   const m = await import(window.mazeURL);
+  // Carregado antes: esperar no meio da morte deixaria o jogo seguir sozinho.
+  const c = await import(window.captureURL);
   // O navegador do teste pede movimento reduzido, em que a morte fica parada.
   // Duas das quatro de cada andar rodam a animação inteira.
   const reduced = Object.getOwnPropertyDescriptor(g, "reduceMotion");
@@ -370,7 +372,6 @@ async function captureApproaches() {
         throw Error(`Captura ao recuar: andar ${floor + 1}, rotação ${yaw}`);
       g.renderCapture(g.ui.captureLead + 0.22);
       // Cada morte tem o seu instante de golpe; nele o rosto está na lente.
-      const c = await import(window.captureURL);
       for (let t = 0; t < c.captureImpact(floor) + 0.3; t += 1 / 30)
         g.renderCapture(g.ui.captureLead + t);
       g.renderCapture(g.ui.captureLead + c.captureImpact(floor) + 0.3);
@@ -808,8 +809,10 @@ async function audioAssets(page) {
           (clip) =>
             clip.buffer.duration < 0.1 && clip.buffer.numberOfChannels === 1,
         ) &&
-      calmLimit.length === 4 &&
-      calmLimit.every((clip) => clip.gain < 0.7 && clip.buffer.duration > 1.2);
+      calmLimit.length === 1 &&
+      calmLimit[0].gain < 0.7 &&
+      calmLimit[0].buffer.sampleRate >= 44100 &&
+      calmLimit[0].buffer.duration > 3.5;
     audio.voice();
     audio.resetRoomAudio();
     const g = window.testGame;
@@ -867,34 +870,50 @@ async function audioAssets(page) {
     const recovering = audio.effort;
     for (let i = 0; i < 460; i++) audio.breathing(false, 0, 1 / 60);
     const rested = audio.effort;
-    const timings = [];
+    const timings = [],
+      made = [];
     const original = c.createBufferSource;
     c.createBufferSource = function () {
       const source = original.call(c);
       const start = source.start.bind(source);
       source.start = (...args) => {
-        if (calmLimit.some((clip) => clip.buffer === source.buffer))
+        // Os ruídos da cena saem do chiado; de voz, só pode haver o grito.
+        if (source.buffer !== audio.noise)
           timings.push([
             args[0] - c.currentTime,
-            source.playbackRate.value,
-            source.detune.value,
+            calmLimit[0].buffer === source.buffer,
           ]);
         return start(...args);
       };
       return source;
     };
-    // O jogo adianta o som pelo atraso da placa, que varia de um PC para outro.
-    Object.defineProperty(c, "outputLatency", { value: 0, configurable: true });
+    // No corredor, só a gravação: nada de som fabricado, filtro, distorção ou eco.
+    const spied = [
+      "createOscillator",
+      "createBiquadFilter",
+      "createWaveShaper",
+      "createDelay",
+      "createConvolver",
+    ];
+    audio.capture(0, 0.62);
+    audio.capture(6, 1.36);
+    for (const name of spied)
+      c[name] = (...args) => {
+        made.push(name);
+        return AudioContext.prototype[name].apply(c, args);
+      };
     try {
-      audio.capture(0, 0.62);
-      audio.capture(6, 1.36);
+      audio.strike(0);
+      audio.strike(4, true);
     } finally {
       c.createBufferSource = original;
-      delete c.outputLatency;
+      for (const name of spied) delete c[name];
+      audio.hushStrike();
     }
     return {
       prepared,
       timings,
+      made,
       acousticCheck,
       running,
       recovering,
@@ -909,14 +928,21 @@ async function audioAssets(page) {
       mix.recovering < mix.running &&
       mix.rested < 0.08,
   );
-  assert.equal(mix.timings.length, 2);
-  // O grito sai no golpe do Sentinel e quando o Arconte abre a boca.
-  for (const [i, onset] of [0.62 + 0.62, 1.36 + 1.56].entries()) {
-    const [delay, rate, detune] = mix.timings[i];
-    assert.ok(Math.abs(delay - onset) < 0.04);
-    assert.ok(rate > 0 && detune !== 0);
+  // De voz, sempre a gravação do grito; a do Arconte entra em duas alturas.
+  assert.deepEqual(mix.made, []);
+  assert.equal(mix.timings.length, 5);
+  // Nas mortes ele estoura com a boca; no corredor, entra com o rosto.
+  for (const [i, onset] of [
+    0.62 + 0.62,
+    1.36 + 1.56,
+    1.36 + 1.56,
+    0.09,
+    0.02,
+  ].entries()) {
+    const [delay, recording] = mix.timings[i];
+    assert.ok(recording, "som " + i + " não é a gravação");
+    assert.ok(onset - delay > -0.01 && onset - delay < 0.1);
   }
-  assert.notEqual(mix.timings[0][1], mix.timings[1][1]);
 }
 // Cada parte abre o próprio navegador; juntas, fazem a verificação inteira.
 const parts = {

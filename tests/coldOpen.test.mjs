@@ -134,7 +134,7 @@ test("o dedo encosta nas teclas e o punho na porta, sem atravessar", () => {
   // Medidas do painel e da folha da porta em access.ts.
   for (const t of cue.type) {
     const [hand] = poseAt(track, t, true).hands,
-      tip = onHand(track, hand, [0.0315, -0.006, -0.184]);
+      tip = onHand(track, hand, [0.032, -0.007, -0.173]);
     assert.ok(Math.abs(tip.s - 2.019) < 0.012, `dedo a ${tip.s}`);
     const col = (tip.side - 1.55) / 0.08,
       row = (1.39 - tip.y) / 0.065;
@@ -144,12 +144,9 @@ test("o dedo encosta nas teclas e o punho na porta, sem atravessar", () => {
   for (const [t, ...sides] of cue.pound)
     for (const side of sides) {
       const hand = poseAt(track, t, true).hands.find((h) => h.side === side);
-      let far = -Infinity;
-      for (const x of [-0.042, 0.042])
-        for (const y of [-0.055, 0.02])
-          for (const z of [-0.128, -0.02])
-            far = Math.max(far, onHand(track, hand, [x, y, z]).s);
-      assert.ok(far > 2.24 && far < 2.3, `punho a ${far}`);
+      // A quina que chega primeiro; cast.test.mjs confere com a malha inteira.
+      const far = onHand(track, hand, [-0.033, -0.037, -0.083]).s;
+      assert.ok(far > 2.26 && far < 2.28, `punho a ${far}`);
     }
 });
 

@@ -13,6 +13,7 @@ import { FramePacer } from "./framePacer";
 import { memories, unlocked, remember } from "./memories";
 import { narrator, reels, type RecallClock } from "./recall";
 import { Theatre } from "./theatre";
+import { billing, rehearse, seated } from "./troupe";
 import { senses, mind, detect } from "./perception";
 import { Dialogue } from "./dialogue";
 import { poseAt, shots, type IntroClock } from "./prologue";
@@ -39,12 +40,14 @@ import {
   empty,
   persist,
   crossing,
+  arrivalLines,
   beats,
   ownFace,
   files,
   count,
   type Line,
 } from "./story";
+import { AHEAD, pace } from "./sync";
 import { dealFaces, inReach, isKai, nextFace } from "./badgePlan";
 import { Badges } from "./badges";
 import * as T from "three";
@@ -509,8 +512,11 @@ export class GameScene {
     this.renderer.setRenderTarget(previous);
   }
   private get compiled() {
-    return (this.renderer.info.programs ?? []).every((p) =>
-      (p as unknown as { isReady(): boolean }).isReady(),
+    return (
+      seated() &&
+      (this.renderer.info.programs ?? []).every((p) =>
+        (p as unknown as { isReady(): boolean }).isReady(),
+      )
     );
   }
   // Um desenho mínimo com o modelo visível força upload de geometria,
@@ -713,7 +719,8 @@ export class GameScene {
     private canvas: HTMLCanvasElement,
     mapCanvas: HTMLCanvasElement,
     private publish: (hud: HUD) => void,
-    private updateSession: (reset?: boolean) => number,
+    /** Número da sessão de agora; com `true`, volta para a primeira. */
+    private session: (reset?: boolean) => number,
     private openVideo: () => void,
   ) {
     this.fieldMap = new FieldMap(mapCanvas);
@@ -813,6 +820,8 @@ export class GameScene {
     this.view.updateProjectionMatrix();
   };
   private setup() {
+    // O elenco da memória deste andar chega enquanto ela joga.
+    void rehearse(["kai-arm", ...billing[this.floor], "copy"]);
     this.film = this.kill = undefined;
     for (const f of this.foes) if (f) f.state.maul = undefined;
     this.strike06();
@@ -1106,10 +1115,9 @@ export class GameScene {
       this.yawRef = this.yaw;
       this.fireScare();
     } else if (moment === "prelude") {
-      // Prenúncio: luzes falhando e sussurro ascendente antes do corte.
+      // Prenúncio: as luzes falham antes do corte.
       this.preScareUntil = t + SCARE_PRELUDE;
       this.scareStrikeAt = this.preScareUntil;
-      this.audio?.scareCue(SCARE_PRELUDE);
     }
   }
   private fireScare() {
@@ -1280,7 +1288,7 @@ export class GameScene {
     } catch {}
     this.log = empty();
     persist(this.log);
-    this.updateSession(true);
+    this.session(true);
   }
   newCampaign = () => {
     this.resetCampaign();
@@ -1937,6 +1945,22 @@ export class GameScene {
     this.keys.delete(command(e.code));
   };
   private capturedAt = 0;
+  /** A cena da morte: idade, último quadro e o zero dela no relógio do som. */
+  private dying: { age: number; now: number; zero?: number } = { age: 0, now: 0 };
+  /** Segundos desde que ele a pegou, pelo que já se ouviu. */
+  get sinceCaught() {
+    return this.dying.age;
+  }
+  private die(now: number) {
+    const d = this.dying,
+      step = Math.max(0, (now - d.now) * 0.001),
+      heard = d.zero === undefined ? undefined : this.audio?.heard(d.zero);
+    d.now = now;
+    return (d.age += pace(
+      step,
+      heard === undefined ? undefined : heard + AHEAD - d.age - step,
+    ));
+  }
   // A morte em cena: o reto escolhido, a pose do quadro e o que devolver depois.
   private kill?: {
     stage: Stage;
@@ -1997,8 +2021,13 @@ export class GameScene {
       yaw: this.yaw,
       pitch: this.pitch,
     };
-    this.audio?.capture(this.floor, this.ui.captureLead);
+    // O som sai no fim, com o trabalho pesado já feito, e a imagem o acompanha.
     this.send();
+    this.dying = {
+      age: 0,
+      zero: this.audio?.capture(this.floor, this.ui.captureLead),
+      now: performance.now(),
+    };
     this.renderCapture(0);
   }
   private renderCapture(elapsed: number) {
@@ -2278,7 +2307,9 @@ export class GameScene {
   private arrive(seenIntro = false) {
     this.entry.open(this.time);
     ahead(this.floor + 1, weights[prefs().textures]);
-    this.lines = [...beats[this.floor].slice(seenIntro ? 1 : 0)];
+    this.lines = arrivalLines(this.floor, this.session()).slice(
+      seenIntro ? 1 : 0,
+    );
 
     if (this.floor !== 0) this.lines.push(["ÍRIS", levels[this.floor].intro]);
     if (this.floor === 2 && this.log.saved & 2)
@@ -2351,10 +2382,9 @@ export class GameScene {
     this.ui.threat = 0;
     this.deferred = "";
     this.audio?.lift();
-    const session = this.floor === 0 ? this.updateSession() : 0;
     // A última fala do epílogo também pode vir do Echo. Fechar a rota antes dela.
     if (this.floor === levels.length - 1) this.ui.ending = outcome(this.log);
-    this.lines = crossing(this.floor, this.log, session);
+    this.lines = crossing(this.floor, this.log, this.session());
     this.crossingLength = this.lines.length;
     this.ui.transfer = 0;
     this.theatre = new Theatre(this.light.castShadow);
@@ -2458,9 +2488,13 @@ export class GameScene {
     }
     this.dialogue.tick(clock.elapsed, this.ui.muted ? undefined : this.audio);
     // Um salto de tomada não despeja de uma vez os sons que ficaram para trás.
+    // Cada um é pedido um pouco antes, o tempo que leva para sair na caixa.
+    const early = this.audio?.delay() ?? 0,
+      since = before && before + early;
     if (clock.elapsed - before < 1.2)
       for (const [at, noise, note] of reel.noises)
-        if (before < at && clock.elapsed >= at) this.audio?.filmHit(noise, note);
+        if (since < at && clock.elapsed + early >= at)
+          this.audio?.filmHit(noise, note);
     this.drawTheatre();
   }
   private drawTheatre() {
@@ -3923,7 +3957,7 @@ export class GameScene {
     this.last = now;
     if (this.ui.status !== "menu") this.score?.leave();
     if (this.ui.status === "capture")
-      return this.renderCapture(Math.max(0, (now - this.capturedAt) * 0.001));
+      return this.renderCapture(this.die(now));
     if (this.ui.status === "menu") {
       if (!this.score && typeof AudioContext !== "undefined")
         this.score = new MenuScore(prefs());

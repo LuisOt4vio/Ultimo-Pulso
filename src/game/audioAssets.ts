@@ -112,14 +112,8 @@ const segments: Record<Asset, readonly Segment[]> = {
     [1.43, 0.69, 0.109],
     [2.94, 1.2, 0.089],
   ],
-  // O arquivo já começa no trecho do grito, sem o silêncio inicial.
-  scare: [
-    [0.375, 1.36, 0.235],
-    [1.46, 1.28, 0.235],
-    [2.53, 1.37, 0.235],
-    // O grito inteiro, do ataque ao fim gravado: é o do bote nos corredores.
-    [0.31, 3.86, 0.235],
-  ],
+  // O grito inteiro, do ataque ao fim gravado, sem o silêncio do começo.
+  scare: [[0.31, 3.86, 0.235]],
   // O arquivo repete cada som duas vezes; fica uma cópia de cada. Cada
   // recorte começa 30 ms antes do ataque e termina quando o som some; os
   // quatro gemidos longos demais (7–16 s) param no vale mais fundo antes de
@@ -163,8 +157,14 @@ const segments: Record<Asset, readonly Segment[]> = {
     [21.62, 4.09, 0.07, 0, 0.3],
   ],
 };
-// Vozes viram mono: metade da memória e o pan decide de onde vêm.
-const monoAssets = new Set<Asset>(["steps", "monster", "child", "laugh"]);
+// Vozes viram mono: metade da memória e o pan decide de onde vêm. O grito já é
+// igual dos dois lados.
+const monoAssets = new Set<Asset>(["steps", "monster", "scare", "child", "laugh"]);
+/**
+ * Amostras por segundo de cada gravação na memória. Metade basta para o fundo;
+ * o grito perderia os agudos, e muda de tom: a folga evita que a mudança o suje.
+ */
+export const rateOf = (asset: Asset) => (asset === "scare" ? 96000 : 24000);
 
 /** Índices das risadas por uso (ver segments.laugh). */
 export const laughPools = { short: [0, 1, 2], far: [3, 4, 5] } as const;

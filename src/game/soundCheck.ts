@@ -1,4 +1,4 @@
-import { audioFiles, level, prepareClips, type Asset } from "./audioAssets";
+import { audioFiles, level, prepareClips, rateOf, type Asset } from "./audioAssets";
 import { loudness, prefs, type SoundChannel } from "./settings";
 import { finish } from "./soundOutput";
 
@@ -18,7 +18,7 @@ const takes: Partial<Record<SoundChannel, Take[]>> = {
   music: [["hunt", 0, 0.8, 0, 3]],
   ambience: [["room", 1, 0.86, 0, 3]],
   monsters: [["monster", 18, 0.95, 0, 2.2, 0.82]],
-  scares: [["scare", 3, 0.6, 0, 1.7]],
+  scares: [["scare", 0, 0.6, 0, 1.7]],
   body: [
     ["steps", 0, 0.74, 0, 0.2],
     ["steps", 1, 0.74, 0.5, 0.2],
@@ -38,13 +38,13 @@ export class SoundCheck {
   constructor() {
     this.master.connect(this.limit).connect(this.c.destination);
   }
-  private file(name: string) {
+  private file(name: string, rate = 24000) {
     let file = this.files.get(name);
     if (!file) {
       file = fetch("/audio/" + encodeURIComponent(name))
         .then((r) => r.arrayBuffer())
         .then((data) =>
-          new OfflineAudioContext(2, 1, 24000).decodeAudioData(data),
+          new OfflineAudioContext(2, 1, rate).decodeAudioData(data),
         );
       this.files.set(name, file);
     }
@@ -118,7 +118,7 @@ export class SoundCheck {
       for (const [asset, i, amount, at, long, rate] of takes[id] ?? []) {
         const clip = prepareClips(
           this.c,
-          await this.file(audioFiles[asset]),
+          await this.file(audioFiles[asset], rateOf(asset)),
           asset,
         )[i];
         if (turn !== this.turn) return;
