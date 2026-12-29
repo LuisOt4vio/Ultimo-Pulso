@@ -7,6 +7,8 @@ import Recall from "./Recall";
 import Rehearsal from "./Rehearsal";
 import MainMenu, { Logo } from "./MainMenu";
 import StopScreen from "./StopScreen";
+import Squad, { Aside, Interlude } from "./Squad";
+import { room } from "./room";
 import Final from "./Final";
 import { firstSession, readSession, saveSession } from "./game/story";
 import { sectors } from "./game/maze";
@@ -32,6 +34,8 @@ export default function App() {
     [n, setN] = useState(readSession),
     [ready, setReady] = useState(false),
     [error, fail] = useState(false);
+  // Quem sai de uma partida em grupo volta para a tela da sala.
+  const crewed = useRef(false);
   useEffect(() => {
     let cancelled = false;
     let scene: GameScene | null = null;
@@ -43,6 +47,7 @@ export default function App() {
       setN(current);
     }
     function sync(next: HUD) {
+      if (next.status === "crew") crewed.current = true;
       if (next.status === "dead" && previous !== "dead") {
         startSession(current + 1);
       }
@@ -66,6 +71,7 @@ export default function App() {
             return current;
           },
           () => setConfig("video"),
+          room,
         );
         game.current = scene;
         setReady(true);
@@ -179,6 +185,7 @@ export default function App() {
           restart={() => game.current?.newCampaign()}
           session={n}
           stage={stageMenu}
+          first={room.inRoom || crewed.current ? "crew" : "home"}
         />
       ) : status === "win" && active ? (
         <Final
@@ -187,6 +194,8 @@ export default function App() {
           menu={() => game.current?.menu()}
           restart={() => game.current?.startGame()}
         />
+      ) : status === "crew" && ui.coop ? (
+        <Interlude coop={ui.coop} />
       ) : status === "capture" ? (
         <Breach
           floor={ui.floor}
@@ -200,7 +209,21 @@ export default function App() {
       ) : playing && ui.scene && active ? (
         <Elevator dialogue={active.dialogue} ui={ui} />
       ) : playing && active ? (
-        <Hud ui={ui} game={active} keys={prefs.keys} />
+        <>
+          <Hud ui={ui} game={active} keys={prefs.keys} />
+          {ui.coop && (
+            <Squad ui={ui} coop={ui.coop} game={active} keys={prefs.keys} />
+          )}
+          {ui.coop?.aside && (
+            <Aside
+              coop={ui.coop}
+              game={active}
+              config={config}
+              setConfig={setConfig}
+              pauseKey={pauseKey}
+            />
+          )}
+        </>
       ) : (
         <StopScreen
           ui={ui}

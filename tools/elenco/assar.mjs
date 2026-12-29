@@ -13,7 +13,7 @@ const dir = import.meta.dirname,
   bundle = path.join(cache, "assar.out.mjs"),
   out = process.env.ELENCO_SAIDA ?? path.join(root, "public/cast"),
   all =
-    "kai guard first maya iris copy sleeper waker tankman tankwoman kai-arm first-arm maya-arm iris-arm cael-arm".split(
+    "bento duda nino cida teo jade kai guard first maya iris copy sleeper waker tankman tankwoman kai-arm first-arm maya-arm iris-arm cael-arm".split(
       " ",
     ),
   queue = process.argv.length > 2 ? process.argv.slice(2) : [...all];

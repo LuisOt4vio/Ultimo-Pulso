@@ -38,6 +38,13 @@ export const torchOptics = {
 // Espaço da câmera -> espaço da lanterna. A luz sai da mão de Kai (abaixo e à
 // direita do olho) e acompanha a mira com atraso; assim as sombras aparecem.
 export const torchSpace = { value: new T.Matrix4() };
+/** A lanterna de um amigo (multiplayer): onde está e para onde aponta. */
+export interface MateBeam {
+  /** xyz e a força; zero apaga. */
+  at: T.Vector4;
+  /** Direção e até onde o facho vai antes de bater numa parede. */
+  to: T.Vector4;
+}
 const rangeSquared = torchOptics.range ** 2;
 const glsl = (n: number) => n.toFixed(6);
 const torchGLSL = `
@@ -122,6 +129,20 @@ float flashlight(float r2,float cone){
    range*=2.-range;
    return beam.z*cone*range*range/(r2*sqrt(sqrt(r2)));
  #endif
+}
+`;
+// Só entra nos programas do multiplayer: sozinho, o corredor é o de sempre.
+const mateGLSL = `
+uniform vec4 mateAt;
+uniform vec4 mateTo;
+float mateTorch(vec3 w,vec3 n){
+ if(mateAt.w<=0.)return 0.;
+ vec3 d=mateAt.xyz-w;
+ float r2=max(.04,dot(d,d)),r=sqrt(r2),far=-dot(d,mateTo.xyz),c=far/r;
+ float cone=smoothstep(${glsl(Math.cos(torchOptics.angle))},${glsl(Math.cos(torchOptics.angle * 0.35))},c)*.9+smoothstep(${glsl(Math.cos(torchOptics.spill))},${glsl(Math.cos(torchOptics.angle * 0.8))},c)*.16;
+ float lit=max(0.,(dot(n,d)/r+.12)/1.12);
+ float range=max(0.,1.-r2/${rangeSquared}.);
+ return mateAt.w*cone*lit*range*range*(1.-smoothstep(mateTo.w-.2,mateTo.w+.5,far))/(r*sqrt(r));
 }
 `;
 const muralGLSL = `
@@ -300,7 +321,14 @@ export function architecture(
   /** Quantidade e distância dos objetos, separado da nitidez das paredes. */
   far: Quality,
   seed = 0,
+  mate?: MateBeam,
 ) {
+  const mateKey = mate ? "-mate" : "",
+    mateCode = mate ? mateGLSL : "",
+    mateUniforms = mate && {
+      mateAt: { value: mate.at },
+      mateTo: { value: mate.to },
+    };
   const lamps = lampPlan(level, seed);
   const lampMap = new T.DataTexture(bakeLamps(lamps), lampSize, lampSize);
   lampMap.magFilter = lampMap.minFilter = T.LinearFilter;
@@ -404,6 +432,7 @@ export function architecture(
     lampMap: { value: lampMap },
     lampAt: { value: lampAt },
     lampNow: { value: lampNow },
+    ...mateUniforms,
   };
   function corridorMetal(vertexColors: boolean, props = false, grimy = props) {
     const material = new T.MeshBasicMaterial({ vertexColors });
@@ -424,6 +453,7 @@ export function architecture(
         );
       shader.fragmentShader =
         torchGLSL +
+        mateCode +
         "\nvarying vec4 hardwareEye;varying vec3 npWorld;varying vec3 npNormal;\n" +
         (props ? "varying float npGlow;\n" : "") +
         shader.fragmentShader.replace(
@@ -442,6 +472,7 @@ export function architecture(
       vec3 tp=torchPos(hardwareEye.xyz);
       float r2=max(.04,dot(tp,tp));
       float hit=flashlight(r2,torchCone(tp))*hardwareEye.w*1.65;
+      ${mate ? "hit+=mateTorch(npWorld,normalize(npNormal))*1.65;" : ""}
       hit/=1.+hit*.8;
       outgoingLight*=vec3(.004,.005,.007)+hit*${props ? "vec3(.62,.61,.56)" : "vec3(.4,.47,.52)"}+npLamp(npWorld,normalize(npNormal))*${props ? "1.5" : "1.1"}${props ? "+npGlow*npStatic(npWorld)*npDread(npWorld)" : ""};
       ${grimy ? "outgoingLight+=slick*(hit*vec3(.8,.72,.66)+npLamp(npWorld,normalize(npNormal)));" : ""}
@@ -450,7 +481,9 @@ export function architecture(
         );
     };
     material.customProgramCacheKey = () =>
-      (props ? "floor-props" : "corridor-metal") + (grimy ? "-grime" : "");
+      (props ? "floor-props" : "corridor-metal") +
+      (grimy ? "-grime" : "") +
+      mateKey;
     return material;
   }
   const updateHardware = corridorHardware(scene, corridorMetal(true), H);
@@ -511,7 +544,8 @@ export function architecture(
     material.customProgramCacheKey = () =>
       (floor ? "deck" : "server") +
       (backing ? "-back" : "") +
-      (quality === "low" ? "-low" : "");
+      (quality === "low" ? "-low" : "") +
+      mateKey;
     material.onBeforeCompile = (s) => {
       s.uniforms.neon = { value: neon };
       s.uniforms.beam = beam;
@@ -559,6 +593,7 @@ export function architecture(
       s.fragmentShader =
         (quality === "low" ? "#define NP_LEAN\n" : "") +
         torchGLSL +
+        mateCode +
         "\nvarying vec4 eye;varying vec3 npWorld;varying vec3 npNormal;" +
         (floor || backing ? "" : muralGLSL) +
         (!floor ? "varying float wire;" : "") +
@@ -596,6 +631,7 @@ export function architecture(
         #ifdef USE_SHADOWMAP
           light*=mix(.16,1.,getShadowMask());
         #endif
+        ${mate ? `float shared=mateTorch(npWorld,normalize(npNormal))*${floor ? "1.35" : "1.4"};light+=shared/(1.+shared*.42);` : ""}
         vec3 albedo=diffuseColor.rgb;
         ${
           floor

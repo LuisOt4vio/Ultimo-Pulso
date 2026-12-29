@@ -20,7 +20,8 @@ type Notice = { text: string; danger?: boolean };
 /** Um aviso por vez, do mais urgente para o menos. */
 function notice(ui: HUD): Notice | null {
   const foe = "O " + levels[ui.floor].name;
-  if (ui.pulse) return { text: "Fique parada", danger: true };
+  if (ui.pulse)
+    return { text: ui.coop ? "Não se mexa" : "Fique parada", danger: true };
   if (ui.warning)
     return {
       text:
@@ -47,10 +48,11 @@ const WATCH = {
   hidden: "Ele não sabe onde você está",
   search: "Ele está te procurando",
   detected: "Ele está te vendo",
+  mate: "Ele foi atrás de outra pessoa",
 };
 /** O olho do Firewall: fechado, entreaberto ou arregalado. */
-function Eye({ trace }: { trace: HUD["trace"] }) {
-  const lid = trace === "detected" ? 17 : trace === "search" ? 7 : -5;
+function Eye({ trace, prey }: { trace: HUD["trace"]; prey?: string }) {
+  const lid = trace === "detected" ? 17 : trace === "hidden" ? -5 : 7;
   return (
     <div className="watch" data-trace={trace}>
       <svg viewBox="0 0 80 40" aria-hidden="true">
@@ -79,7 +81,9 @@ function Eye({ trace }: { trace: HUD["trace"] }) {
           />
         )}
       </svg>
-      <span>{WATCH[trace]}</span>
+      <span>
+        {trace === "mate" && prey ? `Ele foi atrás de ${prey}` : WATCH[trace]}
+      </span>
     </div>
   );
 }
@@ -160,17 +164,28 @@ export default function Hud({
   const interact = keyName(keys.KeyE);
   const level = levels[ui.floor];
   const busy = !!ui.task || !!ui.terminal;
+  const { coop } = ui,
+    // Levantando alguém, no chão ou já na cabine: os avisos são os da turma.
+    held =
+      !!coop &&
+      (coop.life !== "up" ||
+        !!coop.raise ||
+        coop.rack >= 0 ||
+        coop.mates.some((m) => m.me && m.inside));
   const memory = ui.scan >= 0 && !busy;
-  const gate = ui.nearGate && !busy;
+  const gate = ui.nearGate && !busy && !held;
   const left = level.quota - ui.count;
   const boxes = ui.tasks.total - ui.tasks.ready;
   const alert = notice(ui);
   const tired = ui.energy < READY_AT;
   const watched =
-    !ui.warning && (ui.trace !== "hidden" || (ui.act > 0 && !ui.torch));
+    !ui.warning &&
+    coop?.life !== "out" &&
+    (ui.trace !== "hidden" || (ui.act > 0 && !ui.torch));
   const usable =
     memory ||
     (!busy && (ui.nearBadge || ui.nearTask || ui.nearKeypad)) ||
+    (held && coop?.life === "up") ||
     (gate && ui.objective === "gate");
   return (
     <div
@@ -226,10 +241,20 @@ export default function Hud({
             <small>,{Math.floor((ui.timer % 1) * 10)}</small>
           </div>
         )}
-        {watched && <Eye trace={ui.trace} />}
+        {watched && <Eye trace={ui.trace} prey={coop?.prey} />}
         {alert && (
           <p className="notice" data-danger={!!alert.danger} role="status">
             {alert.text}
+          </p>
+        )}
+        {coop?.toast && (
+          <p
+            key={coop.toast.n}
+            className="notice"
+            data-danger={coop.toast.bad}
+            role="status"
+          >
+            {coop.toast.text}
           </p>
         )}
       </div>
@@ -249,7 +274,7 @@ export default function Hud({
         </svg>
       )}
 
-      {memory ? (
+      {held ? null : memory ? (
         <MemoryPrompt ui={ui} interact={interact} />
       ) : gate ? (
         <Prompt>
@@ -355,7 +380,7 @@ export default function Hud({
             <VolumeX size={16} aria-hidden="true" /> Som desligado
           </span>
         )}
-        {!ui.torch && !busy && (
+        {!ui.torch && !busy && !held && (
           <span>
             {ui.quiet ? (
               "Andando em silêncio"

@@ -12,7 +12,8 @@ export function menuArrows(event: KeyboardEvent<HTMLElement>) {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
   const [x, y] = direction;
-  if (x && target.matches('input[type="range"]')) return;
+  // Num controle ou num campo de texto, ← e → são do próprio campo.
+  if (x && target.matches('input[type="range"], input:not([type])')) return;
   const current = target.getBoundingClientRect();
   const centerX = current.x + current.width / 2;
   const centerY = current.y + current.height / 2;

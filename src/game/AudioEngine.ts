@@ -871,6 +871,36 @@ export class AudioEngine {
     );
   }
 
+  /** O passo de um amigo: a mesma gravação, vinda de onde ele está. */
+  mateStep(
+    mode: "walk" | "run" | "sneak",
+    distance: number,
+    pan: number,
+    blocked: boolean,
+  ) {
+    const reach = mode === "run" ? 24 : mode === "sneak" ? 6 : 15,
+      near = 1 - distance / reach,
+      clips = this.assets.get("steps");
+    if (near <= 0 || !clips?.length) return;
+    const split = Math.max(1, clips.length - 5),
+      k = Math.floor(Math.random() * split),
+      clip =
+        clips[mode === "run" ? Math.min(clips.length - 1, split + (k % 5)) : k] ??
+        clips[0];
+    this.playClip(
+      clip,
+      (mode === "run" ? 0.95 : mode === "sneak" ? 0.28 : 0.66) *
+        near ** 1.6 *
+        (blocked ? 0.45 : 1),
+      0.93 + Math.random() * 0.12,
+      0,
+      this.spatial(
+        Math.max(-0.9, Math.min(0.9, pan)),
+        blocked ? 700 : 5200 - 2600 * (1 - near),
+        clip.buffer.duration,
+      ),
+    );
+  }
   /** `close`: quanto o fôlego vem para a frente do som (na abertura). */
   breathing(running: boolean, fatigue: number, dt: number, close = 1) {
     // Depois de correr, a respiração pesada continua enquanto o fôlego volta.

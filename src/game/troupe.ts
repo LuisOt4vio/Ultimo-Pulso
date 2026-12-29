@@ -6,7 +6,11 @@ import { CUT, mend } from "./sleeve";
  * esqueleto que as move. Toda pessoa olha para +Z: a DIREITA dela fica em -X e
  * a ESQUERDA em +X. Nos vetores de pares, 0 é a direita e 1 é a esquerda.
  */
+/** A turma do multiplayer: seis pessoas próprias, fora da história. */
+export const CREW = ["bento", "duda", "nino", "cida", "teo", "jade"] as const;
+export type Member = (typeof CREW)[number];
 export type Role =
+  | Member
   | "kai"
   | "guard"
   | "first"
@@ -39,8 +43,15 @@ const slim: Joints = {
     elbow: [0.243, 1.092, -0.034],
     wrist: [0.285, 0.858, 0.022],
   };
+/** Largura de ombros de quem não tem o corpo do molde. */
+const BUILD: Partial<Record<Role, number>> = { bento: 1.2, nino: 1.05, teo: 1.1 };
+const widen = ({ shoulder: [a, b, c], elbow: [d, e, f], wrist: [g, h, i] }: Joints, k: number): Joints => ({
+  shoulder: [a * k, b, c],
+  elbow: [d * k, e, f],
+  wrist: [g * k, h, i],
+});
 export const jointsOf = (who: Role) =>
-  who === "kai" || who === "guard" ? armored : slim;
+  who === "kai" || who === "guard" ? armored : widen(slim, BUILD[who] ?? 1);
 /** Alturas do resto do corpo, iguais para todos. */
 export const BODY = {
   hips: 0.9,

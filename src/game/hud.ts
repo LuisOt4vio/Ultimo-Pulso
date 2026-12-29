@@ -1,11 +1,14 @@
 import type { outcome } from "./story";
+import type { CoopView } from "./coop";
 import type { PanelView, TaskKind } from "./taskRun";
 
 /** Painel de sintonia da memória: só o que muda de vez em quando. */
 export type TuneView = { speaker: string; text: string; done: boolean };
 
-type Status = "capture" | "menu" | "play" | "pause" | "dead" | "win";
+type Status = "crew" | "capture" | "menu" | "play" | "pause" | "dead" | "win";
 export type HUD = {
+  /** A sala, no multiplayer; sozinho é nulo. */
+  coop: CoopView | null;
   /** Um rosto tomou a tela: a interface sai da frente. */
   startled: boolean;
   controlGate: "" | "waiting" | "blocked";
@@ -18,7 +21,8 @@ export type HUD = {
   /** A memória do andar está passando, antes da conversa na cabine. */
   recall: boolean;
   transfer: number;
-  trace: "hidden" | "search" | "detected";
+  /** `mate`: ele está atrás de um amigo. */
+  trace: "hidden" | "search" | "detected" | "mate";
   ending: ReturnType<typeof outcome> | null;
   bond: number;
   stunned: boolean;
@@ -72,6 +76,7 @@ export type HUD = {
   performance: string;
 };
 export const initial: HUD = {
+  coop: null,
   startled: false,
   controlGate: "",
   canContinue: false,

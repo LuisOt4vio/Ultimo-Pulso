@@ -125,6 +125,7 @@ export function person(own: Own, look: Look) {
     arms,
     legs,
     grab,
+    ground,
     /** Malha leve para quem está longe; as duas dividem os mesmos vértices. */
     lighten(on: boolean) {
       mesh.geometry = on ? light : whole;

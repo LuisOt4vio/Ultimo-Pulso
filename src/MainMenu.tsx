@@ -8,6 +8,8 @@ import {
 import { ImageOff } from "lucide-react";
 import { Key, Tape, speakerName } from "./Marks";
 import Settings from "./Settings";
+import Lobby from "./Lobby";
+import { room } from "./room";
 import { menuArrows } from "./menuKeyboard";
 import { levels, sectors } from "./game/maze";
 import { parent, saved, straightIn, torches, type Page } from "./menuPages";
@@ -58,6 +60,7 @@ export default function MainMenu({
   archive = 0,
   session,
   stage,
+  first = "home",
 }: {
   ui: HUD;
   resume: () => void;
@@ -66,8 +69,10 @@ export default function MainMenu({
   session: number;
   /** Pede à cena quantas lanternas acender e se a câmera chega perto. */
   stage: (torches: number, close: boolean) => void;
+  /** Em que página abrir: quem volta de uma partida em grupo cai na sala. */
+  first?: Page;
 }) {
-  const [page, setPage] = useState<Page>("home");
+  const [page, setPage] = useState<Page>(first);
   const [pointed, point] = useState<Page | null>(null);
   const [selected, select] = useState<number | null>(null);
   const [broken, setBroken] = useState<Record<string, boolean>>({});
@@ -82,7 +87,8 @@ export default function MainMenu({
   useEffect(() => stage(lit, near), [stage, lit, near]);
   const entry = selected === null ? null : memories[selected];
   useLayoutEffect(() => {
-    if (page === "controls") return;
+    // A sala cuida do próprio foco.
+    if (page === "controls" || page === "crew") return;
     const area = body.current;
     // Na volta, o foco fica na opção de onde se veio.
     const target =
@@ -108,7 +114,8 @@ export default function MainMenu({
     function escape(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.repeat) return;
       event.preventDefault();
-      back();
+      if (page === "crew" && room.view().phase !== "off") room.leave();
+      else back();
     }
     window.addEventListener("keydown", escape);
     return () => window.removeEventListener("keydown", escape);
@@ -153,10 +160,7 @@ export default function MainMenu({
                   </small>
                 )}
               </button>
-              <button {...link("crew")}>
-                Multiplayer
-                <small>em construção</small>
-              </button>
+              <button {...link("crew")}>Multiplayer</button>
               <div className="aside">
                 <button {...link("controls")}>Ajustes</button>
                 <button {...link("credits")}>Créditos</button>
@@ -204,20 +208,7 @@ export default function MainMenu({
             </div>
           </div>
         )}
-        {page === "crew" && (
-          <div className="menu-page">
-            <h1>Multiplayer</h1>
-            <p>
-              Vocês descem juntos e fogem juntos. Este modo ainda está sendo
-              construído e não dá para jogar por enquanto.
-            </p>
-            <div className="choices">
-              <button onClick={back}>
-                Voltar <Key>Esc</Key>
-              </button>
-            </div>
-          </div>
-        )}
+        {page === "crew" && <Lobby back={back} />}
         {page === "credits" && (
           <div className="menu-page">
             <h1>{creator}</h1>

@@ -4,6 +4,7 @@ import "./hud.css";
 import "./machines.css";
 import "./scenes.css";
 import "./screens.css";
+import "./crew.css";
 import App from "./App";
 
 const root = createRoot(document.getElementById("root")!);

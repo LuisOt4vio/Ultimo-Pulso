@@ -1,0 +1,501 @@
+/* Multiplayer: a sala, a turma durante a partida e as telas entre os andares. */
+.crew-page {
+  --card: 11.6em;
+}
+.home-screen:has(.lobby) {
+  background: #000000d4;
+}
+.menu-page.door {
+  gap: 1.15em;
+}
+.field {
+  display: grid;
+  gap: 0.3em;
+  width: 17em;
+}
+.field span {
+  color: var(--dim);
+}
+.field input {
+  padding: 0.3em 0.6em 0.22em;
+  border-radius: 0.15em;
+  background: url("/ui/paper.webp") center / cover;
+  color: var(--ink);
+  font: 1.9em/1.15 var(--hand);
+  width: 100%;
+}
+.field input::placeholder {
+  color: #5f6473;
+}
+.field input:focus {
+  outline: 3px solid var(--lamp);
+  outline-offset: 2px;
+}
+.code-entry {
+  display: flex;
+  align-items: end;
+  gap: 1.8em;
+}
+.code-entry .field {
+  width: 9em;
+}
+.code-entry input {
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+}
+.choices button:disabled {
+  color: #7a766a;
+  cursor: default;
+}
+.home-screen .trouble {
+  color: var(--blood-text);
+}
+
+/* ——— Dentro da sala ——— */
+.lobby {
+  display: grid;
+  gap: 1.5em;
+  max-width: 78em;
+  margin-inline: auto;
+}
+.lobby > header {
+  display: flex;
+  align-items: center;
+  gap: 2.2em;
+}
+.lobby > header p {
+  flex: 1;
+  max-width: 32em;
+  color: var(--dim);
+  text-wrap: balance;
+}
+.lobby claude-share button,
+.crew-invite {
+  padding: 0.5em 1.1em;
+  border-radius: 0.25em;
+  background: var(--bone);
+  color: #191815;
+  font-weight: 600;
+  cursor: pointer;
+}
+.room-code {
+  display: grid;
+  text-align: left;
+  cursor: pointer;
+}
+.room-code span {
+  color: var(--dim);
+}
+.room-code b {
+  color: var(--lamp);
+  font: 5em/0.9 var(--display);
+  letter-spacing: 0.1em;
+}
+.room-code:is(:hover, :focus-visible) b {
+  color: #ffd68c;
+}
+
+.rack {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 1.2em;
+  margin: 0;
+  padding: 0.7em 0 0;
+  list-style: none;
+}
+/* Um crachá de plástico: a cor é a da pessoa, a mesma do nome e do mapa. */
+.badge-card {
+  position: relative;
+  display: grid;
+  width: 100%;
+  padding: 0.55em 0.55em 0.7em;
+  border-radius: 0.55em;
+  background: linear-gradient(#e6e1d2, #cfc9b8);
+  box-shadow: 0 0.5em 1.4em #000b;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.badge-card::before {
+  content: "";
+  position: absolute;
+  top: -0.38em;
+  left: 50%;
+  translate: -50% 0;
+  width: 2.6em;
+  height: 0.75em;
+  border-radius: 0.3em;
+  background: linear-gradient(#a9adac, #5e6364);
+  box-shadow: 0 0.1em 0.25em #0008;
+}
+.photo {
+  display: block;
+  overflow: hidden;
+  border-radius: 0.3em;
+  background:
+    radial-gradient(circle at 50% 30%, #ffffff30, transparent 65%),
+    color-mix(in srgb, var(--who) 62%, #17181a);
+}
+.photo img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+}
+.badge-card strong {
+  margin-top: 0.22em;
+  font: 1.95em/1 var(--display);
+}
+.badge-card small {
+  font-size: 0.95em;
+  line-height: 1.2;
+}
+.badge-card .owner {
+  position: absolute;
+  bottom: 3.7em;
+  left: 50%;
+  translate: -50% 0;
+  rotate: -3deg;
+  max-width: 115%;
+  padding: 0.3em 1em 0.18em;
+  border: 0 solid transparent;
+  border-image: url("/ui/tape.webp") 0 46 fill / 0 0.9em;
+  font: 1.6em/1 var(--hand);
+  white-space: nowrap;
+}
+.badge-card:is(:hover, :focus-visible) {
+  outline: 3px solid var(--bone);
+  outline-offset: 3px;
+}
+.badge-card[aria-pressed="true"] {
+  outline: 4px solid var(--who);
+  outline-offset: 3px;
+}
+.badge-card[data-taken="true"] {
+  cursor: default;
+}
+.badge-card[data-taken="true"] .photo {
+  filter: brightness(0.5) saturate(0.6);
+}
+.home-screen .gift {
+  max-width: none;
+}
+.gift b {
+  color: var(--who);
+}
+
+.lobby-foot {
+  display: grid;
+  grid-template-columns: 15em minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 2.6em;
+}
+.roster {
+  display: grid;
+  gap: 0.35em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roster li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+}
+.roster b {
+  overflow: hidden;
+  color: var(--who);
+  font-size: 1.15em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.roster span {
+  color: var(--dim);
+  white-space: nowrap;
+}
+.roster .empty span {
+  color: #6f6b5f;
+}
+.roster [data-away="true"] {
+  opacity: 0.55;
+}
+.descent {
+  display: grid;
+  gap: 0.7em;
+}
+.descent > p {
+  max-width: 34em;
+}
+.home-screen .descent .tip {
+  color: var(--dim);
+  font-size: 1em;
+}
+.floors {
+  display: flex;
+  gap: 0.5em;
+}
+/* Os mesmos botões do elevador da tela do Singleplayer. */
+.floors button {
+  display: grid;
+  place-items: center;
+  width: 2em;
+  height: 2em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 28%, #3a3b35, #171814 72%);
+  box-shadow:
+    0 0 0 0.12em #0b0d0b,
+    0 0 0 0.2em #7d8a80;
+  color: #b5b0a0;
+  font: 1.3em/1 var(--display);
+  cursor: pointer;
+}
+.floors button:disabled {
+  cursor: default;
+}
+.floors button:not(:disabled):is(:hover, :focus-visible) {
+  outline: 2px solid var(--bone);
+  outline-offset: 5px;
+}
+.floors button[aria-pressed="true"] {
+  background: radial-gradient(circle at 50% 42%, #ffe9b8, var(--lamp) 62%, #a8691c);
+  color: #2a1a04;
+}
+.lobby-foot > .choices {
+  margin-left: 0;
+}
+.lobby-foot > .choices button:first-child {
+  font: 2.6em/1.1 var(--display);
+}
+.lobby-foot > .choices p {
+  max-width: 13em;
+  padding-left: 0.95em;
+}
+
+/* ——— Durante a partida ——— */
+.squad {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  text-shadow: 0 0.08em 0.3em #000;
+}
+.squad p,
+.squad h2 {
+  margin: 0;
+}
+.mates {
+  position: absolute;
+  bottom: 4%;
+  left: 3%;
+  display: grid;
+  gap: 0.3em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mates li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  padding-left: 0.7em;
+  border-left: 0.28em solid var(--who);
+}
+.mates b {
+  font-size: 1.15em;
+}
+.mates span {
+  color: var(--dim);
+}
+.mates [data-life="down"] span,
+.mates [data-life="dying"] span,
+.mates [data-hunted="true"] b {
+  color: var(--blood-text);
+}
+.mates [data-life="out"],
+.mates [data-life="away"] {
+  opacity: 0.55;
+}
+.sign {
+  position: absolute;
+  translate: -50% -100%;
+  display: grid;
+  justify-items: center;
+  padding: 0.25em 0.7em 0.3em;
+  border-radius: 0.3em;
+  background: #0b0a09b8;
+  border-bottom: 0.22em solid var(--who);
+  white-space: nowrap;
+}
+.sign[data-out="true"] {
+  translate: -50% -50%;
+}
+.sign span {
+  color: var(--dim);
+  font-size: 0.9em;
+}
+.sign[data-kind="down"] {
+  background: #8c1814e6;
+}
+.sign[data-kind="down"] span {
+  color: #ffd9d3;
+}
+.fallen,
+.all-down {
+  position: absolute;
+  bottom: 11%;
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.5em;
+  text-align: center;
+}
+.squad h2 {
+  font: 3em/1 var(--display);
+}
+.fallen p,
+.all-down p {
+  font-size: 1.15em;
+}
+.heartbeat {
+  width: 24em;
+  overflow: visible;
+}
+.heartbeat path {
+  fill: none;
+  stroke: var(--blood-text);
+  stroke-width: 3.4;
+  stroke-linejoin: round;
+}
+.heartbeat .ghost {
+  opacity: 0.2;
+}
+.all-down {
+  inset: 0;
+  translate: none;
+  align-content: center;
+  background: radial-gradient(ellipse at center, #1b1311e0, #000000f2 70%);
+}
+.all-down h2 {
+  color: var(--blood-text);
+  font-size: 5em;
+}
+.call-hint {
+  position: absolute;
+  right: 3%;
+  bottom: 9.5%;
+  color: var(--dim);
+}
+.click-in {
+  position: absolute;
+  top: 40%;
+  left: 50%;
+  translate: -50% 0;
+  padding: 0.5em 1.1em;
+  border-radius: 0.3em;
+  background: #0b0a09e0;
+  font-size: 1.5em;
+  font-weight: 600;
+}
+.crew-aside {
+  position: absolute;
+  z-index: 15;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  gap: 1em;
+  padding: 7vh 6vw;
+  background: linear-gradient(90deg, #000000e6, #00000073 60%, transparent);
+}
+:is(.crew-aside, .crew-screen) h1 {
+  margin: 0;
+  font: 5.4em/0.95 var(--display);
+}
+:is(.crew-aside, .crew-screen) p {
+  max-width: 36em;
+  margin: 0;
+  font-size: 1.15em;
+  line-height: 1.5;
+}
+.crew-aside .choices {
+  margin-top: 1em;
+}
+
+/* ——— Entre os andares ——— */
+.crew-screen {
+  position: absolute;
+  z-index: 25;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  gap: 1.4em;
+  overflow: auto;
+  padding: 6vh 6vw;
+  background: radial-gradient(ellipse at 74% 40%, #1b1713, #000 72%);
+}
+.crew-screen h1 span {
+  display: block;
+  color: var(--lamp);
+  font-size: 0.5em;
+  line-height: 1.25;
+}
+.lineup {
+  display: flex;
+  gap: 1.8em;
+  margin: 0.8em 0 0;
+  padding: 0;
+  list-style: none;
+}
+.lineup li {
+  display: grid;
+  align-content: start;
+  width: 12em;
+}
+.lineup b {
+  margin-top: 0.35em;
+  color: var(--who);
+  font: 1.9em/1.05 var(--display);
+}
+.lineup [data-away="true"] {
+  opacity: 0.5;
+}
+
+@media (max-width: 760px) {
+  .rack {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .lobby > header {
+    flex-wrap: wrap;
+    gap: 0.8em 1.6em;
+  }
+  .lobby-foot {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.6em;
+  }
+  .badge-card .owner {
+    font-size: 1.25em;
+  }
+  .lineup {
+    flex-wrap: wrap;
+    gap: 1.2em;
+  }
+  .lineup li {
+    width: 8.5em;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .badge-card {
+    transition: translate 0.16s;
+  }
+  .badge-card[aria-pressed="true"] {
+    translate: 0 -0.5em;
+  }
+  .sign[data-kind="down"] {
+    animation: beat 1.1s ease-in-out infinite;
+  }
+  @keyframes beat {
+    50% {
+      scale: 1.07;
+    }
+  }
+}

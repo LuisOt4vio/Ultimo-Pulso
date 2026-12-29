@@ -1,4 +1,5 @@
 import * as T from "three";
+import type { Mark } from "./coop";
 import { at, cell, center, N, records } from "./maze";
 
 export function panel() {
@@ -74,7 +75,8 @@ export function panel() {
     sc.shadowBlur = 0;
     scopeMap.needsUpdate = true;
   }
-  function show(floor: number, saved: boolean, burned = false) {
+  /** `code`: o que vai escrito no lugar do nome da gravação. */
+  function show(floor: number, saved: boolean, burned = false, code = "") {
     const row = records[floor],
       p = at(row.id);
     mesh.position.set(p.x + cell / 2 - 0.23, 1.55, p.z);
@@ -88,14 +90,22 @@ export function panel() {
     c.font = "22px monospace";
     c.fillText("Æ  AETHER     /     0" + (floor + 1), 24, 56);
     c.font = "bold 60px monospace";
-    c.fillText(row.code, 24, 164);
+    c.fillText(code || row.code, 24, 164);
     // Moldura da tela de onda (a onda em si é a malha da frente).
     c.strokeStyle = color;
     c.lineWidth = 3;
     c.strokeRect(14, 196, 356, 104);
     c.font = "bold 28px monospace";
     c.fillText(
-      burned ? "OFFLINE" : saved ? "CÓPIA LOCAL" : "SINAL FRACO",
+      code
+        ? saved
+          ? "EM SOBRECARGA"
+          : "PRONTO"
+        : burned
+          ? "OFFLINE"
+          : saved
+            ? "CÓPIA LOCAL"
+            : "SINAL FRACO",
       24,
       454,
     );
@@ -170,10 +180,12 @@ export class FieldMap {
     this.frame.hidden = !active;
   }
 
-  draw(x: number, z: number, yaw: number) {
+  /** `marks`: os amigos e o que mais a turma anotou (multiplayer). */
+  draw(x: number, z: number, yaw: number, marks?: readonly Mark[]) {
     if (
       !this.shown ||
-      (!this.dirty &&
+      (!marks &&
+        !this.dirty &&
         this.lastX === x &&
         this.lastZ === z &&
         this.lastYaw === yaw)
@@ -204,6 +216,7 @@ export class FieldMap {
       c.strokeText("elevador", ex + s / 2, ey - 6);
       c.fillText("elevador", ex + s / 2, ey - 6);
     }
+    for (const m of marks ?? []) this.mark(m);
     c.save();
     c.translate(12 + (x / cell + 0.5) * s, 12 + (z / cell + 0.5) * s);
     c.rotate(-yaw);
@@ -219,5 +232,43 @@ export class FieldMap {
     c.stroke();
     c.fill();
     c.restore();
+  }
+  private mark({ x, z, color, label, shape }: Mark) {
+    const c = this.context,
+      s = this.size,
+      px = 12 + (x / cell + 0.5) * s,
+      py = 12 + (z / cell + 0.5) * s;
+    c.lineWidth = 4;
+    c.strokeStyle = "#1c2233";
+    c.fillStyle = color;
+    c.beginPath();
+    if (shape === "card") c.rect(px - 5, py - 7, 10, 14);
+    else if (shape === "eye") c.ellipse(px, py, 14, 8, 0, 0, Math.PI * 2);
+    else c.arc(px, py, 9, 0, Math.PI * 2);
+    if (shape !== "card") c.stroke();
+    c.fill();
+    if (shape === "eye") {
+      c.fillStyle = "#e6e0cb";
+      c.beginPath();
+      c.arc(px, py, 4, 0, Math.PI * 2);
+      c.fill();
+    }
+    if (shape === "cross") {
+      c.strokeStyle = "#b3201a";
+      c.beginPath();
+      c.moveTo(px - 13, py - 13);
+      c.lineTo(px + 13, py + 13);
+      c.moveTo(px + 13, py - 13);
+      c.lineTo(px - 13, py + 13);
+      c.stroke();
+    }
+    if (!label) return;
+    c.font = '27px "Covered By Your Grace", cursive';
+    c.textAlign = "center";
+    c.lineWidth = 6;
+    c.strokeStyle = "#e6e0cb";
+    c.strokeText(label, px, py - 15);
+    c.fillStyle = "#1c2233";
+    c.fillText(label, px, py - 15);
   }
 }

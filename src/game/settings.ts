@@ -251,6 +251,11 @@ export function save(patch: Partial<Preferences>) {
   } catch {}
   listeners.forEach((fn) => fn());
 }
+/** Chamar a turma, no multiplayer: a primeira destas que não tiver outro uso. */
+export const callKey = () =>
+  ["KeyG", "KeyH", "KeyV", "KeyB", "KeyN"].find(
+    (code) => !actions.some((a) => current.keys[a] === code),
+  )!;
 export function command(code: string): string {
   if (code === "Escape") return code;
   if (code === "ShiftRight") code = "ShiftLeft";
