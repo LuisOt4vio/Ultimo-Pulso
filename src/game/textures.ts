@@ -3,6 +3,7 @@ import * as T from "three";
 import { racks } from "./hardware";
 import { deck, cabinet, grime } from "./finishes";
 import { N } from "./maze";
+import { served } from "./served";
 type MaterialName = "deck" | "server" | "roof";
 const plates = new Map<MaterialName, HTMLImageElement>();
 
@@ -13,7 +14,7 @@ export async function prepareSurfaces() {
     Promise.all(
       names.map(async (name) => {
         const image = new Image();
-        image.src = "/textures/" + name + ".webp";
+        image.src = served("textures/" + name + ".webp");
         try {
           await image.decode();
           plates.set(name, image);

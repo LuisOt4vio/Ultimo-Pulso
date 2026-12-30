@@ -391,7 +391,9 @@ export default function Hud({
             )}
           </span>
         )}
-        {!ui.locked && !busy && <span>Clique para olhar em volta</span>}
+        {!ui.locked && !busy && (ui.coop?.touched ?? true) && (
+          <span>Clique para olhar em volta</span>
+        )}
       </div>
       {ui.flash > 0 && (
         <div className="flash" style={{ opacity: ui.flash * 0.28 }} />

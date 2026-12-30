@@ -24,16 +24,12 @@ const troubles: Record<Exclude<Trouble, "">, string> = {
 };
 const tint = (face: number) => ({ "--who": crew[face].color }) as CSSProperties;
 
-/** O botão de convite do próprio Claude; fora dele não existe. */
-function Invite() {
-  const [there] = useState(() => !!customElements.get("claude-share"));
-  if (!there) return null;
-  return (
-    <claude-share>
-      <button type="button">Convidar</button>
-    </claude-share>
-  );
-}
+/** O botão de convite do próprio Claude, que o mostra quando dá para convidar. */
+const Invite = () => (
+  <claude-share hidden>
+    <button type="button">Convidar</button>
+  </claude-share>
+);
 
 function Nick() {
   const [nick, setNick] = useState(room.nick);

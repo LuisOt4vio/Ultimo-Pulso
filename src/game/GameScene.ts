@@ -90,6 +90,7 @@ import {
   lift,
   loadFloor,
   slide,
+  jostle,
   predict,
   clueSite,
   reinforcement,
@@ -565,6 +566,8 @@ export class GameScene {
         child === root ||
         ghosts.some(({ body }) => body === child) ||
         child === optics.mesh ||
+        // As lanternas dos amigos mudam o programa de tudo o que recebe luz.
+        child === this.coop?.mates.group ||
         (child as T.Light).isLight ||
         (child as T.Camera).isCamera ||
         child === this.light.target ||
@@ -2846,8 +2849,10 @@ export class GameScene {
     const here = index(this.pos.x, this.pos.z);
     this.seekBadge(here);
     u.hack = Math.ceil(Math.max(0, this.hackUntil - this.time));
-    if (this.coop) this.crewHands(dt, here, delta);
-    else this.investigate(dt, here, delta);
+    if (this.coop) {
+      this.crewHands(dt, here, delta);
+      this.crewApart(dt);
+    } else this.investigate(dt, here, delta);
 
     const gate = at(center),
       front = this.pos.x - gate.x,
@@ -3014,26 +3019,44 @@ export class GameScene {
       const least = INTERLUDE[stage.how as keyof typeof INTERLUDE] ?? 0;
       if (age < least || (age < 14 && !(this.compiled && carved(this.body))))
         return;
+      this.crewSound();
+      this.crewRehearse();
       word.loading = false;
       this.room!.touch();
-      this.crewReady = now;
+      this.crewReady = performance.now();
       this.crewPhase = "wait";
     } else if (this.crewPhase === "wait") {
       const late = this.room!.seats.some(
         (w) => !w.away && w.stage && (w.stage.n < stage.n || w.loading),
       );
-      if (late && now - this.crewReady < 9000) return;
+      // Um respiro mesmo sem atraso: a placa ainda digere o ensaio.
+      if (now - this.crewReady < (late ? 9000 : 450)) return;
       this.crewPhase = "done";
       this.crewBegin();
     }
   }
-  private crewBegin() {
+  /**
+   * O primeiro desenho é o mais pesado: a placa conhece tudo ali. Ele acontece
+   * atrás da tela do andar, com a turma toda à vista, de perto e de longe.
+   */
+  private crewRehearse() {
+    for (const away of [9, 2.6]) {
+      this.crewParade = away;
+      this.render();
+    }
+    this.crewParade = 0;
+  }
+  private crewParade = 0;
+  private crewSound() {
     if (
       !this.audio &&
       typeof AudioContext !== "undefined" &&
       navigator.userActivation?.hasBeenActive !== false
     )
       this.audio = new AudioEngine();
+  }
+  private crewBegin() {
+    this.crewSound();
     this.audio?.apply(prefs());
     this.audio?.resume();
     this.ui.status = "play";
@@ -3283,6 +3306,12 @@ export class GameScene {
     this.overload();
     c.say("Rack sobrecarregado. Ele fica lento por 25 segundos.", this.clock);
   }
+  /** Encostou num amigo: dá licença, sem atravessar parede nem sair da cabine. */
+  private crewApart(dt: number) {
+    const push = this.coop!.apart(this.pos, dt);
+    if (push.x || push.z)
+      jostle(this.pos, push, this.access.isOpen(this.time));
+  }
   /**
    * O passo de quem não anda: na cabine que desce, no chão ou assistindo.
    * Verdadeiro se o passo comum não deve acontecer.
@@ -3492,7 +3521,8 @@ export class GameScene {
     x: 0,
     z: 0,
     yaw: 0,
-    seen: (dx: number, dz: number, r: number) => this.visible(dx, dz, r),
+    seen: (dx: number, dz: number, r: number) =>
+      this.crewParade > 0 || this.visible(dx, dz, r),
   };
   private crewStamp = 0;
   private drawCrew(t: number, power: number, cut: boolean) {
@@ -3503,8 +3533,10 @@ export class GameScene {
     this.crewSight.x = this.pos.x;
     this.crewSight.z = this.pos.z;
     this.crewSight.yaw = this.yaw;
+    c.mates.follow(this.light);
+    const { crewParade } = this;
     c.mates.update(
-      c.poses(),
+      crewParade ? c.mates.parade(this.crewSight, crewParade) : c.poses(),
       t,
       dt,
       this.crewSight,
@@ -3531,7 +3563,7 @@ export class GameScene {
   crewSigns = () => {
     const c = this.coop;
     if (!c || this.ui.status !== "play") return [];
-    return c.signposts(this.clock).map((s: Signpost) => {
+    return c.signposts(this.clock, this.pos).map((s: Signpost) => {
       const p = this.signAt.set(s.x, s.kind === "down" ? 0.9 : 1.9, s.z),
         far = Math.hypot(s.x - this.pos.x, s.z - this.pos.z);
       p.applyMatrix4(this.view.matrixWorldInverse);

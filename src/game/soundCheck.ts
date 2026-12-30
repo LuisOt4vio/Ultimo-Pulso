@@ -1,6 +1,7 @@
 import { audioFiles, level, prepareClips, rateOf, type Asset } from "./audioAssets";
 import { loudness, prefs, type SoundChannel } from "./settings";
 import { finish } from "./soundOutput";
+import { served } from "./served";
 
 /**
  * Amostra de cada volume dos Ajustes. Usa um contexto de som próprio: na pausa
@@ -41,7 +42,7 @@ export class SoundCheck {
   private file(name: string, rate = 24000) {
     let file = this.files.get(name);
     if (!file) {
-      file = fetch("/audio/" + encodeURIComponent(name))
+      file = fetch(served("audio/" + encodeURIComponent(name)))
         .then((r) => r.arrayBuffer())
         .then((data) =>
           new OfflineAudioContext(2, 1, rate).decodeAudioData(data),

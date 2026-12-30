@@ -88,6 +88,16 @@ export interface Table {
 export const RIDE = 2.6;
 /** Quanto a derrota fica na tela antes de recomeçar o andar. */
 export const LOST = 5;
+/** Depois de a ligação voltar, quanto espero os outros reaparecerem. */
+export const SETTLE = 2.5;
+/**
+ * Todos mandam ao menos um resumo por segundo. Quem fica mudo por mais que isto
+ * travou ou caiu sem avisar, e sai da conta até dar notícia de novo.
+ */
+export const SILENCE = 7;
+/** Montando o andar o computador engasga; escondida, a aba quase não acorda. */
+const BUSY = 25,
+  ASLEEP = 90;
 const SEEK = 2.8;
 export const running = (how: Way | undefined) =>
   how === "start" || how === "next" || how === "again";
@@ -123,6 +133,8 @@ export class Session {
   verdict: Verdict = "on";
   /** Há quantos segundos o veredito é este. */
   since = 0;
+  /** Falso enquanto a minha ligação com a sala está caída. */
+  linked = true;
 
   private link?: Link;
   private hall?: Link;
@@ -143,6 +155,10 @@ export class Session {
   private request = 0;
   private timer?: ReturnType<typeof setInterval>;
   private verdictAt = 0;
+  private cutAt = -9;
+  /** A última vez que este computador olhou a sala. */
+  private awakeAt = -9;
+  private beat = 0;
   private clashAt = 0;
   private hallNote = "";
   private dial: Dial;
@@ -264,7 +280,10 @@ export class Session {
       seats: [],
       others: [],
       verdict: "on",
+      linked: true,
     });
+    this.cutAt = -9;
+    this.awakeAt = this.clock();
     this.faces.clear();
     this.heardAt.clear();
     this.show();
@@ -369,6 +388,9 @@ export class Session {
     const link = this.link;
     if (!link) return;
     const now = this.clock();
+    // Se quem travou fui eu, os resumos velhos são culpa minha: espero os novos.
+    if (now - this.awakeAt > 2) this.cutAt = now;
+    this.awakeAt = now;
     this.others = [];
     for (const raw of link.others()) {
       if (typeof raw !== "object" || raw === null) continue;
@@ -378,7 +400,10 @@ export class Session {
         this.known.set(raw, word);
         if (word) this.heardAt.set(word.id, now);
       }
-      if (word && word.id !== this.word.id) this.others.push(word);
+      if (!word || word.id === this.word.id) continue;
+      const quiet = now - Math.max(this.heardAt.get(word.id) ?? now, this.cutAt);
+      if (quiet < (word.away ? ASLEEP : word.loading ? BUSY : SILENCE))
+        this.others.push(word);
     }
     this.gatherSeats();
   }
@@ -398,8 +423,11 @@ export class Session {
       this.announce();
       return this.show();
     }
+    this.linked = this.link.live?.() ?? true;
+    if (!this.linked) this.cutAt = now;
     this.word.away = typeof document !== "undefined" && document.hidden;
-    this.gatherSeats();
+    // Também sem novidade nenhuma: é o silêncio que conta quem travou.
+    this.hear();
     if (!this.seats.some((w) => w.id === this.word.id))
       return this.quit("full");
     // Dois quiseram o mesmo personagem: quem perdeu adota o que lhe coube.
@@ -443,8 +471,10 @@ export class Session {
     this.touch();
   }
   private judge(now: number) {
-    const stage = this.stage!,
-      call = verdict(this.seats, stage.n);
+    // Sem ligação só vejo a mim: o que eu decidisse valeria para todo mundo.
+    const settled = now - this.cutAt > SETTLE,
+      stage = this.stage!,
+      call = settled ? verdict(this.seats, stage.n) : "on";
     if (call !== this.verdict) {
       this.verdict = call;
       this.verdictAt = now;
@@ -473,7 +503,9 @@ export class Session {
     this.sentText = text;
     this.urgent = false;
     this.sentAt = now;
-    this.link!.send(packet);
+    // Um resumo igual ao anterior pode nem ser entregue: o contador o faz novo.
+    this.beat = (this.beat + 1) % 1000;
+    this.link!.send({ ...packet, b: this.beat });
   }
 
   /** Conta no corredor que a sala existe, para quem estiver no menu entrar. */
@@ -485,11 +517,11 @@ export class Session {
         ? {
             v: VERSION,
             h: this.code,
-            n: this.word.nick,
+            o: this.word.nick,
             m: this.seats.length,
             g: running(this.stage?.how) ? 1 : 0,
           }
-        : { v: VERSION, h: "", n: "", m: 0, g: 0 },
+        : { v: VERSION, h: "", o: "", m: 0, g: 0 },
       now = this.clock(),
       // A aba esquecida some do corredor: quem escuta exige um sinal recente.
       text = JSON.stringify(note) + (hall.kind === "tabs" ? Math.floor(now / 2) : "");
@@ -507,7 +539,7 @@ export class Session {
       if (!Number.isInteger(players) || players < 1 || players > 4) continue;
       rooms.set(r.h, {
         code: r.h,
-        nick: (typeof r.n === "string" ? cleanNick(r.n).trim() : "") || "Jogador",
+        nick: (typeof r.o === "string" ? cleanNick(r.o).trim() : "") || "Jogador",
         players,
         playing: r.g === 1,
       });

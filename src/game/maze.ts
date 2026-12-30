@@ -897,6 +897,26 @@ export function slide(
       pushBox(pos, wallX - 0.09, wallX + 0.09, c.z - hw, c.z + hw, r);
   }
 }
+/**
+ * O empurrão de um amigo encostado: não atravessa parede e, do vão do elevador
+ * para dentro, nunca leva ninguém de volta para o corredor. Sem isso a cabine
+ * cheia barrava quem faltava, e a descida não começava.
+ */
+export function jostle(
+  pos: { x: number; z: number },
+  push: { x: number; z: number },
+  liftOpen: boolean,
+) {
+  const c = at(center),
+    wallX = c.x + cell / 2,
+    before = pos.x,
+    entering =
+      before > wallX - (liftOpen ? 0.6 : 0) &&
+      before < wallX + lift.depth &&
+      Math.abs(pos.z - c.z) < lift.halfWidth;
+  slide(pos, push.x, push.z, liftOpen);
+  if (entering) pos.x = Math.max(pos.x, Math.min(before, wallX + 0.6));
+}
 export function predict(i: number, vx: number, vz: number) {
   let previous = -1;
   for (let k = 0; k < 4; k++) {

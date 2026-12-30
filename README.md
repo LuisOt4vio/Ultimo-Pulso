@@ -1,6 +1,6 @@
 # Último Pulso
 
-Jogo de terror em primeira pessoa para navegador, com sete andares, sete perseguidores e quatro finais.
+Jogo de terror em primeira pessoa para navegador, com sete andares, sete perseguidores e quatro finais. Dá para jogar a história de Kai sozinho ou descer em grupo de até quatro pessoas.
 
 ![O Sentinel, um animatrônico enferrujado, ergue a garra e a marreta diante da Sessão 06](.github/capa.webp)
 
@@ -21,7 +21,7 @@ npm install
 npm run dev
 ```
 
-Abra <http://127.0.0.1:5178> e clique em **Nova campanha**. No PowerShell, se `npm` for bloqueado, use `npm.cmd`.
+Abra <http://127.0.0.1:5178> e clique em **Singleplayer**. No PowerShell, se `npm` for bloqueado, use `npm.cmd`.
 
 ## Como se joga
 
@@ -76,6 +76,29 @@ A confiança sobe ao recuperar memórias, resgatar o Sinal 041 e compartilhar a 
 
 </details>
 
+## Multiplayer
+
+Um modo à parte da história, para 2 a 4 pessoas. O mapa é sorteado a cada descida e é o mesmo para todos.
+
+1. Em **Multiplayer**, escreva seu nome e crie uma sala. Ela tem um código de quatro letras; os amigos digitam o código ou entram pela lista de salas abertas.
+2. Cada um escolhe um personagem. Quem criou a sala escolhe o andar de partida e começa.
+3. Os crachás e os painéis valem para o grupo: dividam o andar. O código do elevador só sai com tudo pronto, e a cabine espera todo mundo que está em pé.
+4. Quem o Firewall pega cai no chão e tem 60 segundos, menos a cada nova queda no mesmo andar. Um amigo levanta segurando E. Se ninguém vier, a pessoa assiste pelos olhos dos outros e volta no andar seguinte.
+5. Se todos caírem, o andar recomeça.
+
+| Personagem | Profissão | O que faz de diferente |
+| --- | --- | --- |
+| Bento | Eletricista | Erra num painel sem fazer barulho |
+| Duda | Socorrista | Levanta quem caiu na metade do tempo |
+| Nino | Entregador | Corre muito mais antes de cansar |
+| Cida | Zeladora | Vê no mapa os crachás por perto |
+| Téo | Técnico de som | Marca no mapa onde o Firewall está |
+| Jade | Grafiteira | Corre fazendo só o barulho de quem anda |
+
+A tecla G chama a turma: todos veem onde você está, e o Firewall também escuta. Quem fecha a aba ou perde a internet não derruba a partida: outra pessoa assume a sala.
+
+**O que falta:** a sala usa a ligação entre pessoas das páginas publicadas no Claude. Rodando em `npm run dev`, ela junta só as abas do mesmo navegador, o que serve para testar. Ainda não há página pública nem conversa por voz.
+
 ## Controles
 
 | Tecla | Ação |
@@ -89,6 +112,7 @@ A confiança sobe ao recuperar memórias, resgatar o Sinal 041 e compartilhar a 
 | X | Segurar no rack para apagar a memória |
 | R | Compartilhar a gravação no quarto andar, segurando, ou recomeçar após a morte |
 | T | Pedir direção |
+| G | No multiplayer, chamar a turma |
 | Tab | Abrir o mapa do andar, segurando |
 | Espaço | Avançar uma fala ou, segurando, pular a abertura |
 | Esc ou P | Pausar; Esc também fecha os painéis |
@@ -120,16 +144,18 @@ As teclas de andar, correr, andar em silêncio, lanterna, usar e pausa podem ser
 | `npm run typecheck` | Verificação do TypeScript |
 | `npm run lint` | ESLint |
 | `npm run test:e2e` | Percorre a campanha inteira no navegador |
+| `npm run test:crew` | Joga o multiplayer com quatro abas ao mesmo tempo |
 
 Com `npm run dev` rodando, o botão **Cenas** do menu (ou `/?cenas` no endereço) abre a sala de cenas: ela passa a abertura, as mortes, as memórias, os elevadores, os sustos e os finais, com pausa, câmera lenta, quadro a quadro e anotações. Ela não mexe no progresso salvo e não entra na versão final.
 
-O teste de campanha usa o Microsoft Edge e o Playwright, que é instalado fora do projeto. Com `npm run dev` rodando, abra outro PowerShell:
+Os testes de campanha e de multiplayer usam o Microsoft Edge e o Playwright, que é instalado fora do projeto. Com `npm run dev` rodando, abra outro PowerShell:
 
 ```powershell
 $qa = Join-Path $env:TEMP 'ultimo-pulso-qa'
 npm.cmd install --prefix $qa playwright@1.66.1
 $env:NODE_PATH = Join-Path $qa 'node_modules'
 npm.cmd run test:e2e
+npm.cmd run test:crew
 ```
 
 ### Estrutura
@@ -137,6 +163,7 @@ npm.cmd run test:e2e
 ```text
 src/            Telas e painéis em React
 src/game/       Cena 3D, Firewalls, mapa, tasks, áudio e história
+src/net/        Multiplayer: sala, resumo de cada jogador e ligação
 public/         Imagens, texturas e sons
 tests/          Testes de lógica e de campanha
 tools/elenco/   Escultura dos personagens humanos (gera public/cast)
@@ -150,6 +177,7 @@ Por onde começar em `src/game`:
 - `taskRun.ts`: quais tasks cada andar tem; `benchArt.ts` desenha as bancadas e `taskSites.ts` escolhe onde os painéis ficam.
 - `haunts.ts` e `haunting.ts`: as assombrações dos corredores e o susto grande; `ghoulBody.ts` são os corpos.
 - `torches.ts`, `prowl.ts` e `menuScore.ts`: o menu (as lanternas, o que o Firewall faz e a trilha); as telas estão em `src/MainMenu.tsx`.
+- `coop.ts`, `mates.ts` e `crew.ts`: as regras em grupo, os amigos na tela e os seis personagens. Em `src/net`, `link.ts` liga as pessoas, `packet.ts` é o resumo que cada uma manda, `session.ts` cuida da sala e `party.ts` das decisões, que todos os computadores calculam igual, sem servidor.
 - `story.ts`: diálogos, memórias e a escolha do final.
 - `recall.ts` e `recallSets.ts`: roteiro e encenação das memórias; `cabinSet.ts` é a cabine do elevador.
 - `clips.ts` e `screening.ts`: a lista e o projetor da sala de cenas; a tela está em `src/SceneRoom.tsx`.
@@ -168,8 +196,8 @@ Por onde começar em `src/game`:
 
 ## Próximos passos
 
-- Gerador de mapas com código para compartilhar.
-- Modo multiplayer.
+- Publicar o multiplayer numa página que os amigos possam abrir.
+- Conversa por voz de proximidade: quem está longe se ouve baixo.
 
 ## Créditos
 

@@ -1,4 +1,5 @@
 import { CREW, type Member } from "./troupe";
+import { served } from "./served";
 import { tallies, type Stats } from "../net/packet";
 
 /**
@@ -62,7 +63,7 @@ const people: Record<Member, Omit<Hand, "id">> = {
 };
 export const crew: readonly Hand[] = CREW.map((id) => ({ id, ...people[id] }));
 export const portrait = (id: Member) =>
-  `${import.meta.env.BASE_URL}crew/${id}.webp`;
+  served(`crew/${id}.webp`);
 
 /** O que saber do monstro de cada andar, sem falar da história. */
 export const tips = [

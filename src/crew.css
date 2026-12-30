@@ -163,7 +163,12 @@
   font: 1.6em/1 var(--hand);
   white-space: nowrap;
 }
-.badge-card:is(:hover, :focus-visible) {
+/* O mouse só passa por cima: mais fraco, para não parecer o escolhido. */
+.badge-card:hover {
+  outline: 2px solid #e8e2d255;
+  outline-offset: 3px;
+}
+.badge-card:focus-visible {
   outline: 3px solid var(--bone);
   outline-offset: 3px;
 }
@@ -397,6 +402,16 @@
   font-size: 1.5em;
   font-weight: 600;
 }
+.cut {
+  position: absolute;
+  top: 5%;
+  left: 50%;
+  translate: -50% 0;
+  padding: 0.4em 1em;
+  border-radius: 0.3em;
+  background: #8c1814e6;
+  font-weight: 600;
+}
 .crew-aside {
   position: absolute;
   z-index: 15;
@@ -432,6 +447,13 @@
   overflow: auto;
   padding: 6vh 6vw;
   background: radial-gradient(ellipse at 74% 40%, #1b1713, #000 72%);
+}
+/* Texto das opções na mesma linha do título e dos retratos. */
+.crew-screen .choices {
+  margin-left: -1.425em;
+}
+.crew-screen .choices p {
+  padding-left: 1.24em;
 }
 .crew-screen h1 span {
   display: block;

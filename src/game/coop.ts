@@ -1,6 +1,6 @@
 import { crew, RAISE, pulseLeft } from "./crew";
 import { Mates, type MatePose } from "./mates";
-import { Glide } from "../net/glide";
+import { elbow, Glide } from "../net/glide";
 import type { FoeShot, Life, Stage, Way, Word } from "../net/packet";
 import { driver, gather, helper, lifted, present, type Verdict } from "../net/party";
 import type { Session } from "../net/session";
@@ -51,6 +51,8 @@ export interface CoopView {
   aside: boolean;
   /** Já clicou na partida pelo menos uma vez. */
   touched: boolean;
+  /** A minha ligação com a sala caiu e está tentando voltar. */
+  cut: boolean;
 }
 /** Quem ele pode caçar, com o que ele ouve e enxerga dessa pessoa. */
 export interface Prey {
@@ -83,6 +85,7 @@ export interface Signpost {
 }
 
 const CALL_SHOWN = 7;
+const SIGN_NEAR = 2.4;
 export const CALL_WAIT = 9;
 const FOES = 2;
 const BADGE_RANGE = 24;
@@ -403,6 +406,12 @@ export class Coop {
     return [...this.tracks.values()].filter((k) => k.here >= 0).map((k) => k.prey);
   }
 
+  /** O passo de lado para não ficar dentro de um amigo em pé. */
+  apart(me: { x: number; z: number }, dt: number) {
+    const near = this.poses().filter((p) => p.life === "up");
+    return elbow(me, near, this.order, dt);
+  }
+
   /** O que quem move os Firewalls contou por último, alisado. */
   foe(i: number, now: number, dt: number, at: { x: number; z: number }) {
     const f = this.foes[i],
@@ -560,12 +569,14 @@ export class Coop {
     this.room.touch();
     return true;
   }
-  signposts(now: number): Signpost[] {
+  signposts(now: number, me: { x: number; z: number }): Signpost[] {
     const list: Signpost[] = [];
     for (const [id, k] of this.tracks) {
       if (k.here < 0) continue;
       const { nick, face, x, z } = k.pose,
         color = crew[face].color;
+      // Já estou do lado: a pessoa se vê, e a placa só cobriria ela.
+      if (Math.hypot(x - me.x, z - me.z) < SIGN_NEAR) continue;
       if (k.life === "down") list.push({ id, kind: "down", x, z, nick, color });
       else if (now - k.callAt < CALL_SHOWN && k.life === "up")
         list.push({ id, kind: "call", x, z, nick, color });
@@ -673,6 +684,7 @@ export class Coop {
       full: this.pulseAll,
       aside: this.aside,
       touched: this.touched,
+      cut: !this.room.linked,
     };
   }
   dispose() {

@@ -2,6 +2,7 @@ import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { FACES, grabPose, isKai, type Mount } from "./badgePlan";
 import type { Stand } from "./badgeStands";
+import { served } from "./served";
 import { Kit } from "./cast";
 
 /**
@@ -291,7 +292,7 @@ export class Badges {
   private bait?: Bait;
 
   constructor(capacity: number) {
-    this.map = new T.TextureLoader().load("/textures/badges.webp");
+    this.map = new T.TextureLoader().load(served("textures/badges.webp"));
     this.map.colorSpace = T.SRGBColorSpace;
     this.map.anisotropy = 4;
     const make = (geometry: T.BufferGeometry, n: number, near: boolean) => {

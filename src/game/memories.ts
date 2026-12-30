@@ -1,3 +1,4 @@
+import { served } from "./served.ts";
 interface MemoryEntry {
   id: string;
   floor: number;
@@ -52,7 +53,7 @@ export const memories: MemoryEntry[] = archive.map(
       title,
       speaker,
       text,
-      imagePath: "/memories/" + id + ".webp",
+      imagePath: served("memories/" + id + ".webp"),
     };
   },
 );

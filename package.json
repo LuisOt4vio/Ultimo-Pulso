@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "node --test tests/*.test.mjs",
-    "test:e2e": "node tests/campaign.cjs"
+    "test:e2e": "node tests/campaign.cjs",
+    "test:crew": "node tests/crew.cjs"
   },
   "dependencies": {
     "@fontsource/covered-by-your-grace": "^5.3.1",

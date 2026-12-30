@@ -140,6 +140,10 @@ test("O quinto encontra a sala cheia", async () => {
 test("O personagem escolhido por um não serve para o outro", async () => {
   const net = network(),
     [a, b] = await pair(net);
+  // O primeiro personagem é sorteado: sem isto, o Beto pode nascer com o 2.
+  a.choose(b.face ? 0 : 1);
+  b.word.face = 4;
+  await net.run(0.3);
   a.choose(2);
   await net.run(0.3);
   b.choose(2);

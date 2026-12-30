@@ -2,6 +2,7 @@ import { nextStrike, strikeHit } from "./prowl";
 import { loudness } from "./settings";
 import { finish, type SoundPrefs } from "./soundOutput";
 import { posts } from "./torches";
+import { served } from "./served";
 
 // Trilha do menu: a caixinha de música inteira, com o toque sinistro por baixo
 // em meia velocidade e, a cada duas voltas do Firewall, o toque original
@@ -68,7 +69,7 @@ export class MenuScore {
   }
   private async load(id: keyof typeof FILES) {
     try {
-      const r = await fetch("/audio/" + encodeURIComponent(FILES[id]));
+      const r = await fetch(served("audio/" + encodeURIComponent(FILES[id])));
       if (!r.ok) return;
       // 32 kHz: os dois arquivos não têm nada acima disso e a memória cai.
       this[id] = await new OfflineAudioContext(2, 1, 32000).decodeAudioData(

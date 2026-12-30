@@ -76,18 +76,22 @@ function tag() {
     },
   };
 }
-/** Clarão da lâmpada, visto de frente. */
+/**
+ * Clarão da lâmpada, visto de frente. Ele soma em luz linear, onde o fraco
+ * aparece muito: a queda é bem íngreme, senão vira uma bola com borda.
+ */
 function flare() {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 64;
+  canvas.width = canvas.height = 128;
   const c = canvas.getContext("2d")!,
-    g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, "#fffdf2");
-  g.addColorStop(0.12, "#fff6dcd0");
-  g.addColorStop(0.4, "#ffeec04a");
-  g.addColorStop(1, "#ffeec000");
+    g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (let r = 0; r <= 1; r += 0.05) {
+    const force = Math.min(1, 1.25 * Math.exp(-r * 13) + 0.05 * (1 - r) ** 4);
+    g.addColorStop(r, `rgba(255, 243, 214, ${force})`);
+  }
+  g.addColorStop(1, "#fff3d600");
   c.fillStyle = g;
-  c.fillRect(0, 0, 64, 64);
+  c.fillRect(0, 0, 128, 128);
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
   return map;
@@ -305,6 +309,15 @@ export class Mates {
     0.8,
     1.5,
   );
+  /** O halo fraco da minha lanterna, que o chão já tem e os corpos não. */
+  readonly spill = new T.SpotLight(
+    0xd6dfd2,
+    0,
+    torchOptics.range,
+    torchOptics.spill,
+    1,
+    1.5,
+  );
   readonly beam: MateBeam = { at: new T.Vector4(), to: new T.Vector4(0, 0, -1, 1) };
   private halo = flare();
   private bodies = new Map<string, Mate>();
@@ -312,7 +325,36 @@ export class Mates {
   private holder = "";
 
   constructor() {
-    this.group.add(this.lamp, this.lamp.target);
+    this.group.add(this.lamp, this.lamp.target, this.spill, this.spill.target);
+  }
+  /** O halo acompanha a lanterna que está na minha mão. */
+  follow(torch: T.SpotLight) {
+    const { spill } = this;
+    spill.intensity = torch.intensity * 0.1;
+    spill.position.copy(torch.position);
+    spill.target.position.copy(torch.target.position);
+    spill.target.updateMatrixWorld();
+  }
+  /** Todos em fila na frente da câmera, para a placa de vídeo conhecê-los. */
+  parade(eye: Eye, away: number): MatePose[] {
+    const x = eye.x - Math.sin(eye.yaw) * away,
+      z = eye.z - Math.cos(eye.yaw) * away;
+    return [...this.bodies].map(([id, { face }], i) => ({
+      id,
+      nick: "…",
+      face,
+      x: x + (i - 1) * 0.7 * Math.cos(eye.yaw),
+      z: z - (i - 1) * 0.7 * Math.sin(eye.yaw),
+      yaw: eye.yaw + Math.PI,
+      pitch: 0,
+      torch: true,
+      quiet: false,
+      running: false,
+      busy: false,
+      life: "up",
+      away: false,
+      raising: false,
+    }));
   }
   /** Quem está na sala agora; troca o corpo de quem mudou de personagem. */
   cast(list: readonly { id: string; face: number }[]) {
@@ -369,10 +411,12 @@ export class Mates {
         near = d;
         best = p;
       }
-      mate.root.visible = clear && depth > -1.6;
+      // Quase dentro da câmera ele só taparia a tela até um dos dois se afastar.
+      mate.root.visible = clear && depth > -1.6 && (d > 0.42 || p.life !== "up");
       if (!mate.root.visible) continue;
       mate.tag.write(p.nick, mate.hand.color);
-      mate.tag.sprite.visible = d < 18;
+      // De quem está no chão aqui do lado, o nome já vem no aviso de levantar.
+      mate.tag.sprite.visible = d < 18 && (p.life === "up" || d > 2.4);
       mate.pose(p, t, d);
       mate.shine(camera.position, power);
     }
@@ -413,6 +457,7 @@ export class Mates {
     this.bodies.clear();
     this.halo.dispose();
     this.lamp.dispose();
+    this.spill.dispose();
     this.group.removeFromParent();
   }
 }

@@ -1,5 +1,6 @@
 import * as T from "three";
 import { CUT, mend } from "./sleeve";
+import { served } from "./served";
 
 /**
  * O elenco humano: malhas prontas (public/cast, feitas por tools/elenco) e o
@@ -469,24 +470,27 @@ const pour = (into: T.BufferGeometry, from: T.BufferGeometry) => {
   into.setIndex(from.index);
   into.boundingSphere = into.boundingBox = null;
 };
-async function open(file: ArrayBuffer): Promise<Uint8Array> {
+export async function open(file: ArrayBuffer): Promise<Uint8Array> {
+  // Há hospedagem que entrega o arquivo já descompactado: aí é só usar.
+  const raw = new Uint8Array(file);
+  if (raw[0] !== 0x1f || raw[1] !== 0x8b) return raw;
   // Navegador antigo não abre gzip sozinho: a mesma conta, em JavaScript.
   if (typeof DecompressionStream === "undefined") {
     const { gunzipSync } = await import(
       "three/examples/jsm/libs/fflate.module.js"
     );
-    return gunzipSync(new Uint8Array(file));
+    return gunzipSync(raw);
   }
   const flow = new Blob([file])
     .stream()
     .pipeThrough(new DecompressionStream("gzip"));
   return new Uint8Array(await new Response(flow).arrayBuffer());
 }
-const folder = `${import.meta.env?.BASE_URL ?? "/"}cast/`;
+
 /** Troca a busca pela rede (os testes leem do disco). */
 export const source = {
   read: async (piece: Piece): Promise<ArrayBuffer> => {
-    const reply = await fetch(`${folder}${piece}.bin`);
+    const reply = await fetch(served(`cast/${piece}.bin`));
     if (!reply.ok) throw new Error(`${piece}: ${reply.status}`);
     return reply.arrayBuffer();
   },

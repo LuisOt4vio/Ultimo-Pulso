@@ -88,6 +88,43 @@ export class Glide {
     return true;
   }
 }
+/** Metros que dois amigos em pé guardam entre si. */
+export const ELBOW = 0.66;
+/**
+ * Quanto ando neste quadro para sair de cima dos amigos encostados em mim. Cada
+ * computador só anda a própria pessoa, então os dois se afastam ao mesmo tempo;
+ * `order` desempata quem está exatamente no mesmo lugar.
+ */
+export function elbow(
+  me: { x: number; z: number },
+  friends: Iterable<{ x: number; z: number }>,
+  order: number,
+  dt: number,
+) {
+  const push = { x: 0, z: 0 };
+  for (const f of friends) {
+    let dx = me.x - f.x,
+      dz = me.z - f.z,
+      d = Math.hypot(dx, dz);
+    if (d >= ELBOW) continue;
+    const k = Math.min(ELBOW - d, dt * 1.8);
+    if (d < 0.01) {
+      dx = Math.cos((order * Math.PI) / 2);
+      dz = Math.sin((order * Math.PI) / 2);
+      d = 1;
+    }
+    push.x += (dx / d) * k;
+    push.z += (dz / d) * k;
+  }
+  // Muitos juntos não empurram mais forte que um: dá sempre para passar andando.
+  const most = dt * 1.8,
+    total = Math.hypot(push.x, push.z);
+  if (total > most) {
+    push.x *= most / total;
+    push.z *= most / total;
+  }
+  return push;
+}
 function copy(from: number[], to: number[]) {
   for (let i = 0; i < from.length; i++) to[i] = from[i];
   return true;

@@ -13,6 +13,8 @@ export interface Link {
   others(): unknown[];
   /** Chamada quando alguém entra, sai ou muda. */
   onChange(fn: () => void): void;
+  /** Falso no meio de uma queda, que volta sozinha. Sem isto, nunca cai. */
+  live?(): boolean;
   /** Caiu de vez: não volta sozinha. */
   onLost(fn: () => void): void;
   leave(): void;
@@ -30,6 +32,7 @@ interface Channel {
   presence(patch: Record<string, unknown>): Promise<void>;
   peers(): readonly Peer[];
   onPeers(fn: () => void, fail?: () => void): () => void;
+  connected?(): boolean;
   leave?(): Promise<void>;
 }
 interface Lobby extends Channel {
@@ -82,6 +85,7 @@ function over(channel: Channel, tag = ""): Link {
         )
         .map((p) => p.presence),
     onChange: (fn) => void seen.push(fn),
+    live: () => channel.connected?.() ?? true,
     onLost: (fn) => void lost.push(fn),
     leave() {
       if (!open) return;

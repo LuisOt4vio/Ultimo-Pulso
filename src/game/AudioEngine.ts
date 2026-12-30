@@ -20,6 +20,7 @@ import { finish, type SoundPrefs } from "./soundOutput";
 import { cook, type Cooked, type Order } from "./foley";
 import { loudness, type SoundChannel } from "./settings";
 import { SCREAM, screamGain } from "./haunts";
+import { served } from "./served";
 
 type Ambience = "room" | "hunt" | "escape";
 type PlayingClip = { source: AudioBufferSourceNode; gain: GainNode };
@@ -69,7 +70,7 @@ const transitions = new Map([
 // Antecipar o download no menu sem criar AudioContext antes do primeiro gesto.
 const files = [...transitions.values()].map((name) => ({
   name,
-  bytes: fetch("/audio/" + name + ".mp3")
+  bytes: fetch(served("audio/" + name + ".mp3"))
     .then((r) => (r.ok ? r.arrayBuffer() : null))
     .catch(() => null),
 }));
@@ -88,7 +89,7 @@ const loadOrder: Asset[] = [
   "laugh",
 ];
 const pull = (asset: Asset) =>
-  fetch("/audio/" + encodeURIComponent(audioFiles[asset]))
+  fetch(served("audio/" + encodeURIComponent(audioFiles[asset])))
     .then((r) => (r.ok ? r.arrayBuffer() : null))
     .catch(() => null);
 // Decodificar e recortar sem saída de som não depende do clique: um arquivo por

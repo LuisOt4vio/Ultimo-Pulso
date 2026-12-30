@@ -189,6 +189,11 @@ export default function Squad({
           <Key>{keyName(callKey())}</Key> Chamar a turma
         </p>
       )}
+      {coop.cut && (
+        <p className="cut" role="status">
+          A ligação com a sala caiu. Voltando…
+        </p>
+      )}
       {!coop.touched && !ui.locked && !busy && !coop.aside && (
         <p className="click-in">Clique para jogar</p>
       )}
