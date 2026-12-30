@@ -36,7 +36,7 @@ const bake = () =>
     if (!piece) return done();
     spawn(process.execPath, ["--max-old-space-size=3000", bundle, out, piece], {
       stdio: "inherit",
-      env: { ...process.env, ELENCO_CACHE: cache },
+      env: { ...process.env, ELENCO_CACHE: cache, ELENCO_ROSTOS: path.join(dir, "rostos") },
     }).on("close", (code) => {
       if (code) process.exitCode = 1;
       bake().then(done);

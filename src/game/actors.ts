@@ -43,7 +43,7 @@ const lamp = (to: T.Vector4, color?: number) => {
   to.set(c.r, c.g, c.b, 1);
 };
 function skinOf(own: Own, look: Pick<Look, "who" | "lit" | "pallor" | "lamp" | "murky">) {
-  const { material, mood } = flesh(undefined, look.murky);
+  const { material, mood } = flesh(undefined, look.murky, look.who);
   // Corpo inteiro é fechado: pintar o avesso só gastaria a placa à toa.
   material.side = T.FrontSide;
   own(material);

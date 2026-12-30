@@ -145,10 +145,12 @@ const bento: Crew = {
   dress: (k) => {
     k.c.mass(0, [0, 1.45, 0.02], [0.056, 0.07, 0.08], k.cloth, { k: 0.008, cut: true }); k.collar(k.cloth, { from: 28, drop: 0.005, low: 1.378, high: 1.438, tip: 16, lift: 0.01, flare: 0.026 });
     // Colete refletivo por cima da camisa.
-    const hi = cloth(0xd9571a, 0.7), lime = cloth(0xc8cf3a, 0.6), v = k.clay(), L = k.layer(v, hi, 0.0145, { sleeve: 0.13, low: 0.985 }), shell = k.fieldOf(v);
+    const hi = cloth(0xd9571a, 0.7), lime = cloth(0xc8cf3a, 0.6), v = k.clay(), L = k.layer(v, hi, 0.0145, { sleeve: 0, low: 0.985 }), shell = k.fieldOf(v);
     v.mass(0, [0, 1.47, 0.0], [0.1, 0.106, 0.086], hi, { k: 0.006, cut: true }); v.limb(0, [[0, 1.42, 0.06, 0.066], [0, 1.34, 0.095, 0.05], [0, 1.25, 0.125, 0.016]] as Bead[], hi, { k: 0.006, cut: true }); k.outer(v, shell, { torso: L.torso, arms: k.inner.arms });
     hoop(k.wear, L.torso, 1.075, 0.052, 0.002, lime); hoop(k.wear, L.torso, 1.075, 0.03, 0.0032, silver);
-    for (const s of [-1, 1]) { const path: V3[] = [[s * 0.098, 1.115, 0.12], [s * 0.1, 1.2, 0.12], [s * 0.104, 1.3, 0.09], [s * 0.108, 1.385, 0.02], [s * 0.106, 1.385, -0.06], [s * 0.096, 1.3, -0.13], [s * 0.09, 1.2, -0.13], [s * 0.088, 1.115, -0.125]]; ribbon(k.wear, shell, path, 0.05, 0.002, lime, 0, 46, false, 0.0008); ribbon(k.wear, shell, path, 0.028, 0.0032, silver, 0, 46, false, 0.0008); band(k, k.inner.arms, s, 1, 0.42, 0.03, 0.002, silver); }
+    for (const s of [-1, 1]) { const path: V3[] = [[s * 0.098, 1.115, 0.12], [s * 0.1, 1.2, 0.12], [s * 0.104, 1.3, 0.09], [s * 0.108, 1.385, 0.02], [s * 0.106, 1.385, -0.06], [s * 0.096, 1.3, -0.13], [s * 0.09, 1.2, -0.13], [s * 0.088, 1.115, -0.125]]; ribbon(k.wear, shell, path, 0.05, 0.002, lime, 0, 46, false, 0.003); ribbon(k.wear, shell, path, 0.028, 0.0032, silver, 0, 46, false, 0.003); band(k, k.inner.arms, s, 1, 0.42, 0.03, 0.002, silver); }
+    // Viés na cava: dá acabamento onde o colete encontra a manga.
+    for (const s of [-1, 1]) ribbon(k.wear, shell, ([[0.15, 1.4, -0.03], [0.156, 1.375, 0.02], [0.158, 1.32, 0.05], [0.155, 1.25, 0.055], [0.15, 1.19, 0.03], [0.15, 1.17, -0.015], [0.15, 1.19, -0.065], [0.156, 1.25, -0.095], [0.158, 1.32, -0.095], [0.156, 1.375, -0.07]] as V3[]).map(([x, y, z]) => [s * x, y, z] as V3), 0.02, 0.004, cloth(0xa8400f, 0.8), 0, 60, true, 0.004);
     zipper(k.wear, L.torso, 1.225, 0.992, cloth(0x7d2f0c));
     // Bolso do lado direito dele, com a chave de teste; rádio do lado esquerdo.
     patch(k.wear, shell, [-0.05, 1.19, 0.13], 0.04, 0.056, 0.004, cloth(0xb8480f), 0, 0.001); mount(k.wear, shell, [-0.05, 1.226, 0.13], new T.CylinderGeometry(0.0042, 0.0042, 0.04, 10), plastic(0xb62420), 0, 0.008);

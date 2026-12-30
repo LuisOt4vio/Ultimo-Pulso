@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as T from "three";
 import { person } from "./game/actors";
-import { rehearse } from "./game/troupe";
+import { rehearse, seated } from "./game/troupe";
 import { crew, portrait } from "./game/crew";
 
 export function LobbyStage({ faces }: { faces: number[] }) {
@@ -44,6 +44,11 @@ export function LobbyStage({ faces }: { faces: number[] }) {
         pivot.rotation.y = (.5-(i+.5)/slots.length)*.5;
         return {actor,pivot,height: box.max.y-box.min.y};
       });
+      // A pintura do rosto e da roupa chega depois da malha: até lá fica o retrato.
+      while (!seated()) {
+        await new Promise(done => setTimeout(done,40));
+        if (disposed) return;
+      }
       let last = -100;
       const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
       function draw(time: number) {

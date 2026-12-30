@@ -292,7 +292,11 @@ export interface Label {
   far: number;
   min: V3;
   size: V3;
+  /** Tem pintura própria (public/cast/<peça>.webp e -relevo.webp) e traz onde cada ponto cai nela. */
+  drawn?: boolean;
 }
+/** Quem tem o rosto pintado, com textura só dele. */
+export const DRAWN: readonly Role[] = ["bento"];
 /** Bytes por vértice: posição, normal, tinta, tipo, ossos e pesos. */
 const PLANES = [
   ["skinIndex", 4],
@@ -308,6 +312,8 @@ export function pack(
   planes: Record<(typeof PLANES)[number][0], Uint8Array>,
   near: Uint32Array,
   far: Uint32Array,
+  /** Lugar na pintura: dois números de 16 bits por vértice. */
+  uv?: Uint16Array,
 ) {
   const n = label.verts,
     out: number[] = [];
@@ -327,6 +333,15 @@ export function pack(
       let last = 0;
       for (let i = 0; i < n; i++) {
         const v = planes[name][i * wide + a];
+        out.push((v - last) & 255);
+        last = v;
+      }
+    }
+  if (label.drawn)
+    for (const shift of [0, 1, 8, 9]) {
+      let last = 0;
+      for (let i = 0; i < n; i++) {
+        const v = (uv![i * 2 + (shift & 1)] >> (shift & 8)) & 255;
         out.push((v - last) & 255);
         last = v;
       }
@@ -410,6 +425,17 @@ export function unpack(bytes: Uint8Array): Mold {
         name,
         new T.BufferAttribute(data, wide, name !== "skinIndex"),
       );
+  }
+  if (label.drawn) {
+    const uv = new Uint16Array(n * 2);
+    for (const shift of [0, 1, 8, 9]) {
+      let v = 0;
+      for (let i = 0; i < n; i++) {
+        v = (v + bytes[p++]) & 255;
+        uv[i * 2 + (shift & 1)] |= v << (shift & 8);
+      }
+    }
+    set("spot", new T.BufferAttribute(uv, 2, true));
   }
   for (const [geo, count] of [
     [near, label.near],
