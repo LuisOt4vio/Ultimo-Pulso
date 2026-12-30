@@ -5,6 +5,7 @@ import {
   bakeLamps,
   lampLevel,
   lampPlan,
+  lampReach,
   lampSize,
   lampTexels,
   maxLamps,
@@ -24,6 +25,20 @@ test("Lâmpadas são poucas, espaçadas e iguais para a mesma semente", () => {
           if (a !== b) assert.ok(maze.distance(a.cell, b.cell) >= 5);
       }
     }
+});
+
+test("As lâmpadas não iluminam caminho: poucas firmes e alcance curto", () => {
+  assert.ok(lampReach <= maze.cell * 1.5, `${lampReach}`);
+  let lit = 0,
+    all = 0;
+  for (let level = 0; level < 7; level++)
+    for (let seed = 1; seed <= 40; seed++) {
+      maze.loadFloor(level, seed);
+      const plan = lampPlan(level, seed);
+      all += plan.length;
+      lit += plan.filter((l) => l.group < 2).length;
+    }
+  assert.ok(lit / all < 0.4, `${lit} de ${all}`);
 });
 
 test("A luz não atravessa parede", () => {

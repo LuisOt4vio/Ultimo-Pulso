@@ -26,10 +26,13 @@ export type Lamp = {
 export const maxLamps = 16;
 export const lampTexels = 6;
 export const lampSize = N * lampTexels;
-export const lampReach = 11;
+export const lampReach = 6.5;
 export const lampHalf = 0.68;
 
-/** Quase nenhuma lâmpada ainda funciona, e menos a cada andar. */
+/**
+ * Quase nenhuma lâmpada ainda funciona, e menos a cada andar. A maioria só
+ * estala de vez em quando: nenhuma ilumina caminho, no máximo marca um canto.
+ */
 export function lampPlan(level: number, seed = 0): Lamp[] {
   const random = seeded(mixSeed(seed, level, 77));
   const quota = Math.min(
@@ -55,9 +58,9 @@ export function lampPlan(level: number, seed = 0): Lamp[] {
   }
   return chosen.map((id, k) => {
     const r = random();
-    const steady = 0.42 - level * 0.05,
-      failing = steady + 0.32,
-      dying = failing + 0.12;
+    const steady = 0.1 - level * 0.015,
+      failing = steady + 0.16,
+      dying = failing + 0.6;
     const group: LampGroup =
       k === 0 ? 1 : r < steady ? 0 : r < failing ? 1 : r < dying ? 2 : 3;
     const p = at(id);

@@ -68,11 +68,10 @@ ${torchConeGLSL}
 // quando a energia sobe antes do apagão e nas batidas do alarme da fuga.
 uniform float neonLive;
 float npReflex(float cone,float r2){
- return min(1.4,beam.z*${glsl(Math.PI / torchOptics.intensity)}*sqrt(cone))*max(0.,1.-r2/${rangeSquared}.)*4.6/(1.+r2*.014);
+ return min(1.4,beam.z*${glsl(Math.PI / torchOptics.intensity)}*cone)*max(0.,1.-r2/${rangeSquared}.)*1.5/(1.+r2*.06);
 }
-// Olhos acostumados ao breu: só o que está a poucos passos ganha contorno.
-uniform float nightEye;
-vec3 npNight(float r2){return vec3(.024,.031,.042)*nightEye*exp(-r2*.075);}
+// Sem lanterna é breu: só o que está ao alcance da mão ainda tem contorno.
+vec3 npNight(float r2){return vec3(.006,.008,.012)*exp(-r2*.35);}
 // Trechos mortos, trechos falhando e brilho irregular. Perto do Firewall a
 // faixa que a lanterna acha gagueja.
 uniform float neonDecay;
@@ -98,7 +97,7 @@ float npNeon(vec3 w){
  float near=neonThreat.z*(1.-smoothstep(2.5,11.,distance(w.xz,neonThreat.xy)));
  float tr=npHash(floor(neonClock*24.+h*50.)+7.);
  on*=mix(1.,mix(step(.5,tr)*.95+.05,.45,neonCalm),near);
- return mix(mix((.5+.5*h2)*on,.025,dead),3.2,neonSurge)*npGone(w);
+ return mix(mix((.5+.5*h2)*on,.01,dead),1.8,neonSurge)*npGone(w);
 }
 // Lâmpadas do andar, já calculadas num mapa. Com o Firewall por perto elas
 // se apagam em volta dele: a escuridão que anda pelo corredor é o aviso.
@@ -125,7 +124,7 @@ vec3 npLamp(vec3 w,vec3 n){
  float lit=max(0.,(dot(n,d)*inversesqrt(r2)+.22)/1.22);
  // A calha tapa o que está acima do tubo; sobra o rebatido das paredes.
  lit*=smoothstep(-.12,.35,d.y);
- return lampNow[k]*(seen*far*far*(lit*8.5/(r2+1.6)+.06));
+ return lampNow[k]*(seen*far*far*lit*3.4/(r2+1.6));
 }
 // Ruído de volume para sujar peças sem gastar textura.
 float npGrain(vec3 p){
@@ -365,7 +364,7 @@ export function architecture(
     [0xb4dcc4, 0xe2b06a, 0xa8b4d0, 0xb6cc8c, 0x86b2dc, 0xd07a58, 0xe29a48][
       level
     ],
-  ).multiplyScalar(0.58);
+  ).multiplyScalar(0.2);
   const faces: number[] = [];
   const faceAngles: number[] = [];
   const alarm = new T.Vector2(1, 0);
@@ -375,7 +374,6 @@ export function architecture(
   const gone = new T.Vector4();
   const surge = { value: 0 };
   const live = { value: 0 };
-  const night = { value: 0 };
   const H = 4.15;
   const walls: T.BufferGeometry[] = [],
     floors: T.BufferGeometry[] = [];
@@ -443,7 +441,6 @@ export function architecture(
     neonSurge: surge,
     neonCalm: calmUniform,
     neonLive: live,
-    nightEye: night,
     neonClock: clock,
     lampMap: { value: lampMap },
     lampAt: { value: lampAt },
@@ -496,7 +493,7 @@ export function architecture(
       float hit=flashlight(r2,torchCone(tp))*hardwareEye.w*1.65;
       ${mate ? "hit+=mateTorch(npWorld,normalize(npNormal))*1.65;" : ""}
       hit/=1.+hit*.8;
-      outgoingLight*=vec3(.0012,.0016,.0023)+npNight(r2)+hit*${props ? "vec3(.62,.61,.56)" : "vec3(.4,.47,.52)"}+npLamp(npWorld,normalize(npNormal))*${props ? "1.5" : "1.1"}${props ? "+npGlow*npStatic(npWorld)*npDread(npWorld)" : ""};
+      outgoingLight*=npNight(r2)+hit*${props ? "vec3(.62,.61,.56)" : "vec3(.4,.47,.52)"}+npLamp(npWorld,normalize(npNormal))*${props ? "1.5" : "1.1"}${props ? "+npGlow*npStatic(npWorld)*npDread(npWorld)" : ""};
       ${grimy ? "outgoingLight+=slick*(hit*vec3(.8,.72,.66)+npLamp(npWorld,normalize(npNormal)));" : ""}
 
       #include <opaque_fragment>`,
@@ -653,7 +650,7 @@ export function architecture(
         #ifdef USE_SHADOWMAP
           light*=mix(.16,1.,getShadowMask());
         #endif
-        ${mate ? `float shared=mateTorch(npWorld,normalize(npNormal))*${floor ? "1.35" : "1.4"};light+=shared/(1.+shared*.42);glint+=min(1.,shared*.3);` : ""}
+        ${mate ? `float shared=mateTorch(npWorld,normalize(npNormal))*${floor ? "1.35" : "1.4"};light+=shared/(1.+shared*.42);glint+=min(.35,shared*.1);` : ""}
         float strip=npNeon(npWorld)*(max(neonLive,neonSurge)+glint);
         vec3 albedo=diffuseColor.rgb;
         ${
@@ -680,7 +677,7 @@ export function architecture(
           vec3 direct=albedo*min(light,2.)*.18;
         #endif
         ${floor ? "" : "if(wire>.5) direct*=smoothstep(81.,256.,r2);"}
-        outgoingLight=albedo*(vec3(.0012,.0018,.0028)+npNight(r2)${backing ? "*.4" : ""}+vec3(.57,.57,.53)*light*${backing ? ".1" : floor ? ".74" : ".51"})+direct/(1.+direct*.95)*${backing ? ".03" : floor ? ".26" : ".22"};
+        outgoingLight=albedo*(npNight(r2)${backing ? "*.4" : ""}+vec3(.57,.57,.53)*light*${backing ? ".1" : floor ? ".74" : ".51"})+direct/(1.+direct*.95)*${backing ? ".03" : floor ? ".26" : ".22"};
         ${
           floor
             ? `
@@ -708,7 +705,6 @@ export function architecture(
         vec3 lampLight=npLamp(npWorld,normalize(npNormal));
         outgoingLight+=albedo*lampLight*${floor ? "1.5" : backing ? ".45" : "1.7"};
         ${floor ? "outgoingLight+=diffuseColor.a*lampLight*.05;" : ""}
-        outgoingLight+=vec3(.00004,.00006,.00009);
         #include <opaque_fragment>
       `,
           );
@@ -820,7 +816,7 @@ void main(){
   air.renderOrder = 3;
   scene.add(tubes, air);
   const lampColor = new T.Color(),
-    lampRed = new T.Color(1, 0.055, 0.035);
+    lampRed = new T.Color(0.34, 0.019, 0.012);
 
   const wallMesh = new T.Mesh(wall, metal(false, true));
   const rackMaterial = metal(false);
@@ -940,7 +936,7 @@ void main(){
         vec3 npTp=torchPos(npSignEye);
         float npR2=dot(npTp,npTp);
         float npHit=min(1.,beam.z*${glsl(Math.PI / torchOptics.intensity)}*torchCone(npTp))*max(0.,1.-npR2/${rangeSquared}.)*1.5/(1.+npR2*.012);
-        diffuseColor.rgb*=npOn*npBuzz*npGlow*.1+npHit;`,
+        diffuseColor.rgb*=npOn*npBuzz*npGlow*.045+npHit;`,
       );
   };
   const signMesh = new T.InstancedMesh(
@@ -1060,7 +1056,7 @@ void main(){
         .multiplyScalar(level);
       lampNow[i].set(lampColor.r, lampColor.g, lampColor.b);
       // O tubo é claro no miolo; apagado, sobra um cinza quase preto.
-      lampColor.multiplyScalar(1.5).addScalar(0.45 * level * level + 0.004);
+      lampColor.multiplyScalar(1.5).addScalar(0.07 * level * level + 0.001);
       tubes.setColorAt(i, lampColor.multiplyScalar(airShow[i] || 0.0001));
     }
     if (tubes.instanceColor) tubes.instanceColor.needsUpdate = true;
@@ -1092,7 +1088,6 @@ void main(){
     gone,
     surge,
     live,
-    night,
     sway,
     beam: beam.value,
     badges: decor.badges,

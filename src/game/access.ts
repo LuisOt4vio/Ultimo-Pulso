@@ -15,23 +15,25 @@ export function access(map: T.Texture) {
   gate.rotation.y = -Math.PI / 2;
   gate.name = "elevator-door";
   // Sem energia, o contorno é só uma brasa; ligado o andar, ele chama.
-  const asleep = 0x36271a;
+  const asleep = 0x140e09;
+  const signAsleep = 0x262626,
+    signAwake = 0x6a6a6a;
   const rim = new T.MeshBasicMaterial({ color: asleep });
   const frame = new T.MeshLambertMaterial({
     color: 0x434857,
-    emissive: 0x030406,
+    emissive: 0x010102,
   });
   const facade = new T.MeshLambertMaterial({
     color: 0x3b4352,
-    emissive: 0x030508,
+    emissive: 0x010102,
   });
   const skin = new T.MeshLambertMaterial({
     color: 0x354759,
-    emissive: 0x05080c,
+    emissive: 0x020304,
   });
   const steel = new T.MeshLambertMaterial({
     color: 0x4c596a,
-    emissive: 0x05070a,
+    emissive: 0x020304,
   });
   const interior = new T.MeshLambertMaterial({
     color: 0x364252,
@@ -284,7 +286,7 @@ export function access(map: T.Texture) {
     new T.PlaneGeometry(2.62, 0.39),
     new T.MeshBasicMaterial({
       map: new T.CanvasTexture(sign),
-      color: 0x7a7a7a,
+      color: signAsleep,
       fog: false,
     }),
   );
@@ -655,10 +657,12 @@ export function access(map: T.Texture) {
   function animate(time: number, ready: boolean, danger = 0, calm = false) {
     // Luz de emergência da cabine falha mais quando o Firewall se aproxima.
     const stress = Math.max(0, Math.min(1, danger));
+    // Sem energia no andar, a porta não se anuncia de longe.
+    const awake = ready || Number.isFinite(closing) ? 1 : 0.2;
     if (calm) {
       emergency.color
         .setHex(0xd48a3a)
-        .multiplyScalar(0.82 + 0.08 * Math.sin(time * 0.7));
+        .multiplyScalar(awake * (0.82 + 0.08 * Math.sin(time * 0.7)));
     } else {
       const tick = Math.floor(time * (7 + 15 * stress));
       const h = (((Math.sin(tick * 12.9898 + 4.7) * 43758.5453) % 1) + 1) % 1;
@@ -666,7 +670,7 @@ export function access(map: T.Texture) {
       const buzz = 0.86 + 0.14 * Math.sin(time * 37);
       emergency.color
         .setHex(0xffa646)
-        .multiplyScalar(fail * buzz * (1 - 0.14 * stress));
+        .multiplyScalar(awake * fail * buzz * (1 - 0.14 * stress));
     }
     const width = widthAt(time, ready);
     if (width === lastWidth && ready === lastReady) return;
@@ -675,6 +679,7 @@ export function access(map: T.Texture) {
     rim.color.setHex(
       Number.isFinite(closing) ? 0xffb347 : ready ? 0x48ffd0 : asleep,
     );
+    plate.material.color.setHex(ready ? signAwake : signAsleep);
     lamp.color.setHex(
       Number.isFinite(closing) ? 0xffc98a : calm ? 0x8fa9b2 : 0x9ab6bf,
     );

@@ -38,7 +38,7 @@ O mapa muda a cada campanha nova: passagens, portas lacradas, lâmpadas e objeto
 
 ### No escuro
 
-A lanterna é quase a única luz. As faixas coloridas dos corredores e os olhos dos Firewalls não têm luz própria: só brilham quando o facho bate neles. Com ela apagada, a vista leva uns cinco segundos para se acostumar, e só então dá para adivinhar o contorno das paredes. Se a sua tela for escura demais, suba o brilho nos Ajustes.
+A lanterna é a única luz que mostra o caminho. As faixas coloridas dos corredores e os olhos dos Firewalls não têm luz própria: só respondem quando o facho bate neles, e as faixas quase nada. Com ela apagada é breu. As poucas lâmpadas que restam no teto marcam um canto, sem iluminar o corredor, e a porta do elevador só se acende quando o andar está pronto. Se a sua tela for escura demais, suba o brilho nos Ajustes.
 
 Os Firewalls também pensam:
 

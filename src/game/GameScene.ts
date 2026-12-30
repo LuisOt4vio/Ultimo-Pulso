@@ -262,14 +262,12 @@ export class GameScene {
   private scene = new T.Scene();
   private fog = new T.FogExp2(0x000405, 0.105);
   private haze = new T.Color().setRGB(0.0006, 0.0008, 0.0011);
-  /** 0–1: há quanto tempo a lanterna está apagada para os olhos se acostumarem. */
-  private dusky = 0;
   /** 0–1: o quanto as faixas dos corredores estão acesas por conta própria. */
   private strips = 0;
   /** Quando a última caçada abriu: as faixas gritam e a lanterna engasga. */
   private flaredAt = -99;
   private litAt = 0;
-  private corridorLight = new T.AmbientLight(0x9ea9c8, 0.0035);
+  private corridorLight = new T.AmbientLight(0x9ea9c8, 0.0012);
   private neon = palette[0].clone();
   private renderer: T.WebGLRenderer;
   readonly dialogue = new Dialogue();
@@ -1035,7 +1033,7 @@ export class GameScene {
     if (c) this.faces = strangers(this.faces);
     this.warningUntil = this.pressure = this.surgeAt = 0;
     this.flaredAt = -99;
-    this.strips = this.dusky = this.litAt = 0;
+    this.strips = this.litAt = 0;
     this.resetHorror();
     this.time =
       this.yaw =
@@ -4973,9 +4971,13 @@ export class GameScene {
     );
     this.fog.density = u.torch ? 0.05 : 0.12;
     // Um resto de brilho na névoa: de perto o Firewall ainda é uma silhueta
-    // contra ela; o fundo do corredor é breu.
-    this.fog.color.copy(this.neon).multiplyScalar(0.0007).add(this.haze);
-    this.dimEyes(t, u.torch && !cut, calm);
+    // contra ela; o fundo do corredor é breu. Sem lanterna não sobra nem isso.
+    this.fog.color
+      .copy(this.neon)
+      .multiplyScalar(0.0007)
+      .add(this.haze)
+      .multiplyScalar(u.torch ? 1 : 0.12);
+    this.dimStrips(t, calm);
     this.scenery!.clock.value = calm ? t * 0.23 : t;
     this.scenery!.calm.value = calm ? 1 : 0;
     // Abertura e morte têm enquadramento próprio; o resto usa o do jogador.
@@ -5203,24 +5205,22 @@ export class GameScene {
     this.drawFrame(this.view);
   }
   /**
-   * O escuro do andar: sem lanterna os olhos se acostumam aos poucos, e as
-   * faixas só acendem sozinhas em volta do apagão e nas batidas da fuga.
+   * O escuro do andar: as faixas só acendem sozinhas em volta do apagão e nas
+   * batidas da fuga.
    */
-  private dimEyes(t: number, torch: boolean, calm: boolean) {
+  private dimStrips(t: number, calm: boolean) {
     const dt = T.MathUtils.clamp(t - this.litAt, 0, 0.1),
-      back = this.dusk?.back ? 0.5 * (1 - this.scenery!.gone.w) : 0,
+      back = this.dusk?.back ? 0.2 * (1 - this.scenery!.gone.w) : 0,
       beat = (t * 0.92) % 1,
       alarm =
         this.ui.act !== 2
           ? 0
           : calm
-            ? 0.35
-            : 1.7 * Math.exp(-5 * beat) +
-              (beat > 0.24 ? 0.9 * Math.exp(-6 * (beat - 0.24)) : 0);
+            ? 0.18
+            : 0.8 * Math.exp(-5 * beat) +
+              (beat > 0.24 ? 0.4 * Math.exp(-6 * (beat - 0.24)) : 0);
     this.litAt = t;
-    this.dusky = torch ? 0 : Math.min(1, this.dusky + dt / 5);
     this.strips = Math.max(back, alarm, this.strips * Math.exp(-2.2 * dt));
-    this.scenery!.night.value = this.dusky * this.dusky * (3 - 2 * this.dusky);
     this.scenery!.live.value = this.strips;
   }
   /**
