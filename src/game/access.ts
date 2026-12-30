@@ -14,22 +14,24 @@ export function access(map: T.Texture) {
   gate.position.set(c.x + cell / 2 - inset, 0, c.z);
   gate.rotation.y = -Math.PI / 2;
   gate.name = "elevator-door";
-  const rim = new T.MeshBasicMaterial({ color: 0xe2a55f });
+  // Sem energia, o contorno é só uma brasa; ligado o andar, ele chama.
+  const asleep = 0x36271a;
+  const rim = new T.MeshBasicMaterial({ color: asleep });
   const frame = new T.MeshLambertMaterial({
     color: 0x434857,
-    emissive: 0x080b10,
+    emissive: 0x030406,
   });
   const facade = new T.MeshLambertMaterial({
     color: 0x3b4352,
-    emissive: 0x0a0e15,
+    emissive: 0x030508,
   });
   const skin = new T.MeshLambertMaterial({
     color: 0x354759,
-    emissive: 0x101923,
+    emissive: 0x05080c,
   });
   const steel = new T.MeshLambertMaterial({
     color: 0x4c596a,
-    emissive: 0x0d141d,
+    emissive: 0x05070a,
   });
   const interior = new T.MeshLambertMaterial({
     color: 0x364252,
@@ -280,7 +282,11 @@ export function access(map: T.Texture) {
   ctx.fillText("AETHER / ELEVADOR", 256, 55);
   const plate = new T.Mesh(
     new T.PlaneGeometry(2.62, 0.39),
-    new T.MeshBasicMaterial({ map: new T.CanvasTexture(sign), fog: false }),
+    new T.MeshBasicMaterial({
+      map: new T.CanvasTexture(sign),
+      color: 0x7a7a7a,
+      fog: false,
+    }),
   );
   plate.material.map!.colorSpace = T.SRGBColorSpace;
   plate.position.set(0, 3.5, facadeZ + 0.19);
@@ -667,7 +673,7 @@ export function access(map: T.Texture) {
     lastWidth = width;
     lastReady = ready;
     rim.color.setHex(
-      Number.isFinite(closing) ? 0xffb347 : ready ? 0x48ffd0 : 0xe2a55f,
+      Number.isFinite(closing) ? 0xffb347 : ready ? 0x48ffd0 : asleep,
     );
     lamp.color.setHex(
       Number.isFinite(closing) ? 0xffc98a : calm ? 0x8fa9b2 : 0x9ab6bf,

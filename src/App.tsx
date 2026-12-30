@@ -11,7 +11,6 @@ import Squad, { Aside, Interlude } from "./Squad";
 import { invited, room } from "./room";
 import Final from "./Final";
 import { firstSession, readSession, saveSession } from "./game/story";
-import { sectors } from "./game/maze";
 import { readArchive } from "./game/memories";
 import { useCallback, useRef, useState, useEffect } from "react";
 import { initial, type HUD } from "./game/hud";
@@ -22,7 +21,6 @@ export default function App() {
   const [config, setConfig] = useState<"general" | "video" | null>(null),
     prefs = useSettings(),
     pauseKey = keyName(prefs.keys.Escape);
-  const fieldMap = useRef<HTMLCanvasElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null),
     game = useRef<GameScene | null>(null);
   const stageMenu = useCallback(
@@ -64,7 +62,6 @@ export default function App() {
         if (cancelled) return;
         scene = new GameScene(
           canvas.current!,
-          fieldMap.current!,
           sync,
           (reset) => {
             if (reset) startSession(firstSession);
@@ -119,17 +116,6 @@ export default function App() {
         />
       )}
 
-      <aside className="field-map paper" hidden aria-label="Mapa do andar">
-        <h2>
-          Andar {ui.floor + 1}, {sectors[ui.floor]}
-        </h2>
-        <canvas
-          ref={fieldMap}
-          width={640}
-          height={640}
-          aria-label="Corredores por onde você passou e onde você está"
-        />
-      </aside>
       {ready && <Rehearsal />}
       {!ready && !error ? (
         <section className="boot-screen" aria-busy="true">

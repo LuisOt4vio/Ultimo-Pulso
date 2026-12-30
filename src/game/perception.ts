@@ -1,3 +1,5 @@
+import type { Mood } from "./stalker.ts";
+
 export const senses = Array.from({ length: 7 }, (_, k) => ({
   patrol: 3.05 + k * 0.22,
   search: 2.5 + k / 3,
@@ -7,8 +9,37 @@ export const senses = Array.from({ length: 7 }, (_, k) => ({
   dark: k === 4 ? 11 : 4.4 + k * 0.45,
   cone: k === 0 ? 0.89 : 0.68 - k * 0.04,
 }));
+/** Metros a que um ruído ou a luz ainda deixam ele desconfiado, sem certeza. */
+export const HINT = { run: 1.5, walk: 1.55, beam: 15 };
 export const mind = () => ({
-  searchUntil: 0,
+  mood: "patrol" as Mood,
+  /** Casas que ele ainda vai olhar, na ordem. */
+  plan: [] as number[],
+  /** Até quando fica parado escutando, e quantas vezes já virou a cabeça. */
+  pause: 0,
+  turns: 0,
+  /** Até quando vasculha antes de desistir, e se já fingiu ir embora. */
+  until: 0,
+  feinted: false,
+  /** Até quando a caçada continua sem ele ver nem ouvir. */
+  grip: 0,
+  /** Onde perdeu a presa e para onde ela ia. */
+  lost: { cell: -1, vx: 0, vz: 0 },
+  /** Segundos de caçada acumulados: passou da conta, ele larga e dá um respiro. */
+  heat: 0,
+  /** Engasgou de tanto correr: até aqui só percebe quem encostar nele. */
+  dull: 0,
+  /** 0–1: desconfiança. Cheia, ele vai olhar. */
+  doubt: 0,
+  /** Segundos encarando quem olha para ele, e quando pode espreitar de novo. */
+  stare: 0,
+  met: false,
+  since: 0,
+  stalkAt: 0,
+  /** Ronda: o ponto de agora, os últimos, e quando ele soube de alguém. */
+  goal: -1,
+  recent: [] as number[],
+  contact: 0,
   marked: 0,
   nextPing: 10,
   ping: 0,

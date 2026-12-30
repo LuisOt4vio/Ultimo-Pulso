@@ -55,7 +55,6 @@ const idle = () => {},
 /** Lista todas as cenas do jogo e passa qualquer uma. Só em desenvolvimento. */
 export default function SceneRoom() {
   const canvas = useRef<HTMLCanvasElement>(null),
-    map = useRef<HTMLCanvasElement>(null),
     frame = useRef<HTMLElement>(null),
     stage = useRef<HTMLDivElement>(null),
     bar = useRef<HTMLInputElement>(null),
@@ -82,7 +81,7 @@ export default function SceneRoom() {
         ]);
         await prepareSurfaces();
         if (gone) return;
-        game.current = new GameScene(canvas.current!, map.current!, set, () => firstSession, idle);
+        game.current = new GameScene(canvas.current!, set, () => firstSession, idle);
         room.current = new Projector(game.current);
         room.current.onchange = () => refresh((n) => n + 1);
         setState("ready");
@@ -206,7 +205,6 @@ export default function SceneRoom() {
     <main className="scene-room" data-wide={wide} ref={frame}>
       <div className="room-stage screen" ref={stage} inert>
         <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
-        <canvas ref={map} hidden width={640} height={640} />
         {scene && p?.ready && clip && (
           <div key={p.run} className="contents">
             {ui.status === "win" && ui.ending ? (

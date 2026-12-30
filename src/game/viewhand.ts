@@ -117,7 +117,7 @@ export class Viewhand {
     }
     this.press *= 1 - ease(g.dt, 13);
     if (!rig.visible) return;
-    this.uniforms.spill.value = 0.03 + 0.34 * g.power;
+    this.uniforms.spill.value = 0.007 + 0.34 * g.power;
     // O polegar levanta e aperta o botão quando a luz acende ou apaga.
     const { curl, thumb } = FIST.torch;
     hand.curl(

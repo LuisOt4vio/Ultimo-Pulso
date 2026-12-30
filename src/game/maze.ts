@@ -917,25 +917,3 @@ export function jostle(
   slide(pos, push.x, push.z, liftOpen);
   if (entering) pos.x = Math.max(pos.x, Math.min(before, wallX + 0.6));
 }
-export function predict(i: number, vx: number, vz: number) {
-  let previous = -1;
-  for (let k = 0; k < 4; k++) {
-    let best = -1,
-      bestScore = -Infinity;
-    const column = i % N,
-      row = Math.floor(i / N);
-    for (const q of neighbors[i]) {
-      if (q === previous) continue;
-      const score = ((q % N) - column) * vx + (Math.floor(q / N) - row) * vz;
-      if (score > bestScore) {
-        bestScore = score;
-        best = q;
-      }
-    }
-    if (best < 0) break;
-    if (bestScore < -0.9 && k === 0) break;
-    previous = i;
-    i = best;
-  }
-  return i;
-}

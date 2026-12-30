@@ -226,7 +226,9 @@ const clamp = T.MathUtils.clamp;
  * Até onde o crachá se entrega, em metros: a luzinha some depois de dois passos
  * de corredor, e a faixa refletiva só responde à lanterna apontada para ela.
  */
-export const SHOWS = { led: [4.5, 8], tape: [9, 15] } as const;
+export const SHOWS = { led: [3, 5.5], tape: [9, 15] } as const;
+/** A Cida enxerga a luzinha do dobro da distância. */
+export const KEEN = 2;
 const range =
   Object.entries(SHOWS)
     .map(
@@ -283,6 +285,8 @@ export class Badges {
     torch: { value: 0 },
     calm: { value: 0 },
     tall: { value: 720 },
+    /** Quantas vezes mais longe a luzinha aparece para quem joga. */
+    sight: { value: 1 },
     /** Luz da lanterna que volta do corredor e ilumina a mão. */
     spill: { value: 0 },
   };
@@ -363,7 +367,7 @@ export class Badges {
         depthWrite: false,
         blending: T.AdditiveBlending,
         // `beat`: fase da piscada. Negativa, na isca do Mímico: não pisca.
-        vertexShader: `${range}uniform float clock;uniform float calm;uniform float tall;
+        vertexShader: `${range}uniform float clock;uniform float calm;uniform float tall;uniform float sight;
 attribute float beat;varying float glow;
 void main(){
  vec4 p=viewMatrix*vec4(position,1.);
@@ -371,7 +375,7 @@ void main(){
  float on=beat<0.?.5:mix(.16+.84*(step(b,.1)+step(abs(b-.22),.05)),.5,calm);
  gl_Position=projectionMatrix*p;
  gl_PointSize=clamp(tall*.1/max(d,.3),tall*.026,tall*.075);
- glow=on*smoothstep(.5,1.6,d)*.8*(1.-smoothstep(LED_NEAR,LED_FAR,d));
+ glow=on*smoothstep(.5,1.6,d)*.8*(1.-smoothstep(LED_NEAR*sight,LED_FAR*sight,d));
 }`,
         fragmentShader: `varying float glow;
 void main(){
@@ -439,7 +443,7 @@ void main(){
         );
       s.fragmentShader =
         range +
-        "uniform float clock;uniform float torch;uniform float calm;varying float vPart;varying float vPhase;\n" +
+        "uniform float clock;uniform float torch;uniform float calm;uniform float sight;varying float vPart;varying float vPhase;\n" +
         s.fragmentShader.replace(
           "#include <emissivemap_fragment>",
           `#include <emissivemap_fragment>
@@ -454,7 +458,7 @@ void main(){
           }else if(vPart>1.5){
             float b=fract(clock*.55+vPhase);
             float on=mix(.12+.88*(step(b,.1)+step(abs(b-.22),.05)),.5,calm);
-            totalEmissiveRadiance+=vec3(.36,1.,.5)*on*1.5*(1.-smoothstep(LED_NEAR,LED_FAR,away));
+            totalEmissiveRadiance+=vec3(.36,1.,.5)*on*1.5*(1.-smoothstep(LED_NEAR*sight,LED_FAR*sight,away));
           }`,
         );
       if (near) nearView(s);
@@ -512,6 +516,7 @@ void main(){
     torch: number;
     calm: boolean;
     tall: number;
+    sight: number;
     x: number;
     z: number;
   }) {
@@ -521,7 +526,8 @@ void main(){
     u.torch.value = o.torch;
     u.calm.value = +o.calm;
     u.tall.value = o.tall;
-    u.spill.value = 0.025 + 0.42 * o.torch;
+    u.sight.value = o.sight;
+    u.spill.value = 0.007 + 0.42 * o.torch;
     this.count = this.carried.count = 0;
   }
   /** Desenha o crachá desta célula. */

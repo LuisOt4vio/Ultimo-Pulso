@@ -295,6 +295,11 @@ export default function Hud({
           <p>
             <Key>{interact}</Key> Pegar o crachá
           </p>
+          {ui.count < 3 && !ui.quiet && (
+            <small>
+              Arrancar faz barulho. Segurando {keyName(keys.KeyC)}, não.
+            </small>
+          )}
         </Prompt>
       ) : ui.nearKeypad && !busy ? (
         <Prompt>

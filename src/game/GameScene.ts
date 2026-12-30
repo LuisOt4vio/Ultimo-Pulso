@@ -1,6 +1,15 @@
 import { FrameClarity } from "./frameClarity";
 import { KeyboardCapture } from "./keyboardCapture";
-import { firewallOptics } from "./firewallOptics";
+import { ember, hit } from "./gleam";
+import {
+  beat,
+  cutoff,
+  feint,
+  glance,
+  pull,
+  rumor,
+  searchPlan,
+} from "./stalker";
 import {
   callKey,
   command,
@@ -15,7 +24,7 @@ import { memories, unlocked, remember } from "./memories";
 import { narrator, reels, type RecallClock } from "./recall";
 import { Theatre } from "./theatre";
 import { billing, rehearse, seated } from "./troupe";
-import { senses, mind, detect } from "./perception";
+import { senses, mind, detect, HINT } from "./perception";
 import { Dialogue } from "./dialogue";
 import { poseAt, shots, type IntroClock } from "./prologue";
 import { prowl } from "./prowl";
@@ -30,7 +39,7 @@ import {
   type Track,
 } from "./coldOpen";
 import { filmSet, type FilmSet } from "./filmSet";
-import { panel, FieldMap } from "./records";
+import { panel } from "./records";
 import { protocol, Probes } from "./protocols";
 import {
   outcome,
@@ -50,7 +59,7 @@ import {
 } from "./story";
 import { AHEAD, pace } from "./sync";
 import { dealFaces, inReach, isKai, nextFace } from "./badgePlan";
-import { Badges } from "./badges";
+import { Badges, KEEN } from "./badges";
 import * as T from "three";
 import { access } from "./access";
 import { arrival } from "./arrival";
@@ -79,7 +88,6 @@ import {
   mid,
   index,
   orbs,
-  patrol,
   spawnNode,
   hunterStart,
   records,
@@ -91,7 +99,6 @@ import {
   loadFloor,
   slide,
   jostle,
-  predict,
   clueSite,
   reinforcement,
   distance,
@@ -204,6 +211,8 @@ function discard(o: T.Object3D) {
 }
 /** Segundos que as câmeras passam seguindo o que ela não vê. */
 const STARE = 5;
+/** Para o Téo, os passos do Firewall soam a esta fração da distância. */
+const EAR = 0.5;
 const rareKey = "np-rare-v1";
 /** O último evento raro que esta pessoa viu: o próximo é outro. */
 function readRare() {
@@ -252,8 +261,15 @@ export class GameScene {
   private view = new T.PerspectiveCamera(CAPTURE.fov, 1, 0.045, 62);
   private scene = new T.Scene();
   private fog = new T.FogExp2(0x000405, 0.105);
-  private haze = new T.Color().setRGB(0.0016, 0.0021, 0.0027);
-  private corridorLight = new T.AmbientLight(0x9ea9c8, 0.009);
+  private haze = new T.Color().setRGB(0.0006, 0.0008, 0.0011);
+  /** 0–1: há quanto tempo a lanterna está apagada para os olhos se acostumarem. */
+  private dusky = 0;
+  /** 0–1: o quanto as faixas dos corredores estão acesas por conta própria. */
+  private strips = 0;
+  /** Quando a última caçada abriu: as faixas gritam e a lanterna engasga. */
+  private flaredAt = -99;
+  private litAt = 0;
+  private corridorLight = new T.AmbientLight(0x9ea9c8, 0.0035);
   private neon = palette[0].clone();
   private renderer: T.WebGLRenderer;
   readonly dialogue = new Dialogue();
@@ -366,7 +382,6 @@ export class GameScene {
   private lines: Line[] = [];
   private drainUntil = 0;
 
-  private past: number[] = [];
   private lastNode = -1;
   private lastAcousticCell = -1;
 
@@ -374,7 +389,8 @@ export class GameScene {
   private clueId = -1;
   private hackUntil = 0;
   private walking = false;
-  private opticOrigin = new T.Vector3();
+  private gleamAt = new T.Vector3();
+  private gleamAim = new T.Vector3();
   private wave = new T.Mesh(
     new T.RingGeometry(0.976, 1, 72).rotateX(-Math.PI / 2),
     new T.MeshBasicMaterial({
@@ -454,7 +470,6 @@ export class GameScene {
     this.send();
   };
   private scenery?: ReturnType<typeof architecture>;
-  private fieldMap: FieldMap;
   private prompted041 = false;
   private readingUntil = 0;
   private deferred = "";
@@ -465,17 +480,13 @@ export class GameScene {
     model.root.traverse((o) => {
       if (o instanceof T.Mesh && !o.material.transparent) o.castShadow = true;
     });
-    const optics = firewallOptics(i, levels[i].tint);
-    this.scene.add(optics.mesh);
     return {
       ...model,
-      optics,
       tracking: false,
       brain: mind(),
       trail: -1,
       next: -1,
       wait: 0,
-      patrol: 0,
       turn: 0,
       burst: 0,
       recharge: 0,
@@ -488,6 +499,8 @@ export class GameScene {
       // Próximo grunhido/rosnado e quando pode rugir de novo ao descobrir a Kai.
       voiceAt: 0,
       roarAt: 0,
+      // Último quadro em que os olhos dele foram medidos contra a lanterna.
+      shone: 0,
       // Voz tocando agora: início, fim e força (move a boca no ritmo).
       voiceFrom: 0,
       voiceTo: 0,
@@ -507,10 +520,8 @@ export class GameScene {
     return cut(this.floor, weights[this.video.textures]);
   }
   private disposeHunter(hunter: GameScene["hunters"][number]) {
-    const { root, optics } = hunter;
-    this.scene.remove(root, optics.mesh);
-    optics.mesh.geometry.dispose();
-    optics.mesh.material.dispose();
+    const { root } = hunter;
+    this.scene.remove(root);
     root.traverse(discard);
   }
   private hunters: ReturnType<GameScene["makeHunter"]>[] = [];
@@ -531,14 +542,16 @@ export class GameScene {
       { gait, state } = f;
     if (!gait) return;
     if (hits) {
+      // O Téo escuta de longe, e a parede não abafa.
+      const ear = !this.kill && !!this.coop?.is("teo");
       audio?.stomp(
         f.k,
         gait.last,
         gait.force,
         gait.run,
-        distance,
+        ear ? distance * EAR : distance,
         pan,
-        blocked,
+        blocked && !ear,
         !!this.kill,
       );
       const power =
@@ -579,9 +592,9 @@ export class GameScene {
     );
   }
   // Um desenho mínimo com o modelo visível força upload de geometria,
-  // instâncias, óptica e variantes de shader/sombra antes de entrar em cena.
+  // instâncias e variantes de shader/sombra antes de entrar em cena.
   private warmHunter(hunter: GameScene["hunters"][number]) {
-    const { root, optics } = hunter;
+    const { root } = hunter;
     const scene = this.scene;
     // A mão da Kai e as assombrações vão junto: também aparecem de surpresa.
     this.badges.rig.visible = true;
@@ -596,7 +609,6 @@ export class GameScene {
       if (
         child === root ||
         ghosts.some(({ body }) => body === child) ||
-        child === optics.mesh ||
         // As lanternas dos amigos mudam o programa de tudo o que recebe luz.
         child === this.coop?.mates.group ||
         (child as T.Light).isLight ||
@@ -612,7 +624,6 @@ export class GameScene {
       child.visible = false;
     }
     const rootVisible = root.visible,
-      opticsVisible = optics.mesh.visible,
       position = root.position.clone(),
       rotation = root.rotation.clone(),
       lightPosition = this.light.position.clone(),
@@ -633,9 +644,6 @@ export class GameScene {
     camera.position.set(p.x + 0.55, 1.9, p.z + 3.3);
     camera.lookAt(p.x, 1.5, p.z);
     camera.updateMatrixWorld();
-    const origin = this.opticOrigin.set(p.x, 1.55, p.z);
-    optics.aim(origin, p.x, p.z, 0, 8, 0.75, false, 0, true, false);
-    optics.mesh.visible = true;
     this.light.position.set(p.x + 0.55, 1.9, p.z + 3.3);
     this.light.target.position.set(p.x, 1.35, p.z);
     this.light.target.updateMatrixWorld();
@@ -671,7 +679,6 @@ export class GameScene {
     root.position.copy(position);
     root.rotation.copy(rotation);
     root.visible = rootVisible;
-    optics.mesh.visible = opticsVisible;
     for (const [object, visible] of saved) object.visible = visible;
   }
 
@@ -807,7 +814,6 @@ export class GameScene {
   private warningUntil = 0;
   constructor(
     private canvas: HTMLCanvasElement,
-    mapCanvas: HTMLCanvasElement,
     private publish: (hud: HUD) => void,
     /** Número da sessão de agora; com `true`, volta para a primeira. */
     private session: (reset?: boolean) => number,
@@ -815,7 +821,6 @@ export class GameScene {
     /** A sala do multiplayer, quando a página tem uma. */
     private room?: Session,
   ) {
-    this.fieldMap = new FieldMap(mapCanvas);
     remember(this.log.saved);
     this.scene.add(this.rack.mesh);
     this.renderer = new T.WebGLRenderer({
@@ -1021,16 +1026,16 @@ export class GameScene {
     );
     this.probes.reset(this.floor);
     this.lines = [];
-    this.past = [];
     this.lastNode = -1;
     this.guideUntil = 0;
     this.drainUntil = this.recoverAt = 0;
-    this.fieldMap.reset();
     this.access.reset();
     this.badges.reset();
     this.faces = dealFaces(this.floor, this.mapSeed);
     if (c) this.faces = strangers(this.faces);
     this.warningUntil = this.pressure = this.surgeAt = 0;
+    this.flaredAt = -99;
+    this.strips = this.dusky = this.litAt = 0;
     this.resetHorror();
     this.time =
       this.yaw =
@@ -1041,14 +1046,12 @@ export class GameScene {
         0;
     this.tired = this.sprint = false;
     this.keys.clear();
-    this.fieldMap.expand(false);
     this.pos = { ...at(start) };
     if (c) {
       // Cada um num canto da cabine de chegada, para ninguém nascer dentro do outro.
       this.pos.x += c.order % 2 ? 0.62 : -0.62;
       this.pos.z += c.order > 1 ? 0.62 : -0.62;
     }
-    this.fieldMap.visit(start);
     this.frames = this.sample = this.stalls = this.stable = 0;
     this.slowFilter = 0;
     this.measureAfter = performance.now() + 1400;
@@ -1094,12 +1097,13 @@ export class GameScene {
     f.state.voice = f.state.omen = 0;
     f.root.rotation.set(0, 0, 0);
     f.brain = mind();
+    // Quem já estava no andar dá um tempo; o reforço já vem procurando.
+    f.brain.contact = this.time + (f === this.hunters[0] ? 10 : -20);
     if (this.floor === 6) f.brain.nextPing = 2;
     f.trail = -1;
-    f.tracking = f.optics.mesh.visible = false;
+    f.tracking = false;
     f.next = i;
     f.wait = 0;
-    f.patrol = 0;
   }
   private route() {
     const from = index(this.pos.x, this.pos.z);
@@ -1710,7 +1714,6 @@ export class GameScene {
     // Em grupo o mundo não para: só solto as teclas e o mouse.
     if (this.coop) {
       this.keys.clear();
-      this.fieldMap.expand(false);
       if (document.pointerLockElement === this.canvas)
         document.exitPointerLock();
       this.ui.locked = false;
@@ -1724,7 +1727,6 @@ export class GameScene {
     this.ui.status = "pause";
     this.keys.clear();
     this.intro.hold = this.recall.hold = 0;
-    this.fieldMap.expand(false);
     this.audio?.pause();
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
     this.send();
@@ -1997,7 +1999,6 @@ export class GameScene {
     u.task = "board";
     u.denied = false;
     this.syncPanel();
-    this.fieldMap.expand(false);
     this.audio?.codec();
     if (u.locked) document.exitPointerLock();
     this.send();
@@ -2012,7 +2013,6 @@ export class GameScene {
     u.tune = { speaker, text, done: false };
     u.task = "tune";
     u.denied = false;
-    this.fieldMap.expand(false);
     this.audio?.codec();
     if (u.locked) document.exitPointerLock();
     this.send();
@@ -2171,8 +2171,8 @@ export class GameScene {
       !e.ctrlKey &&
       e.code === "Tab"
     ) {
+      // Sem função no jogo, mas não pode levar o foco para fora dele.
       e.preventDefault();
-      this.fieldMap.expand(true);
       return;
     }
     if (e.repeat) return;
@@ -2239,7 +2239,6 @@ export class GameScene {
       this.ui.terminal = "lift";
       this.ui.pin = "";
       this.ui.denied = false;
-      this.fieldMap.expand(false);
       this.audio?.codec();
       if (this.ui.locked) document.exitPointerLock();
       this.send();
@@ -2315,7 +2314,6 @@ export class GameScene {
       )
         this.crewResume();
     }
-    if (e.code === "Tab") this.fieldMap.expand(false);
     const control = taskControl(e.code, command(e.code));
     if (control) this.taskKeys.delete(control);
     this.keys.delete(command(e.code));
@@ -2389,7 +2387,6 @@ export class GameScene {
     this.capturedAt = performance.now();
     this.ui.captureLead = captureLead();
     this.keys.clear();
-    this.fieldMap.expand(false);
     this.kill = {
       stage: this.killStage(),
       pose: maul(this.floor, 0, this.reduceMotion),
@@ -2555,7 +2552,6 @@ export class GameScene {
     if (!this.capturedAt) this.audio?.end(win);
     this.capturedAt = 0;
     this.keys.clear();
-    this.fieldMap.expand(false);
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
     this.send();
   }
@@ -2583,6 +2579,8 @@ export class GameScene {
       kin = isKai(face),
       seen = hand && !this.coop ? ownFace[face] : undefined;
     if (hand) {
+      // Arrancar um crachá estala: em silêncio (C), não.
+      if (!u.quiet) this.rattle(this.pos.x, this.pos.z, 13);
       this.badges.take(i, face, this.time);
       const kind = this.badges.spot(i)?.kind;
       this.audio?.badge(kin);
@@ -2762,7 +2760,6 @@ export class GameScene {
     this.cancelSusto();
     this.ui.boarding = 0;
     this.keys.clear();
-    this.fieldMap.expand(false);
     this.access.close(this.time);
     this.audio?.door();
     this.send();
@@ -2775,7 +2772,6 @@ export class GameScene {
     this.ui.boarding = 0;
     this.ui.scene = true;
     this.keys.clear();
-    this.fieldMap.expand(false);
     this.ui.warning = false;
     this.ui.flash = 0;
     this.ui.threat = 0;
@@ -2996,7 +2992,8 @@ export class GameScene {
       u.burned = this.log.burned;
       for (const f of this.hunters) {
         f.wait = 1;
-        f.trail = records[this.floor].id;
+        this.rest(f);
+        this.sendTo(f, records[this.floor].id);
       }
       for (let n = 0; n < 2 && this.remaining.size; n++)
         this.collect(this.remaining.values().next().value!);
@@ -3173,9 +3170,6 @@ export class GameScene {
     }
     u.drained = this.time < this.drainUntil;
     if (here !== this.lastNode) {
-      this.fieldMap.visit(here);
-      this.past.push(here);
-      if (this.past.length > 4) this.past.shift();
       this.lastNode = here;
     }
     this.chase(
@@ -3232,7 +3226,6 @@ export class GameScene {
     this.audio?.pause();
     this.keys.clear();
     this.taskKeys.clear();
-    this.fieldMap.expand(false);
     this.coop.update(performance.now() * 0.001);
     // As mãos que ela vê são as da pessoa que escolheu.
     const { id } = crew[this.coop.face];
@@ -3413,7 +3406,6 @@ export class GameScene {
         this.cancelSusto();
         this.closeTask(false);
         this.keys.clear();
-        this.fieldMap.expand(false);
         this.access.close(this.time);
         this.audio?.door();
         this.audio?.lift();
@@ -3492,7 +3484,7 @@ export class GameScene {
         const p = f.root.position;
         if (Math.hypot(p.x - n.x, p.z - n.z) < 5) {
           f.wait = Math.max(f.wait, 3.4);
-          f.trail = -1;
+          this.rest(f);
         }
       }
     }
@@ -3536,7 +3528,7 @@ export class GameScene {
         Number(key === "KeyA" || e.code === "ArrowLeft");
       if (step) c.scene(step);
     }
-    // No chão sobram a lanterna, o mapa, o som e a tela de saída.
+    // No chão sobram a lanterna, o som e a tela de saída.
     return !(
       e.code === "Tab" ||
       key === "KeyM" ||
@@ -3771,6 +3763,7 @@ export class GameScene {
     f.next = Math.max(0, index(p.x, p.z));
     f.cut = f.trail = -1;
     f.corner.on = false;
+    if (b.mood !== "patrol") this.rest(f);
     f.state.travel += step;
     return step;
   }
@@ -3874,7 +3867,6 @@ export class GameScene {
     here: -1,
     vx: 0,
     vz: 0,
-    past: [],
     fair: true,
   };
   /** Ninguém ao alcance dele: todos caídos ou na cabine. */
@@ -3969,6 +3961,344 @@ export class GameScene {
     this.nextBait = t + 9;
     return true;
   }
+  /** O quanto ele anda, conforme o que quer agora. */
+  private pace(f: GameScene["hunters"][number], prey: Prey, range: number) {
+    const { act } = this.ui,
+      { patrol } = senses[this.floor],
+      chase = levels[this.floor].speed * (act ? 1.04 : 0.92),
+      { mood, plan, lost, since } = f.brain;
+    // Caçada comprida esquenta o motor: ele perde força, e dá para abrir distância.
+    if (mood === "hunt")
+      return (
+        chase *
+        (1 - 0.24 * T.MathUtils.smoothstep(this.time - since, 7 + this.floor, 13 + this.floor))
+      );
+    // De mansinho; se ela anda, no passo dela, um pouco mais depressa.
+    if (mood === "stalk") return prey.walking ? 5 : patrol * 0.8;
+    // Até onde viu a presa sumir ele ainda corre; depois vasculha andando.
+    if (mood === "search")
+      return plan[0] === lost.cell ? chase * 0.94 : patrol * 1.4;
+    if (mood === "check") return patrol * 1.32;
+    // Longe de todos a ronda aperta o passo: ninguém ouve, e ele não some.
+    return patrol * (act ? 1.15 : 1) * (prey.fair && range > 27 ? 1.55 : 1);
+  }
+  /**
+   * O que ele sabe e o que quer fazer. Verdadeiro na caçada aberta; espreitar,
+   * encarar, conferir um barulho e vasculhar ainda não são caçada.
+   */
+  private think(
+    f: GameScene["hunters"][number],
+    prey: Prey,
+    now: { heard: boolean; seen: boolean; clear: boolean; range: number },
+    dt: number,
+  ) {
+    const b = f.brain,
+      t = this.time,
+      k = this.floor,
+      { act } = this.ui,
+      p = f.root.position,
+      { heard, seen, clear, range } = now,
+      marked = b.marked > t,
+      // Ouvir através da parede leva até ela, mas só colado entrega o lugar.
+      beside = heard && (clear || range < (prey.running ? 6.5 : 3.4));
+    b.heat = Math.max(0, b.heat + dt * (b.mood === "hunt" ? 1 : -0.45));
+    if (f.wait > 0) return false;
+    if (!prey.fair) {
+      if (b.mood === "hunt" || b.mood === "stalk") this.lose(f, prey);
+      return false;
+    }
+    const ex = p.x - prey.x,
+      ez = p.z - prey.z,
+      // Quem joga está olhando para ele, e a luz dela bate nele?
+      faced =
+        clear &&
+        -ex * Math.sin(prey.yaw) - ez * Math.cos(prey.yaw) > range * 0.62,
+      flat = Math.cos(prey.pitch),
+      lit =
+        prey.torch &&
+        clear &&
+        hit(
+          { x: prey.x, y: 1.4, z: prey.z },
+          {
+            x: -Math.sin(prey.yaw) * flat,
+            y: Math.sin(prey.pitch),
+            z: -Math.cos(prey.yaw) * flat,
+          },
+          { x: p.x, y: 1.3, z: p.z },
+        ) > 0.25;
+    if (b.mood === "stalk") {
+      if (seen || (clear && range < 14)) {
+        b.contact = t;
+        b.lost.cell = prey.here;
+        b.lost.vx = prey.vx;
+        b.lost.vz = prey.vz;
+      }
+      b.stare = faced ? b.stare + dt * (lit ? 1.25 : 0.62) : Math.max(0, b.stare - dt);
+      // Descoberto, ele para e encara. Um instante depois, corre.
+      if (faced) b.pause = Math.max(b.pause, t + 0.12);
+      if (prey === this.self) {
+        // Nada mais assusta enquanto ele espreita: o medo é um só.
+        this.nextHorror = Math.max(this.nextHorror, t + 5);
+        // A luz achou os olhos dele: o prédio cala até ele correr.
+        if (faced && lit && !b.met) {
+          b.met = true;
+          this.audio?.silence(1.4);
+        }
+      }
+      if (
+        marked ||
+        b.stare > 1 ||
+        (range < 5.4 && clear) ||
+        (heard && prey.running) ||
+        t - b.since > 13
+      )
+        return this.strike(f, prey);
+      if (t - b.contact > 1.6) this.lose(f, prey);
+      return false;
+    }
+    if (b.mood === "hunt") {
+      // Correu demais: o motor engasga, ele para, e quem fugiu até aqui escapou.
+      if (act < 2 && range > 4 && t - b.since > 19 + 2 * k) {
+        this.rest(f);
+        b.heat = 4;
+        b.contact = t + 10;
+        b.dull = t + 5;
+        b.pause = t + 1.8;
+        return false;
+      }
+      if (seen || marked || beside) b.grip = t + 0.8 + 0.12 * k;
+      else if (t >= b.grip) {
+        this.lose(f, prey);
+        return false;
+      }
+      return this.strike(f, prey);
+    }
+    if (t < b.dull && range > 4) return false;
+    if (seen || marked || beside) {
+      const calm = b.mood === "patrol" || b.mood === "check";
+      if (seen && calm && !marked && act < 2 && range > 7 && t >= b.stalkAt) {
+        b.mood = "stalk";
+        b.since = b.contact = t;
+        b.stare = 0;
+        b.met = false;
+        b.plan = [];
+        return false;
+      }
+      return this.strike(f, prey);
+    }
+    // O outro o encontrou: o reforço fecha a saída.
+    const lead = this.hunters[0];
+    if (f !== lead && lead.tracking && k > 1 && b.mood === "patrol") {
+      this.sendTo(f, cutoff(f.next, prey.here, prey.vx, prey.vz, 5));
+      return false;
+    }
+    const { run, walk } = senses[k],
+      noisy =
+        prey.walking &&
+        !prey.quiet &&
+        range < (prey.running ? run * HINT.run : walk * HINT.walk),
+      rate =
+        (heard ? 2.4 : noisy ? (prey.running ? 1.1 : 0.55) : 0) +
+        (lit ? 1.3 : this.glimpses(f, prey) ? 0.8 : 0);
+    b.doubt = T.MathUtils.clamp(b.doubt + dt * (rate || -0.22), 0, 1);
+    if (b.doubt >= 1 && b.mood !== "search") {
+      b.doubt = 0;
+      b.contact = t;
+      this.sendTo(f, rumor(prey.here, heard || lit ? 0 : prey.running ? 1 : 2, Math.random));
+    } else if (b.doubt >= 1 && b.plan[0] !== prey.here) {
+      // No meio da busca, o barulho novo passa na frente do resto.
+      b.doubt = 0;
+      b.plan.unshift(rumor(prey.here, 1, Math.random));
+      b.pause = 0;
+    }
+    return false;
+  }
+  /** A mancha da lanterna numa parede que ele enxerga: alguém está ali. */
+  private glimpses(f: GameScene["hunters"][number], prey: Prey) {
+    if (!prey.torch) return false;
+    const p = f.root.position,
+      sx = -Math.sin(prey.yaw),
+      sz = -Math.cos(prey.yaw);
+    let reach = 1;
+    while (
+      reach < 16 &&
+      open(index(prey.x + sx * (reach + 1), prey.z + sz * (reach + 1)))
+    )
+      reach++;
+    const x = prey.x + sx * reach,
+      z = prey.z + sz * reach,
+      d = Math.hypot(x - p.x, z - p.z);
+    return (
+      d < HINT.beam &&
+      ((x - p.x) * Math.sin(f.root.rotation.y) +
+        (z - p.z) * Math.cos(f.root.rotation.y)) >
+        d * 0.4 &&
+      this.visible(x - p.x, z - p.z, 0.1, p)
+    );
+  }
+  /** Caçada aberta: esquece o resto e guarda por onde a presa vai. */
+  private strike(f: GameScene["hunters"][number], prey: Prey) {
+    const b = f.brain,
+      t = this.time;
+    if (b.mood !== "hunt") {
+      // Perto demais, ele ruge parado antes de correr: é a chance de reagir.
+      const p = f.root.position,
+        near = Math.hypot(p.x - prey.x, p.z - prey.z) < 9;
+      b.pause = near && b.mood !== "search" ? t + 0.75 - 0.04 * this.floor : 0;
+      b.mood = "hunt";
+      b.since = t;
+      b.grip = t + 1.4;
+      b.plan = [];
+      b.doubt = 0;
+      b.goal = f.cut = -1;
+      b.feinted = false;
+    }
+    b.contact = t;
+    b.stalkAt = t + 26;
+    b.lost.cell = prey.here;
+    b.lost.vx = prey.vx;
+    b.lost.vz = prey.vz;
+    return true;
+  }
+  /** Perdeu de vista: vai até onde ela sumiu e segue a fuga provável. */
+  private lose(f: GameScene["hunters"][number], prey: Prey) {
+    const b = f.brain,
+      { cell: last, vx, vz } = b.lost;
+    b.pause = b.stare = 0;
+    b.goal = f.cut = -1;
+    if (!prey.fair || last < 0) return this.rest(f);
+    // Medo sem pausa cansa: depois de muita caçada ele se recolhe, e a ronda
+    // passa longe por um tempo. No alarme não há trégua.
+    if (b.heat > 20 && this.ui.act < 2) {
+      b.heat = 6;
+      this.rest(f);
+      b.contact = this.time + 12;
+      return;
+    }
+    b.mood = "search";
+    b.until = this.time + 6 * senses[this.floor].search;
+    b.plan = searchPlan(last, vx, vz, this.floor, Math.random);
+    if (f.next !== last) b.plan.unshift(last);
+  }
+  /** De volta à ronda, como se nada tivesse acontecido. */
+  private rest(f: GameScene["hunters"][number]) {
+    const b = f.brain;
+    b.mood = "patrol";
+    b.plan = [];
+    b.pause = b.doubt = b.stare = 0;
+    b.goal = -1;
+  }
+  /** Alguma coisa ali: ele vai ver o que é. */
+  private sendTo(f: GameScene["hunters"][number], id: number) {
+    const b = f.brain;
+    if (b.mood === "hunt" || b.mood === "stalk") return;
+    b.mood = "check";
+    b.plan = [id];
+    b.pause = 0;
+    f.cut = -1;
+  }
+  /** Um estalo que não entrega o lugar: quem está perto vem conferir. */
+  private rattle(x: number, z: number, reach: number) {
+    if (this.coop && !this.coop.driving) return;
+    for (const f of this.hunters) {
+      const p = f.root.position;
+      if (f.next >= 0 && f.wait <= 0 && Math.hypot(p.x - x, p.z - z) < reach)
+        this.sendTo(f, index(x, z));
+    }
+  }
+  /** Na caçada: direto nela, ou cortando o caminho dela. */
+  private pursue(
+    f: GameScene["hunters"][number],
+    prey: Prey,
+    gap: number,
+    regroup: boolean,
+  ) {
+    const k = this.floor,
+      flank = f !== this.hunters[0],
+      { here, vx, vz } = prey;
+    // O reforço afrouxa de tempos em tempos: sempre sobra uma saída.
+    if (flank && regroup) return beat(f.next, here, "away", [], Math.random);
+    // O Sentinel só segue o rastro; dali em diante eles pensam na esquina.
+    if (gap > 2 && prey.walking && (k > 0 || flank))
+      return cutoff(f.next, here, vx, vz, flank ? 5 : 2 + Math.ceil(k / 2));
+    return here;
+  }
+  /** Fora da caçada: a próxima casa a olhar, ou o próximo ponto da ronda. */
+  private errand(
+    f: GameScene["hunters"][number],
+    prey: Prey,
+    early: boolean,
+  ) {
+    const b = f.brain,
+      t = this.time,
+      k = this.floor,
+      done = f.next === (b.plan.length ? b.plan[0] : b.goal);
+    // Chega até o meio da casa, escuta, e só então decide.
+    if (done && early) return f.next;
+    if (done && !b.pause) {
+      const calm = b.mood === "patrol";
+      b.turns = Math.floor(Math.random() * 4);
+      b.pause =
+        t + (calm ? 0.7 + 1.1 * Math.random() : 1 + 0.9 * Math.random());
+      return f.next;
+    }
+    if (done && t < b.pause) return f.next;
+    b.pause = 0;
+    if (b.plan.length) {
+      if (done) b.plan.shift();
+      if (b.mood === "search" && t > b.until) b.plan = [];
+      if (b.plan.length) return b.plan[0];
+      // Nada aqui. Às vezes ele só finge que foi embora.
+      if (
+        b.mood === "search" &&
+        !b.feinted &&
+        k > 0 &&
+        Math.random() < 0.28 + 0.06 * k
+      ) {
+        b.feinted = true;
+        b.plan = feint(b.lost.cell, f.next, Math.random);
+        b.until = t + 24;
+        if (b.plan.length) return b.plan[0];
+      }
+      if (b.mood === "search") b.contact = t;
+      this.rest(f);
+    }
+    b.mood = "patrol";
+    if (b.goal < 0 || done) {
+      if (b.goal >= 0) {
+        b.recent.push(b.goal);
+        if (b.recent.length > 4) b.recent.shift();
+      }
+      const want = pull(t - b.contact, k, !!this.ui.act);
+      b.goal = beat(
+        f.next,
+        prey.fair ? prey.here : -1,
+        want,
+        b.recent,
+        Math.random,
+      );
+    }
+    return b.goal;
+  }
+  /** Parado, o corpo vira devagar para cada saída; descoberto, encara. */
+  private lookAround(
+    f: GameScene["hunters"][number],
+    prey: Prey,
+    dt: number,
+  ) {
+    const b = f.brain,
+      p = f.root.position,
+      left = b.pause - this.time,
+      facing = b.mood === "stalk" || b.mood === "hunt",
+      want =
+        facing
+          ? Math.atan2(prey.x - p.x, prey.z - p.z)
+          : glance(f.next, b.turns + Number(left < 0.8)),
+      off = want - f.root.rotation.y,
+      turn = Math.atan2(Math.sin(off), Math.cos(off)),
+      most = dt * (facing ? 5 : 3.1);
+    f.root.rotation.y += T.MathUtils.clamp(turn, -most, most);
+  }
   /**
    * Um passo da caça a `prey`. Devolve quanto ele andou, ou -1 se pegou quem
    * joga aqui. Sozinho, a presa é sempre a mesma.
@@ -3987,9 +4317,8 @@ export class GameScene {
       lead = this.hunters[0],
       flank = f !== lead,
       t = this.time,
-      tuning = senses[k],
       silent = k === 6 && t % 15 < 5,
-      { here, vx, vz } = prey;
+      { here } = prey;
     f.wait -= dt;
     const ex = p.x - prey.x,
       ez = p.z - prey.z,
@@ -4059,11 +4388,9 @@ export class GameScene {
       }
       if (this.bait(p) && !clear) f.wait = 1.3;
     }
-    const tracking =
-      f.wait <= 0 && prey.fair && (heard || seen || b.marked > t);
+    const tracking = this.think(f, prey, { heard, seen, clear, range }, dt);
     f.tracking = tracking;
     if (tracking) {
-      b.searchUntil = 0;
       if (
         (k === 1 || (k === 6 && !silent && t % 15 >= 7)) &&
         ((prey.running && heard) || (!stealth && seen)) &&
@@ -4078,6 +4405,7 @@ export class GameScene {
       this.chased(prey === me);
     } else {
       f.burst = 0;
+      f.trail = b.plan[0] ?? -1;
       if (f.trail >= 0 && prey === me && this.ui.trace === "hidden")
         this.ui.trace = "search";
     }
@@ -4108,39 +4436,16 @@ export class GameScene {
         fromZ = q.z,
         fromCell = f.next;
 
-      if (f.next === patrol[f.patrol])
-        f.patrol = (f.patrol + 1) % patrol.length;
-      if (!tracking && f.next === f.trail) {
-        if (!b.searchUntil) b.searchUntil = t + tuning.search;
-        if (t < b.searchUntil) {
-          if (f.wait <= 0)
-            f.root.rotation.y += (dt * 2 * Math.PI) / tuning.search;
-        } else {
-          f.trail = -1;
-          b.searchUntil = 0;
-        }
-      }
       const gap = tracking ? distance(f.next, here) : 0;
-      let goal = tracking
-        ? (k === 1 || k === 5 || (k === 6 && this.ui.objective === "gate")) &&
-          gap > 2
-          ? predict(here, vx, vz)
-          : here
-        : f.trail >= 0
-          ? f.trail
-          : patrol[f.patrol];
-      if (tracking && k === 3 && prey.past.length === 4 && gap > 3)
-        goal = prey.past[1];
-      if (goal === f.next && tracking) goal = here;
+      const goal = tracking
+        ? this.pursue(f, prey, gap, regroup)
+        : b.mood === "stalk"
+          ? here
+          : this.errand(f, prey, early);
       // O reforço tenta cortar a próxima curva sem repetir a rota do líder.
-      if (flank && b.searchUntil <= t) {
-        if (tracking && regroup) goal = patrol[f.patrol];
-        else if (tracking && range > cell * 3) goal = predict(here, vx, vz);
-        const ahead = nextStep(f.next, goal, lead.next);
+      if (goal !== f.next) {
+        const ahead = flank ? nextStep(f.next, goal, lead.next) : -1;
         const step = ahead >= 0 ? ahead : nextStep(f.next, goal);
-        if (step >= 0) f.next = step;
-      } else if (b.searchUntil <= t) {
-        const step = nextStep(f.next, goal);
         if (step >= 0) f.next = step;
       }
       if (f.next !== fromCell) {
@@ -4155,7 +4460,10 @@ export class GameScene {
         d = Math.hypot(dx, dz);
       }
     }
-    if ((d >= 0.035 || contact) && d > 0 && f.wait <= 0) {
+    // Parado para escutar, ou encarando quem o encara.
+    const still = t < b.pause;
+    if (still && f.wait <= 0) this.lookAround(f, prey, dt);
+    if ((d >= 0.035 || contact) && d > 0 && f.wait <= 0 && !still) {
       const pulse =
         f.burst > this.time
           ? Math.sin((Math.PI * (f.burst - this.time)) / 0.85)
@@ -4164,15 +4472,13 @@ export class GameScene {
       // sprint (7,9): correr resolve a distância, mas gasta fôlego e obriga
       // a dosar as arrancadas em vez de disparar para sempre.
       const speed =
-        (f.trail < 0
-          ? tuning.patrol * (act ? 1.15 : 1)
-          : levels[k].speed * (act ? 1.04 : 0.92)) +
+        this.pace(f, prey, range) +
         (b.dashAt > 0 && t >= b.dashAt && t - b.dashAt < 1.5 ? 2.5 : 0) +
         pulse * (k === 5 ? 2.9 : 1.45) +
         (tracking && k === 2 && prey.running ? 1.18 : 0);
       const pace =
         (this.ui.hack > 0 ? 0.62 : 1) *
-        (stealth && (!tracking || range > 5) ? 0.92 : 1) *
+        (stealth && tracking && range > 5 ? 0.92 : 1) *
         (flank ? 0.665 + 0.019 * k : 1);
       // Dá espaço ao líder se os dois entrarem na mesma fila.
       const gapX = lead.root.position.x - p.x,
@@ -4259,7 +4565,6 @@ export class GameScene {
         here,
         vx,
         vz,
-        past: this.past,
       }),
       mine = !c || c.driving,
       preys = c && this.crewPreys(c, mine);
@@ -4281,6 +4586,16 @@ export class GameScene {
       if (moved < 0) return this.capture();
       const { tracking } = f,
         stealth = !prey.torch;
+      if (
+        tracking &&
+        !wasTracking &&
+        (this.ui.trace as HUD["trace"]) === "detected" &&
+        t - this.flaredAt > 14 &&
+        Math.hypot(p.x - this.pos.x, p.z - this.pos.z) < 22
+      ) {
+        this.flaredAt = t;
+        this.strips = this.reduceMotion ? 0.3 : 1;
+      }
       const x = p.x - this.pos.x,
         z = p.z - this.pos.z,
         dist = Math.hypot(x, z);
@@ -4300,7 +4615,7 @@ export class GameScene {
           ? 0.72 + 0.28 * Math.cos(4 * Math.PI * (f.gait.phase - 0.2))
           : 1);
       if (scrape > 0 && dist < dragDistance) {
-        dragLevel = scrape;
+        dragLevel = scrape * (f.brain.mood === "stalk" ? 0.3 : 1);
         dragDistance = dist;
         dragBlocked = occluded;
         dragPan =
@@ -4308,8 +4623,9 @@ export class GameScene {
           Math.max(0.01, dist);
       }
       // Voz: ruge ao descobrir a Kai, rosna na caça e grunhe patrulhando.
-      const slot = f === lead ? 0 : 1;
-      if (!silent && f.wait <= 0 && this.audio) {
+      const slot = f === lead ? 0 : 1,
+        creeping = f.brain.mood === "stalk";
+      if (!silent && !creeping && f.wait <= 0 && this.audio) {
         const side =
           (x * Math.cos(this.yaw) - z * Math.sin(this.yaw)) /
           Math.max(0.01, dist);
@@ -4352,7 +4668,8 @@ export class GameScene {
           : 0;
       if (f.wait <= 0 && dist < closest) {
         blocked = occluded;
-        closest = dist;
+        // De mansinho, o coração dela demora mais para avisar.
+        closest = creeping ? Math.min(14, dist * 1.7) : dist;
         pan =
           (x * Math.cos(this.yaw) - z * Math.sin(this.yaw)) /
           Math.max(0.01, dist);
@@ -4379,7 +4696,7 @@ export class GameScene {
       this.footfalls(
         f,
         dt,
-        dist,
+        creeping ? dist * 1.9 : dist,
         (x * Math.cos(this.yaw) - z * Math.sin(this.yaw)) /
           Math.max(0.01, dist),
         occluded,
@@ -4655,9 +4972,10 @@ export class GameScene {
           : Math.max(pressure, threatNear),
     );
     this.fog.density = u.torch ? 0.05 : 0.12;
-    // Névoa com um brilho mínimo: o fundo do corredor vira uma bruma escura e
-    // o Firewall aparece primeiro como silhueta contra ela, não some no preto.
-    this.fog.color.copy(this.neon).multiplyScalar(0.0026).add(this.haze);
+    // Um resto de brilho na névoa: de perto o Firewall ainda é uma silhueta
+    // contra ela; o fundo do corredor é breu.
+    this.fog.color.copy(this.neon).multiplyScalar(0.0007).add(this.haze);
+    this.dimEyes(t, u.torch && !cut, calm);
     this.scenery!.clock.value = calm ? t * 0.23 : t;
     this.scenery!.calm.value = calm ? 1 : 0;
     // Abertura e morte têm enquadramento próprio; o resto usa o do jogador.
@@ -4674,20 +4992,6 @@ export class GameScene {
     );
     this.scenery!.sway(t);
     if (!this.film) this.tickWatchers();
-    if (u.status === "play")
-      this.fieldMap.draw(
-        this.pos.x,
-        this.pos.z,
-        this.yaw,
-        this.coop?.marks(
-          this.pos.x,
-          this.pos.z,
-          Array.from(this.remaining, at),
-          this.hunters
-            .filter((f) => f.next >= 0)
-            .map((f) => f.root.position),
-        ),
-      );
     // A arquitetura oclusa a porta. As malhas individuais usam o frustum da câmera.
     this.access.animate(t, u.objective === "gate", threatNear, calm);
     if (this.entry.animate(t)) this.audio?.door();
@@ -4704,11 +5008,7 @@ export class GameScene {
       cos = Math.cos(this.yaw);
     const halfWidth = this.view.aspect * 0.91;
     const margin = 3.5 + halfWidth * (2.5 + 3 * Math.abs(Math.sin(this.pitch)));
-    const optics = senses[this.floor];
-    const opticalRange =
-      (u.torch ? optics.sight : optics.dark) * (u.act ? 1.18 : 1);
     for (const f of this.hunters) {
-      f.optics.mesh.visible = false;
       if (f.next < 0) continue;
       if (this.kill) {
         const { pose, stage } = this.kill;
@@ -4750,6 +5050,7 @@ export class GameScene {
             t >= f.brain.dashAt &&
             t - f.brain.dashAt < 1.5);
         f.state.calm = this.reduceMotion;
+        this.shine(f, t);
         f.animate(
           t + (f === this.hunters[0] ? 0 : 0.32),
           u.act,
@@ -4757,23 +5058,6 @@ export class GameScene {
           f.turn,
         );
         f.root.rotation.z = f.state.stunned && !f.rooted ? 0.46 : 0;
-        if (!f.state.stunned && !cut && d2 < 31 * 31) {
-          f.opticalOrigin(this.opticOrigin);
-          // Só um brilho curto no chão à frente dele; nada de feixe longo
-          // atravessando o corredor (o alcance real da visão não muda).
-          f.optics.aim(
-            this.opticOrigin,
-            p.x,
-            p.z,
-            f.root.rotation.y,
-            Math.min(opticalRange, 3.4),
-            Math.acos(optics.cone),
-            f.tracking,
-            t,
-            calm,
-            true,
-          );
-        }
       }
     }
 
@@ -4882,7 +5166,7 @@ export class GameScene {
     this.light.intensity = close
       ? // A um palmo do rosto a lanterna cheia estouraria: fica só um clarão.
         torchOptics.intensity * 0.1
-      : u.torch && !cut
+      : u.torch && !cut && (calm || t - this.flaredAt > 0.34)
         ? torchOptics.intensity *
           power *
           drowned *
@@ -4917,6 +5201,64 @@ export class GameScene {
       this.finishBadges(t);
     }
     this.drawFrame(this.view);
+  }
+  /**
+   * O escuro do andar: sem lanterna os olhos se acostumam aos poucos, e as
+   * faixas só acendem sozinhas em volta do apagão e nas batidas da fuga.
+   */
+  private dimEyes(t: number, torch: boolean, calm: boolean) {
+    const dt = T.MathUtils.clamp(t - this.litAt, 0, 0.1),
+      back = this.dusk?.back ? 0.5 * (1 - this.scenery!.gone.w) : 0,
+      beat = (t * 0.92) % 1,
+      alarm =
+        this.ui.act !== 2
+          ? 0
+          : calm
+            ? 0.35
+            : 1.7 * Math.exp(-5 * beat) +
+              (beat > 0.24 ? 0.9 * Math.exp(-6 * (beat - 0.24)) : 0);
+    this.litAt = t;
+    this.dusky = torch ? 0 : Math.min(1, this.dusky + dt / 5);
+    this.strips = Math.max(back, alarm, this.strips * Math.exp(-2.2 * dt));
+    this.scenery!.night.value = this.dusky * this.dusky * (3 - 2 * this.dusky);
+    this.scenery!.live.value = this.strips;
+  }
+  /**
+   * Os olhos dele só brilham com uma lanterna em cima: a minha ou a do amigo
+   * mais perto. O peito, os fios e o resto respondem à luz no tronco.
+   */
+  private shine(f: GameScene["hunters"][number], t: number) {
+    const { gleam } = f.state,
+      dt = T.MathUtils.clamp(t - f.shone, 0, 0.1);
+    f.shone = t;
+    if (this.film) {
+      gleam.eyes = gleam.body = 1;
+      return;
+    }
+    const at = this.gleamAt,
+      aim = this.gleamAim;
+    let eyes = 0,
+      body = 0;
+    const by = (from: T.Vector3 | T.Vector4, power: number) => {
+      f.opticalOrigin(at);
+      eyes = Math.max(eyes, power * hit(from, aim, at));
+      at.set(f.root.position.x, 1.15, f.root.position.z);
+      body = Math.max(body, power * hit(from, aim, at));
+    };
+    const { light } = this;
+    if (light.intensity > 0) {
+      aim.copy(light.target.position).sub(light.position).normalize();
+      by(light.position, Math.min(1.2, light.intensity / torchOptics.intensity));
+    }
+    const mate = this.coop?.mates.beam;
+    if (mate && mate.at.w > 0) {
+      aim.set(mate.to.x, mate.to.y, mate.to.z);
+      const p = f.root.position;
+      if (this.visible(p.x - mate.at.x, p.z - mate.at.z, 0.2, mate.at))
+        by(mate.at, (0.8 * mate.at.w * Math.PI) / torchOptics.intensity);
+    }
+    gleam.eyes = ember(gleam.eyes, eyes, dt);
+    gleam.body = ember(gleam.body, body, dt);
   }
   // A lanterna fica na mão de Kai, abaixo e à direita do olho, e segue a mira
   // com um pequeno atraso. Como a luz não sai mais do ponto de vista, as
@@ -4986,6 +5328,7 @@ export class GameScene {
       torch: u.torch && !cut ? power : 0,
       calm: this.reduceMotion,
       tall: this.canvas.height,
+      sight: this.coop?.is("cida") ? KEEN : 1,
       x: this.pos.x,
       z: this.pos.z,
     });

@@ -103,7 +103,7 @@
   padding: 0.7em 0 0;
   list-style: none;
 }
-/* Um crachá de plástico: a cor é a da pessoa, a mesma do nome e do mapa. */
+/* Um crachá de plástico: a cor é a da pessoa, a mesma do nome e dos avisos. */
 .badge-card {
   position: relative;
   display: grid;

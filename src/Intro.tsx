@@ -98,9 +98,6 @@ export default function Intro({
         <span>
           <Key>{keyName(prefs().keys.KeyC)}</Key> Andar em silêncio
         </span>
-        <span>
-          <Key>Tab</Key> Ver o mapa
-        </span>
       </p>
       <div className="skip-intro">
         Clique para avançar. Segure <Key>Espaço</Key> para pular.

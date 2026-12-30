@@ -11,7 +11,7 @@ export interface Hand {
   id: Member;
   name: string;
   job: string;
-  /** Cor da pessoa na sala, no nome sobre a cabeça e no mapa. */
+  /** Cor da pessoa na sala, no nome sobre a cabeça e nos avisos. */
   color: string;
   /** Altura dos olhos em pé, em metros: vale para o corpo e para a câmera. */
   eyes: number;
@@ -45,14 +45,14 @@ const people: Record<Member, Omit<Hand, "id">> = {
     job: "Zeladora",
     color: "#7db3e0",
     eyes: 1.6,
-    gift: "Vê no mapa os crachás que estão por perto.",
+    gift: "Enxerga a luzinha dos crachás do dobro da distância.",
   },
   teo: {
     name: "Téo",
     job: "Técnico de som",
     color: "#e3bb3e",
     eyes: 1.71,
-    gift: "Escuta onde o monstro está e marca no mapa.",
+    gift: "Escuta os passos do monstro de longe, até atrás das paredes.",
   },
   jade: {
     name: "Jade",

@@ -9,6 +9,7 @@ import { creature, cut as weigh } from "./creatures";
 import { HOUND_HEAD } from "./hound";
 import { carved, rush, statue } from "./quarry";
 import { wield } from "./wield";
+import { EYE, LED } from "./works";
 
 // Luz doentia presa em cada casco: brasa, âmbar queimado, bile, mofo...
 const tints = [
@@ -103,6 +104,9 @@ export function corruption(k: number, detail: Detail = 2) {
     air: 0,
     // 0–1: o poder do andar está para sair (a onda do Warden e do Arconte).
     omen: 0,
+    // Quanto da lanterna volta dos olhos e do resto do corpo. No corredor, sem
+    // luz em cima, fica zero; no menu e nas cenas eles têm luz própria (1).
+    gleam: { eyes: 0, body: 0 },
     // 0–1: envelope da voz tocando agora (rosnado/rugido abre a boca).
     voice: 0,
     // Para onde a cabeça aponta além da animação (encenação do menu).
@@ -467,7 +471,15 @@ export function corruption(k: number, detail: Detail = 2) {
     if (maul && !arms.length) seize(rig, maul.pose, maul.stage);
     beast.settle?.(now);
     if (beast.drag) state.scrape = gear ? Math.max(state.scrape, beast.drag()) : beast.drag();
-    update((i) => beast.glow(i, now));
+    const { eyes, body: skin } = state.gleam,
+      own = !state.corridor || !!maul;
+    update((i) =>
+      own
+        ? beast.glow(i, now)
+        : beast.glow(i, now) *
+          // O aviso da onda (Warden e Arconte) continua aceso por conta própria.
+          (i + 1 === EYE ? 1.35 * eyes : Math.max(skin, i + 1 < LED ? state.omen : 0)),
+    );
   }
   return {
     /** Qual Firewall: a pisada, o fôlego e a voz são dele. */

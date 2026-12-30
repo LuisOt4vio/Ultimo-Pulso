@@ -670,12 +670,6 @@ export default function Settings({
               />
               <dl className="settings-shortcuts">
                 <div>
-                  <dt>Ver o mapa</dt>
-                  <dd>
-                    Segure <Key>Tab</Key>
-                  </dd>
-                </div>
-                <div>
                   <dt>Pedir ajuda para achar o próximo crachá</dt>
                   <dd>
                     <Key>T</Key>

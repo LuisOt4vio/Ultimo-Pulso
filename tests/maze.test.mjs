@@ -2,7 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   N,
-  cells,
   levels,
   orbs,
   center,
@@ -19,7 +18,6 @@ import {
   reinforcement,
   records,
   spawnNode,
-  predict,
   clearance,
   lift,
   slide,
@@ -405,12 +403,6 @@ test("Caminho e previsão andam só por células abertas e vizinhas", () => {
       assert.equal(detour.at(-1), goal);
     }
     assert.deepEqual(path(start, goal), route, "buffers do BFS são reaproveitados");
-  }
-  loadFloor(0);
-  for (const i of cells.slice(0, 80)) {
-    const predicted = withRandom([0], () => predict(i, 0, 0));
-    assert.ok(open(predicted));
-    assert.ok(steps(i, predicted) <= 4);
   }
 });
 

@@ -650,7 +650,7 @@ async function renderProfiles() {
   save(previous);
   return results;
 }
-async function fieldMapAndGate() {
+async function distantGate() {
   const g = window.testGame;
   const m = await import(window.mazeURL);
   const url = performance
@@ -664,41 +664,18 @@ async function fieldMapAndGate() {
   g.ui.opening = false;
   const gate = g.access.gate;
   const sign = gate.getObjectByName("elevator-sign");
-  const map = document.querySelector(".field-map");
-  const trail = g.fieldMap.trail.getContext("2d");
-  const pixel = (id) =>
-    [id % m.N, Math.floor(id / m.N)].map(
-      (t) => 12 + (t + 0.5) * g.fieldMap.size,
-    );
-  const alpha = (id) => trail.getImageData(...pixel(id), 1, 1).data[3];
   const from = m.at(m.start);
   const dist = Math.hypot(gate.position.x - from.x, gate.position.z - from.z);
-  if (
-    dist <= 26 ||
-    !map.hidden ||
-    !alpha(m.start) ||
-    alpha(m.center) ||
-    alpha(m.start - m.N)
-  )
-    throw Error(
-      "O croqui deve começar fechado e registrar só o ponto inicial.",
-    );
+  if (dist <= 26) throw Error("O elevador não pode ficar perto da chegada.");
   for (const textures of ["low", "medium", "high"]) {
     settings.save({ textures, reach: textures });
     g.render();
     if (!gate.visible || sign.count !== 4 || g.guide.visible)
       throw Error("Elevador distante ou guia automático em " + textures);
   }
-  g.down(new KeyboardEvent("keydown", { code: "Tab" }));
-  g.render();
-  if (map.hidden || alpha(m.center))
-    throw Error("O croqui não deve revelar o elevador.");
-  g.up(new KeyboardEvent("keyup", { code: "Tab" }));
-  if (!map.hidden) throw Error("O croqui deve fechar ao soltar Tab.");
-  Object.assign(g.pos, m.at(m.start - m.N));
-  g.move(1 / 60);
-  if (!alpha(m.start - m.N) || alpha(m.center))
-    throw Error("O croqui deve registrar a célula visitada.");
+  const tab = new KeyboardEvent("keydown", { code: "Tab", cancelable: true });
+  g.down(tab);
+  if (!tab.defaultPrevented) throw Error("Tab não pode tirar o foco do jogo.");
   settings.save(previous);
 }
 async function rackCorners() {
@@ -978,8 +955,8 @@ const parts = {
       "OK alcance do teto por qualidade",
       profiles.map((p) => p.roof.toFixed(1)).join(" / "),
     );
-    await page.evaluate(fieldMapAndGate);
-    console.log("OK elevador distante e croqui em exploração");
+    await page.evaluate(distantGate);
+    console.log("OK elevador distante");
     await page.evaluate(rackCorners);
     console.log(
       "OK racks dos dois lados da quina, UV e WebGL nos sete andares e três qualidades",

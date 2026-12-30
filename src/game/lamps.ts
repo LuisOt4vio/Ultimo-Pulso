@@ -29,12 +29,12 @@ export const lampSize = N * lampTexels;
 export const lampReach = 11;
 export const lampHalf = 0.68;
 
-/** Poucas lâmpadas ainda funcionam, e menos a cada andar. */
+/** Quase nenhuma lâmpada ainda funciona, e menos a cada andar. */
 export function lampPlan(level: number, seed = 0): Lamp[] {
   const random = seeded(mixSeed(seed, level, 77));
   const quota = Math.min(
     maxLamps,
-    Math.round(cells.length / (17 + level * 1.5)),
+    Math.round(cells.length / (25 + level * 2.5)),
   );
   const pool = cells.filter((i) => i !== center && i !== start);
   for (let i = pool.length - 1; i > 0; i--) {

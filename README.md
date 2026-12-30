@@ -32,9 +32,22 @@ Em cada andar:
 3. **Digite o código** de quatro dígitos no painel ao lado do elevador.
 4. **Entre na cabine e desça.**
 
-O jogo não pausa enquanto você resolve uma task. Errar faz barulho, e barulho atrai o Firewall. No último andar, terminar o último painel inicia uma contagem de 30 segundos para escapar.
+O jogo não pausa enquanto você resolve uma task. Errar faz barulho, e barulho atrai o Firewall. Arrancar um crachá também faz; segure a tecla de andar em silêncio para tirá-lo sem ninguém ouvir. No último andar, terminar o último painel inicia uma contagem de 30 segundos para escapar.
 
 O mapa muda a cada campanha nova: passagens, portas lacradas, lâmpadas e objetos são sorteados. Se você morrer ou continuar depois, a planta daquela campanha continua a mesma.
+
+### No escuro
+
+A lanterna é quase a única luz. As faixas coloridas dos corredores e os olhos dos Firewalls não têm luz própria: só brilham quando o facho bate neles. Com ela apagada, a vista leva uns cinco segundos para se acostumar, e só então dá para adivinhar o contorno das paredes. Se a sua tela for escura demais, suba o brilho nos Ajustes.
+
+Os Firewalls também pensam:
+
+- **Rondam o andar inteiro**, sem repetir caminho, e se afastam um pouco depois de cada caçada.
+- **Desconfiam.** Um barulho longe, a sua luz numa parede ou o facho nas costas fazem ele ir olhar.
+- **Espreitam.** Às vezes ele vem atrás de você sem correr e para quando a luz o acha. Encarar, correr ou deixar chegar perto o faz atacar.
+- **Rugem antes de correr.** É a sua chance de abrir distância.
+- **Perdem você de vista.** Dobre a esquina e ele corre até onde o viu sumir, depois vasculha as saídas mais prováveis. Do terceiro andar em diante, corta caminho e às vezes finge que foi embora.
+- **Cansam.** Em caçada longa ele perde velocidade e acaba desistindo. Na fuga final, não desiste.
 
 ### Andares
 
@@ -93,8 +106,8 @@ Um modo à parte da história, para 2 a 4 pessoas. O mapa é sorteado a cada des
 | Bento | Eletricista | Erra num painel sem fazer barulho |
 | Duda | Socorrista | Levanta quem caiu na metade do tempo |
 | Nino | Entregador | Corre muito mais antes de cansar |
-| Cida | Zeladora | Vê no mapa os crachás por perto |
-| Téo | Técnico de som | Marca no mapa onde o Firewall está |
+| Cida | Zeladora | Enxerga a luzinha dos crachás do dobro da distância |
+| Téo | Técnico de som | Escuta os passos do Firewall de longe, até atrás das paredes |
 | Jade | Grafiteira | Corre fazendo só o barulho de quem anda |
 
 A tecla G chama a turma: todos veem onde você está, e o Firewall também escuta. Quem fecha a aba ou perde a internet não derruba a partida: outra pessoa assume a sala.
@@ -125,7 +138,6 @@ A página do Claude (`npm run build:claude`) é outro caminho, mais fechado: lá
 | R | Compartilhar a gravação no quarto andar, segurando, ou recomeçar após a morte |
 | T | Pedir direção |
 | G | No multiplayer, chamar a turma |
-| Tab | Abrir o mapa do andar, segurando |
 | Espaço | Avançar uma fala ou, segurando, pular a abertura |
 | Esc ou P | Pausar; Esc também fecha os painéis |
 | M | Silenciar |
@@ -190,6 +202,8 @@ Por onde começar em `src/game`:
 
 - `GameScene.ts`: o laço do jogo e as regras da partida.
 - `maze.ts` e `variation.ts`: a planta dos andares e a variação de cada campanha.
+- `stalker.ts` e `perception.ts`: a cabeça dos Firewalls. O primeiro decide para onde ir (ronda, busca, atalho, finta); o segundo guarda o que cada um sente e lembra.
+- `gleam.ts`: quanto da lanterna volta nos olhos e no corpo de cada Firewall. As faixas dos corredores fazem o mesmo em `visuals.ts`.
 - `taskRun.ts`: quais tasks cada andar tem; `benchArt.ts` desenha as bancadas e `taskSites.ts` escolhe onde os painéis ficam.
 - `haunts.ts` e `haunting.ts`: as assombrações dos corredores e o susto grande; `ghoulBody.ts` são os corpos.
 - `unease.ts`: o medo sem inimigo. Decide quando vêm os passos, os vultos, o silêncio, o apagão e os eventos raros, e onde ficam as câmeras (`cctv.ts`) e os monitores (`screens.ts`).

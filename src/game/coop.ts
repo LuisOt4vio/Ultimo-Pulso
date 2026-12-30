@@ -69,8 +69,6 @@ export interface Prey {
   /** Para onde a pessoa vai. */
   vx: number;
   vz: number;
-  /** As últimas casas por onde passou. */
-  past: number[];
   /** Falso para quem caiu, está na cabine ou saiu da tela. */
   fair: boolean;
 }
@@ -90,7 +88,6 @@ const CALL_SHOWN = 7;
 const SIGN_NEAR = 2.4;
 export const CALL_WAIT = 9;
 const FOES = 2;
-const BADGE_RANGE = 24;
 
 interface Track {
   glide: Glide;
@@ -105,15 +102,6 @@ interface Track {
   pose: MatePose;
   prey: Prey;
   here: number;
-}
-/** Um ponto no mapa de papel. */
-export interface Mark {
-  x: number;
-  z: number;
-  color: string;
-  label: string;
-  /** Amigo em pé, amigo caído, crachá ou monstro. */
-  shape: "dot" | "cross" | "card" | "eye";
 }
 /** O que mudou na sala desde o último quadro, para o jogo reagir. */
 export interface News {
@@ -334,7 +322,6 @@ export class Coop {
           here: -1,
           vx: 0,
           vz: 0,
-          past: [],
           fair: false,
         },
       };
@@ -369,10 +356,6 @@ export class Coop {
       raising: !!w.raising,
     });
     const cell = cellOf(x, z);
-    if (cell !== prey.here) {
-      prey.past.push(cell);
-      if (prey.past.length > 4) prey.past.shift();
-    }
     // O rumo sai do que ele andou de verdade; parado, vale para onde olha.
     const dx = x - prey.x,
       dz = z - prey.z,
@@ -606,32 +589,6 @@ export class Coop {
     const p = up[(i + step + up.length) % up.length];
     this.watch = p.id;
     return p;
-  }
-
-  /** Os pontos do mapa: a turma toda, e o que a minha personagem percebe. */
-  marks(
-    x: number,
-    z: number,
-    badges: Iterable<{ x: number; z: number }>,
-    foes: Iterable<{ x: number; z: number }>,
-  ): Mark[] {
-    const list: Mark[] = this.poses()
-      .filter((p) => p.life !== "out")
-      .map((p) => ({
-        x: p.x,
-        z: p.z,
-        color: crew[p.face].color,
-        label: p.nick,
-        shape: p.life === "up" ? "dot" : "cross",
-      }));
-    if (this.is("cida"))
-      for (const b of badges)
-        if (Math.hypot(b.x - x, b.z - z) < BADGE_RANGE)
-          list.push({ ...b, color: "#1c2233", label: "", shape: "card" });
-    if (this.is("teo"))
-      for (const f of foes)
-        list.push({ ...f, color: "#b3201a", label: "", shape: "eye" });
-    return list;
   }
 
   /** Refaz o que a tela mostra, se mudou. */
