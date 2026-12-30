@@ -12,7 +12,7 @@ const vite = await createServer({
   appType: "custom",
 });
 after(() => vite.close());
-const { open } = await vite.ssrLoadModule("/src/game/troupe.ts");
+const { open, fromText } = await vite.ssrLoadModule("/src/game/troupe.ts");
 
 const whole = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
 
@@ -21,4 +21,6 @@ test("O personagem abre igual, venha o arquivo compactado ou já aberto", async 
     plain = gunzipSync(zipped);
   assert.ok(plain.equals(await open(whole(zipped))), "compactado");
   assert.ok(plain.equals(await open(whole(plain))), "já aberto");
+  const text = JSON.stringify(zipped.toString("base64"));
+  assert.ok(plain.equals(await open(fromText(text))), "como texto");
 });

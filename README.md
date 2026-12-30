@@ -80,7 +80,7 @@ A confiança sobe ao recuperar memórias, resgatar o Sinal 041 e compartilhar a 
 
 Um modo à parte da história, para 2 a 4 pessoas. O mapa é sorteado a cada descida e é o mesmo para todos.
 
-1. Em **Multiplayer**, escreva seu nome e crie uma sala. Ela tem um código de quatro letras; os amigos digitam o código ou entram pela lista de salas abertas.
+1. Em **Multiplayer**, escreva seu nome, crie uma sala e clique em **Copiar convite**. Quem abre o link já chega na sua sala; também dá para digitar o código de quatro letras.
 2. Cada um escolhe um personagem. Quem criou a sala escolhe o andar de partida e começa.
 3. Os crachás e os painéis valem para o grupo: dividam o andar. O código do elevador só sai com tudo pronto, e a cabine espera todo mundo que está em pé.
 4. Quem o Firewall pega cai no chão e tem 60 segundos, menos a cada nova queda no mesmo andar. Um amigo levanta segurando E. Se ninguém vier, a pessoa assiste pelos olhos dos outros e volta no andar seguinte.
@@ -97,7 +97,17 @@ Um modo à parte da história, para 2 a 4 pessoas. O mapa é sorteado a cada des
 
 A tecla G chama a turma: todos veem onde você está, e o Firewall também escuta. Quem fecha a aba ou perde a internet não derruba a partida: outra pessoa assume a sala.
 
-**O que falta:** a sala usa a ligação entre pessoas das páginas publicadas no Claude. Rodando em `npm run dev`, ela junta só as abas do mesmo navegador, o que serve para testar. Ainda não há página pública nem conversa por voz.
+Ninguém precisa de conta, mas o jogo tem que estar num endereço com o servidor das salas (veja [Pôr no ar](#pôr-no-ar)). Rodando em `npm run dev`, a sala junta só as abas do mesmo navegador, o que serve para testar. Ainda não há conversa por voz.
+
+### Pôr no ar
+
+[![Publicar no Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/LuisOt4vio/Ultimo-Pulso)
+
+O arquivo `render.yaml` já diz ao [Render](https://render.com) como montar e ligar o jogo no plano gratuito. Bastam uma conta e o botão acima. Vale para qualquer hospedagem com Node.js 24 ou mais recente e WebSocket: `npm ci && npm run build` monta, `npm start` liga, e a porta vem da variável `PORT`.
+
+No plano gratuito do Render, o servidor dorme depois de 15 minutos sem ninguém e leva cerca de um minuto para acordar. O tráfego incluído é de 5 GB por mês: a primeira visita de cada pessoa gasta uns 7 MB, e a partida em si, muito pouco.
+
+A página do Claude (`npm run build:claude`) é outro caminho, mais fechado: lá, só entra nas salas quem o dono convidou pelo e-mail e está na própria conta do Claude. Quem abre pelo link público joga sozinho.
 
 ## Controles
 
@@ -139,6 +149,8 @@ As teclas de andar, correr, andar em silêncio, lanterna, usar e pausa podem ser
 | --- | --- |
 | `npm run dev` | Servidor local na porta 5178 |
 | `npm run build` | Verifica os tipos e gera a versão final em `dist` |
+| `npm start` | Liga o jogo pronto e as salas do multiplayer na porta 10000 (rode `npm run build` antes) |
+| `npm run build:claude` | Gera, em `dist/claude`, a versão da página do Claude |
 | `npm run preview` | Abre a versão gerada em `dist` |
 | `npm test` | Testes de lógica: mapa, tasks, finais, saves, áudio e movimento dos Firewalls |
 | `npm run typecheck` | Verificação do TypeScript |
@@ -164,6 +176,7 @@ npm.cmd run test:crew
 src/            Telas e painéis em React
 src/game/       Cena 3D, Firewalls, mapa, tasks, áudio e história
 src/net/        Multiplayer: sala, resumo de cada jogador e ligação
+server/         O servidor: entrega o jogo e repassa os resumos em cada sala
 public/         Imagens, texturas e sons
 tests/          Testes de lógica e de campanha
 tools/elenco/   Escultura dos personagens humanos (gera public/cast)
@@ -177,7 +190,7 @@ Por onde começar em `src/game`:
 - `taskRun.ts`: quais tasks cada andar tem; `benchArt.ts` desenha as bancadas e `taskSites.ts` escolhe onde os painéis ficam.
 - `haunts.ts` e `haunting.ts`: as assombrações dos corredores e o susto grande; `ghoulBody.ts` são os corpos.
 - `torches.ts`, `prowl.ts` e `menuScore.ts`: o menu (as lanternas, o que o Firewall faz e a trilha); as telas estão em `src/MainMenu.tsx`.
-- `coop.ts`, `mates.ts` e `crew.ts`: as regras em grupo, os amigos na tela e os seis personagens. Em `src/net`, `link.ts` liga as pessoas, `packet.ts` é o resumo que cada uma manda, `session.ts` cuida da sala e `party.ts` das decisões, que todos os computadores calculam igual, sem servidor.
+- `coop.ts`, `mates.ts` e `crew.ts`: as regras em grupo, os amigos na tela e os seis personagens. Em `src/net`, `link.ts` liga as pessoas (`web.ts` pelo servidor do jogo), `packet.ts` é o resumo que cada uma manda, `session.ts` cuida da sala e `party.ts` das decisões, que todos os computadores calculam igual: o servidor só repassa.
 - `story.ts`: diálogos, memórias e a escolha do final.
 - `recall.ts` e `recallSets.ts`: roteiro e encenação das memórias; `cabinSet.ts` é a cabine do elevador.
 - `clips.ts` e `screening.ts`: a lista e o projetor da sala de cenas; a tela está em `src/SceneRoom.tsx`.
@@ -196,7 +209,6 @@ Por onde começar em `src/game`:
 
 ## Próximos passos
 
-- Publicar o multiplayer numa página que os amigos possam abrir.
 - Conversa por voz de proximidade: quem está longe se ouve baixo.
 
 ## Créditos

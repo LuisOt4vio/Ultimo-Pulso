@@ -8,7 +8,7 @@ import Rehearsal from "./Rehearsal";
 import MainMenu, { Logo } from "./MainMenu";
 import StopScreen from "./StopScreen";
 import Squad, { Aside, Interlude } from "./Squad";
-import { room } from "./room";
+import { invited, room } from "./room";
 import Final from "./Final";
 import { firstSession, readSession, saveSession } from "./game/story";
 import { sectors } from "./game/maze";
@@ -34,8 +34,8 @@ export default function App() {
     [n, setN] = useState(readSession),
     [ready, setReady] = useState(false),
     [error, fail] = useState(false);
-  // Quem sai de uma partida em grupo volta para a tela da sala.
-  const crewed = useRef(false);
+  // Quem abre um convite, ou sai de uma partida em grupo, cai na tela da sala.
+  const crewed = useRef(!!invited);
   useEffect(() => {
     let cancelled = false;
     let scene: GameScene | null = null;

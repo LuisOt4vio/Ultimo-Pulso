@@ -1,12 +1,13 @@
 import type { Packet } from "./packet.ts";
+import { wake, webLink } from "./web.ts";
 
 /**
- * O fio entre os jogadores. Dentro do Claude é o recurso `room` da página; fora
- * dele (npm run dev, ou outro endereço) as abas do mesmo navegador se falam, o
- * que basta para testar. Os dois só entregam o último resumo de cada um.
+ * O fio entre os jogadores. No site é o servidor do jogo (web.ts); dentro do
+ * Claude, o recurso `room` da página; em `npm run dev`, as abas do mesmo
+ * navegador, o que basta para testar. Todos entregam só o último resumo de cada um.
  */
 export interface Link {
-  readonly kind: "claude" | "tabs";
+  readonly kind: "web" | "claude" | "tabs";
   /** Meu resumo inteiro; o último vale. */
   send(packet: Packet): void;
   /** O último resumo de cada outra pessoa. O mesmo objeto enquanto não muda. */
@@ -15,11 +16,13 @@ export interface Link {
   onChange(fn: () => void): void;
   /** Falso no meio de uma queda, que volta sozinha. Sem isto, nunca cai. */
   live?(): boolean;
-  /** Caiu de vez: não volta sozinha. */
-  onLost(fn: () => void): void;
+  /** Caiu de vez: não volta sozinha. Se já tinha caído, avisa na hora. */
+  onLost(fn: (why: Loss) => void): void;
   leave(): void;
 }
 export type Failure = "offline" | "closed";
+/** "closed": o Claude não liga esta pessoa às salas, e tentar de novo não muda. */
+export type Loss = "lost" | "closed";
 /** Uma sala e, à parte, o corredor onde as salas abertas se anunciam. */
 export type Dial = (room: string) => Promise<Link>;
 
@@ -31,7 +34,7 @@ interface Peer {
 interface Channel {
   presence(patch: Record<string, unknown>): Promise<void>;
   peers(): readonly Peer[];
-  onPeers(fn: () => void, fail?: () => void): () => void;
+  onPeers(fn: () => void, fail?: (e: unknown) => void): () => void;
   connected?(): boolean;
   leave?(): Promise<void>;
 }
@@ -49,21 +52,28 @@ const patience = <V>(work: Promise<V>, ms: number) =>
     new Promise<never>((_, no) => setTimeout(() => no(new Error("late")), ms)),
   ]);
 
+const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? "";
+/** Quem abre a página por link público ouve isto, mesmo com conta no Claude. */
+const refused = (e: unknown) =>
+  /^(not_granted|revoked|capability_(disabled|removed))$/.test(codeOf(e));
+
 let lobby: Promise<Lobby | null> | undefined;
 const lounge = () =>
   (lobby ??= (host()!.use("room") as Promise<Lobby | null>).catch(() => null));
 
 function over(channel: Channel, tag = ""): Link {
   const seen: (() => void)[] = [],
-    lost: (() => void)[] = [];
+    lost: ((why: Loss) => void)[] = [];
   let open = true,
+    gone: Loss | undefined,
     sent: string[] = [];
   const stop = channel.onPeers(
     () => seen.forEach((fn) => fn()),
-    () => {
+    (e) => {
       if (!open) return;
       open = false;
-      lost.forEach((fn) => fn());
+      const why = (gone = refused(e) ? "closed" : "lost");
+      lost.forEach((fn) => fn(why));
     },
   );
   return {
@@ -86,8 +96,12 @@ function over(channel: Channel, tag = ""): Link {
         .map((p) => p.presence),
     onChange: (fn) => void seen.push(fn),
     live: () => channel.connected?.() ?? true,
-    onLost: (fn) => void lost.push(fn),
+    onLost(fn) {
+      lost.push(fn);
+      if (gone) fn(gone);
+    },
     leave() {
+      lost.length = 0;
       if (!open) return;
       open = false;
       stop();
@@ -99,15 +113,22 @@ function over(channel: Channel, tag = ""): Link {
     },
   };
 }
+const TRIES = 3;
 const claudeLink: Dial = async (room) => {
   const all = await patience(lounge(), 20000).catch(() => null);
   if (!all) throw new Error("closed");
   if (room === HALL) return over(all);
-  try {
-    return over(await patience(all.join("pulso-" + room.toLowerCase()), 12000));
-  } catch {
-    // Sem salas com nome, todos ficam no saguão e o código separa os grupos.
-    return over(all, room);
+  for (let left = TRIES; ; ) {
+    try {
+      return over(await patience(all.join("pulso-" + room.toLowerCase()), 12000));
+    } catch (e) {
+      if (refused(e)) throw new Error("closed", { cause: e });
+      // Sem salas com nome, todos ficam no saguão e o código separa os grupos.
+      if (codeOf(e) === "not_permitted") return over(all, room);
+      // Um tropeço só meu: no saguão eu não acharia quem já está na sala.
+      if (!codeOf(e) || !--left) throw new Error("offline", { cause: e });
+      await new Promise((r) => setTimeout(r, 500));
+    }
   }
 };
 
@@ -165,4 +186,14 @@ export const tabsLink: Dial = async (room) => {
   };
 };
 
-export const dial: Dial = (room) => (host() ? claudeLink : tabsLink)(room);
+/** Na página do Claude, uma sala só de abas pareceria aberta e estaria vazia. */
+const nowhere: Dial = () => Promise.reject(new Error("closed"));
+const site: Dial = (room) => (room === HALL ? wake() : webLink(room));
+export const dial: Dial = (room) =>
+  (host()
+    ? claudeLink
+    : import.meta.env?.MODE === "claude"
+      ? nowhere
+      : import.meta.env?.PROD || import.meta.env?.VITE_SALAS
+        ? site
+        : tabsLink)(room);

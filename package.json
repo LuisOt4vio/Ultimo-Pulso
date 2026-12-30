@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5178 --strictPort",
     "build": "tsc --noEmit && vite build",
+    "build:claude": "tsc --noEmit && vite build --mode claude && node tools/pagina.mjs",
+    "start": "node server/index.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

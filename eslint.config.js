@@ -32,7 +32,7 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
-    files: ["tests/**/*.mjs"],
+    files: ["tests/**/*.mjs", "server/**/*.mjs"],
     languageOptions: { globals: globals.node },
   },
   {

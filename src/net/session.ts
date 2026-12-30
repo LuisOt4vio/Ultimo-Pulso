@@ -241,6 +241,12 @@ export class Session {
       if (this.hall) return hall.leave();
       this.hall = hall;
       hall.onChange(() => this.show());
+      hall.onLost((why) => {
+        if (this.hall !== hall) return;
+        this.closeHall();
+        if (this.phase === "off" && !this.trouble) this.quit(why);
+      });
+      if (!this.hall) return;
       this.wind();
       this.show();
     } catch (e) {
@@ -297,7 +303,10 @@ export class Session {
     if (request !== this.request) return link.leave();
     this.link = link;
     link.onChange(() => this.hear());
-    link.onLost(() => this.link === link && this.quit("lost"));
+    link.onLost((why) => {
+      if (this.link === link) this.quit(why);
+    });
+    if (this.link !== link) return;
     this.seekFrom = this.clock();
     if (!guest) this.phase = "in";
     void this.browse(true);

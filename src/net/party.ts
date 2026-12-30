@@ -125,6 +125,17 @@ export const cleanCode = (raw: string) =>
     .slice(0, CODE);
 export const validCode = (code: string) =>
   code.length === CODE && [...code].every((c) => LETTERS.includes(c));
+/** O convite é o endereço do jogo com o código da sala: `/?sala=KBTX`. */
+export function inviteTo(code: string, address: string) {
+  const url = new URL(address);
+  url.search = "?sala=" + code;
+  url.hash = "";
+  return url.href;
+}
+export function invitedTo(search: string) {
+  const code = cleanCode(new URLSearchParams(search).get("sala") ?? "");
+  return validCode(code) ? code : "";
+}
 export const playerId = (rand: () => number = Math.random) =>
   Array.from({ length: 6 }, () =>
     Math.floor(rand() * 36).toString(36),

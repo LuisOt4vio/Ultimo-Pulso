@@ -3,7 +3,9 @@
 //   node tests/crew.cjs [parte...]     partes: descida, queda, saida
 //
 // NP_URL    endereço do servidor (padrão: o do npm run dev)
-// NP_LINK   "claude" troca as abas pela sala de mentira que imita a do Claude
+// NP_LINK   "claude" troca as abas pela sala de mentira que imita a do Claude;
+//           "web" usa o servidor das salas: abra `npm start` e, em outra janela,
+//           `npm run dev` com VITE_SALAS=http://127.0.0.1:10000
 // NP_SHOTS  pasta onde guardar uma foto de cada momento
 const { chromium } = require("playwright");
 const assert = require("node:assert/strict");
@@ -398,8 +400,8 @@ async function gather({ people, shoot }) {
   assert.match(code, /^[A-Z]{4}$/);
   await shoot("porta");
   for (const [i, p] of guests.entries())
-    if (i === 1)
-      // Um deles entra pela lista, sem digitar nada.
+    if (i === 1 && process.env.NP_LINK !== "web")
+      // Um deles entra pela lista, sem digitar nada. O site não tem lista.
       await p.getByRole("button", { name: /Sala de Ana/ }).click();
     else {
       await p.getByLabel("Código da sala").fill(code.toLowerCase());

@@ -6,10 +6,10 @@ import {
   type FormEvent,
 } from "react";
 import { Key } from "./Marks";
-import { room, useRoom } from "./room";
+import { invited, room, useRoom } from "./room";
 import { crew, portrait, tips } from "./game/crew";
 import { levels, sectors } from "./game/maze";
-import { CODE, cleanCode } from "./net/party";
+import { CODE, cleanCode, inviteTo } from "./net/party";
 import { NICK, SEATS } from "./net/packet";
 import type { RoomView, Trouble } from "./net/session";
 
@@ -17,7 +17,7 @@ const troubles: Record<Exclude<Trouble, "">, string> = {
   offline:
     "Não deu para ligar as salas agora. Veja sua internet e tente de novo.",
   closed:
-    "Esta página não pode abrir salas aqui. Entre na sua conta do Claude e abra de novo pelo convite.",
+    "O Claude só liga às salas quem foi convidado para esta página. Pelo link público dá para jogar sozinho. Peça um convite no seu e-mail e entre na sua conta do Claude.",
   empty: "Não achei ninguém nessa sala. Confira as quatro letras.",
   full: "Essa sala já tem quatro pessoas.",
   lost: "A ligação com a sala caiu.",
@@ -51,10 +51,25 @@ function Nick() {
   );
 }
 
+/** Verdadeiro quando a espera já passou do normal. */
+function useLate(waiting: boolean) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setLate(true), 4000);
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
+  }, [waiting]);
+  return late;
+}
+
 /** Antes da sala: dizer o nome, criar uma ou entrar em outra. */
 function Door({ view, back }: { view: RoomView; back: () => void }) {
-  const [code, setCode] = useState("");
-  const joining = view.phase === "joining";
+  const [code, setCode] = useState(invited);
+  const joining = view.phase === "joining",
+    late = useLate(joining);
   useEffect(() => {
     void room.browse(true);
     return () => void room.browse(false);
@@ -74,6 +89,8 @@ function Door({ view, back }: { view: RoomView; back: () => void }) {
       {joining ? (
         <p role="status">
           Procurando a sala <b>{view.code}</b>…
+          {late &&
+            " Quando ninguém joga há um tempo, o servidor leva até um minuto para acordar."}
         </p>
       ) : (
         view.trouble && (
@@ -83,6 +100,11 @@ function Door({ view, back }: { view: RoomView; back: () => void }) {
         )
       )}
       <div className="choices">
+        {!joining && invited && (
+          <button onClick={() => void room.join(invited)}>
+            Entrar na sala {invited}
+          </button>
+        )}
         {!joining && (
           <button onClick={() => void room.host()}>Criar sala</button>
         )}
@@ -128,21 +150,35 @@ function Door({ view, back }: { view: RoomView; back: () => void }) {
   );
 }
 
-function RoomCode({ code }: { code: string }) {
+/** Copia um texto e diz, por um instante, que copiou. */
+function useCopy(text: string) {
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
-      await navigator.clipboard.writeText(code);
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } catch {
       // Sem permissão para copiar: as letras estão grandes na tela.
     }
   }
+  return { copied, copy: () => void copy() };
+}
+function RoomCode({ code }: { code: string }) {
+  const { copied, copy } = useCopy(code);
   return (
-    <button className="room-code" onClick={() => void copy()}>
+    <button className="room-code" onClick={copy}>
       <span>{copied ? "Copiado" : "Código da sala"}</span>
       <b aria-label={[...code].join(" ")}>{code}</b>
+    </button>
+  );
+}
+/** No site, o convite é o próprio endereço, já com a sala. */
+function CopyInvite({ code }: { code: string }) {
+  const { copied, copy } = useCopy(inviteTo(code, location.href));
+  return (
+    <button className="crew-invite" onClick={copy}>
+      {copied ? "Convite copiado" : "Copiar convite"}
     </button>
   );
 }
@@ -159,12 +195,18 @@ function Board({ view }: { view: RoomView }) {
         <RoomCode code={view.code} />
         <p>
           {view.seats.length === 1
-            ? "Passe as quatro letras para os amigos. Se quiser, desça sem esperar ninguém."
+            ? (view.kind === "web"
+                ? "Mande o convite para os amigos: quem abre o link já chega nesta sala."
+                : "Passe as quatro letras para os amigos.") +
+              " Se quiser, desça sem esperar ninguém."
             : `${view.seats.length} de ${SEATS} na sala.`}
+          {view.kind === "claude" &&
+            view.seats.length === 1 &&
+            " Só entra quem foi convidado pelo e-mail; o link público não basta."}
           {view.kind === "tabs" &&
             " Fora do Claude, a sala junta só as abas deste navegador."}
         </p>
-        <Invite />
+        {view.kind === "web" ? <CopyInvite code={view.code} /> : <Invite />}
       </header>
 
       <ul className="rack" aria-label="Escolha quem você vai ser">

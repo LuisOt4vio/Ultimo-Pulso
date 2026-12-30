@@ -6,9 +6,11 @@ import { elbow, ELBOW } from "../src/net/glide.ts";
 import { at, cell, center, jostle, lift, slide } from "../src/game/maze.ts";
 import { seeded } from "../src/game/variation.ts";
 
+let nets = 0;
 /** Uma sala do Claude em miniatura, com as regras do contrato que importam. */
-function claude({ rooms = true } = {}) {
-  const channels = new Map();
+function claude({ rooms = true, stumble = {} } = {}) {
+  const channels = new Map(),
+    net = ++nets;
   const channel = (name, peer, named) => {
     if (!channels.has(name)) channels.set(name, new Map());
     const all = channels.get(name),
@@ -55,11 +57,13 @@ function claude({ rooms = true } = {}) {
       lobby.join = async (name) => {
         assert.match(name, /^[a-z0-9][a-z0-9_.-]{0,47}$/);
         if (!rooms) throw Object.assign(new Error("não"), { code: "not_permitted" });
+        if (stumble[peer]-- > 0)
+          throw Object.assign(new Error("de novo"), { code: "upstream_error" });
         return channel(name, peer, true);
       };
       globalThis.claude = { use: async (n) => (n === "room" ? lobby : null) };
       // Cada pessoa é uma página: o módulo guarda o saguão dela.
-      const { dial } = await import("../src/net/link.ts?" + peer);
+      const { dial } = await import(`../src/net/link.ts?${peer}${net}`);
       // A primeira ligação é a que escolhe de quem é a página.
       await dial(HALL);
       return dial;
@@ -107,6 +111,53 @@ test("Quem o Claude não deixa entrar fica sabendo", async () => {
   globalThis.claude = { use: async () => null };
   const { dial } = await import("../src/net/link.ts?fora");
   await assert.rejects(dial("KBTX"), /closed/);
+});
+
+/** O Claude entrega a sala, mas recusa tudo: é o caso de quem vem por link público. */
+const refusing = () => {
+  const no = () => Object.assign(new Error("não"), { code: "not_granted" });
+  return {
+    connected: () => false,
+    peers: () => [],
+    presence: () => Promise.reject(no()),
+    join: () => Promise.reject(no()),
+    onPeers(_, fail) {
+      queueMicrotask(() => fail(no()));
+      return () => {};
+    },
+  };
+};
+
+test("Quem vem por link público sabe na hora que não pode entrar", async () => {
+  const lobby = refusing();
+  globalThis.claude = { use: async () => lobby };
+  const { dial } = await import("../src/net/link.ts?publico"),
+    s = new Session(dial, () => 0);
+  open.add(s);
+  await assert.rejects(dial("KBTX"), /closed/);
+  // Só de abrir a tela, sem criar sala nenhuma.
+  await s.browse(true);
+  await new Promise((r) => setTimeout(r, 5));
+  assert.equal(s.view().trouble, "closed");
+  await s.host();
+  assert.equal(s.view().phase, "off", "não abre sala de mentira");
+  assert.equal(s.view().trouble, "closed");
+});
+
+test("Um tropeço ao entrar não separa os amigos", async () => {
+  const net = claude({ stumble: { beto: 2 } }),
+    ana = await net.as("ana"),
+    beto = await net.as("beto");
+  const a = await ana("KBTX"),
+    b = await beto("KBTX");
+  a.send({ v: 1, i: "aaaaaa" });
+  assert.deepEqual(b.others(), [{ v: 1, i: "aaaaaa" }]);
+});
+
+test("Se a sala não atende de jeito nenhum, o jogo diz isso", async () => {
+  const net = claude({ stumble: { ana: 99 } }),
+    ana = await net.as("ana");
+  await assert.rejects(ana("KBTX"), /offline/);
 });
 
 /** Duas pessoas numa rede que pode cair só para uma delas. */

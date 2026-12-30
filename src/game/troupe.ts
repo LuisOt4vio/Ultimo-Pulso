@@ -487,12 +487,22 @@ export async function open(file: ArrayBuffer): Promise<Uint8Array> {
   return new Uint8Array(await new Response(flow).arrayBuffer());
 }
 
+/** Na página do Claude os corpos viajam como texto (ver tools/pagina.mjs). */
+const asText = import.meta.env?.MODE === "claude";
+export function fromText(json: string): ArrayBuffer {
+  const text = atob(JSON.parse(json)),
+    bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  return bytes.buffer;
+}
 /** Troca a busca pela rede (os testes leem do disco). */
 export const source = {
   read: async (piece: Piece): Promise<ArrayBuffer> => {
-    const reply = await fetch(served(`cast/${piece}.bin`));
+    const reply = await fetch(
+      served(`cast/${piece}.${asText ? "json" : "bin"}`),
+    );
     if (!reply.ok) throw new Error(`${piece}: ${reply.status}`);
-    return reply.arrayBuffer();
+    return asText ? fromText(await reply.text()) : reply.arrayBuffer();
   },
 };
 function order(piece: Piece): Item {

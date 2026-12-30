@@ -1,0 +1,12 @@
+# O site do jogo no Render: https://render.com/docs/blueprint-spec
+# Um serviço só entrega o jogo e as salas do multiplayer (server/).
+services:
+  - type: web
+    name: ultimo-pulso
+    runtime: node
+    plan: free
+    # Das regiões do Render, a mais perto do Brasil.
+    region: virginia
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /saude

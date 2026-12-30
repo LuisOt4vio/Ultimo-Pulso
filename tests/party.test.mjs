@@ -5,6 +5,8 @@ import {
   cast,
   chair,
   cleanCode,
+  invitedTo,
+  inviteTo,
   driver,
   follow,
   gather,
@@ -246,6 +248,10 @@ test("Levantar vale só para a queda em que a pessoa está", () => {
 test("Código de quatro letras que não se confundem", () => {
   for (let i = 0; i < 200; i++) assert.ok(validCode(roomCode()));
   assert.equal(cleanCode(" kb-Tx 9 z"), "KBTX");
+  const link = inviteTo("KBTX", "https://jogo.exemplo/?sala=ZZZZ&x=1#a");
+  assert.equal(link, "https://jogo.exemplo/?sala=KBTX");
+  assert.equal(invitedTo(new URL(link).search), "KBTX");
+  for (const bad of ["", "?sala=", "?sala=KB", "?cenas"]) assert.equal(invitedTo(bad), "");
   assert.ok(!validCode("KBO1"));
   assert.ok(!validCode("KBT"));
 });
