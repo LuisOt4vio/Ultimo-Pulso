@@ -251,7 +251,7 @@ export default function Hud({
           <p
             key={coop.toast.n}
             className="notice"
-            data-danger={coop.toast.bad}
+            data-bad={coop.toast.bad}
             role="status"
           >
             {coop.toast.text}

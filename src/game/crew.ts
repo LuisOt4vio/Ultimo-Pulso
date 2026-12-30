@@ -13,7 +13,8 @@ export interface Hand {
   job: string;
   /** Cor da pessoa na sala, no nome sobre a cabeça e no mapa. */
   color: string;
-  scale: number;
+  /** Altura dos olhos em pé, em metros: vale para o corpo e para a câmera. */
+  eyes: number;
   /** O que ela faz de melhor, em uma frase. */
   gift: string;
 }
@@ -22,46 +23,48 @@ const people: Record<Member, Omit<Hand, "id">> = {
     name: "Bento",
     job: "Eletricista",
     color: "#f08a2c",
-    scale: 1.04,
+    eyes: 1.72,
     gift: "Quando erra num painel, não faz barulho.",
   },
   duda: {
     name: "Duda",
     job: "Socorrista",
     color: "#ea5a4e",
-    scale: 1,
+    eyes: 1.65,
     gift: "Levanta quem caiu na metade do tempo.",
   },
   nino: {
     name: "Nino",
     job: "Entregador",
     color: "#35c6a7",
-    scale: 1,
+    eyes: 1.67,
     gift: "Corre muito mais antes de cansar.",
   },
   cida: {
     name: "Cida",
     job: "Zeladora",
     color: "#7db3e0",
-    scale: 0.95,
+    eyes: 1.6,
     gift: "Vê no mapa os crachás que estão por perto.",
   },
   teo: {
     name: "Téo",
     job: "Técnico de som",
     color: "#e3bb3e",
-    scale: 1.02,
+    eyes: 1.71,
     gift: "Escuta onde o monstro está e marca no mapa.",
   },
   jade: {
     name: "Jade",
     job: "Grafiteira",
     color: "#a5d64b",
-    scale: 0.97,
+    eyes: 1.62,
     gift: "Corre fazendo só o barulho de quem anda.",
   },
 };
 export const crew: readonly Hand[] = CREW.map((id) => ({ id, ...people[id] }));
+/** Agachada, a pessoa fica com três quartos da altura. */
+export const CROUCH = 0.76;
 export const portrait = (id: Member) =>
   served(`crew/${id}.webp`);
 

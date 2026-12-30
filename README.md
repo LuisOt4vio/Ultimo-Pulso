@@ -27,7 +27,7 @@ Abra <http://127.0.0.1:5178> e clique em **Singleplayer**. No PowerShell, se `np
 
 Em cada andar:
 
-1. **Pegue os crachás de quem morreu ali.** São 8 no primeiro andar e 20 no último. Eles pendem de cabos e ganchos, estão pregados na parede ou ainda no pescoço do dono. Chegue perto e aperte E para arrancar. No escuro, procure a luzinha verde piscando.
+1. **Pegue os crachás de quem morreu ali.** São 8 no primeiro andar e 20 no último. Eles pendem de cabos e ganchos, estão pregados na parede ou ainda no pescoço do dono. Chegue perto e aperte E para arrancar. A luzinha verde deles só se vê de perto: no escuro, passe a lanterna pelas paredes, que a faixa do cordão devolve a luz.
 2. **Ligue os painéis de manutenção.** São três ou quatro por andar, cada um com uma task. Eles acendem conforme você junta crachás, e o último só liga com todos. Cada painel pronto entrega um pedaço do código do elevador.
 3. **Digite o código** de quatro dígitos no painel ao lado do elevador.
 4. **Entre na cabine e desça.**
@@ -53,6 +53,8 @@ Quando você já tem boa parte dos crachás, um segundo Firewall entra no andar.
 Os sete são animatrônicos: metal enferrujado, lona rasgada, parafusos e cabos soltos, cada um com a sua arma e a sua cena de morte. O Sentinel ergue uma marreta, o Interceptor morde com uma ratoeira de aço, o Warden prende na caixa torácica, o Mímico arranca o próprio rosto, o Vigia é um olho com pernas, o Ceifador traz uma serra na cauda e o Arconte guarda uma fornalha no peito.
 
 Os Firewalls não estão sozinhos. Cada andar tem a sua assombração de corredor, e nem sempre dá para ter certeza do que passou. Elas não matam, mas o susto é alto.
+
+E há o que não tem dono: passos atrás de você que param quando você se vira, vultos que somem quando você olha, luzes que se apagam do fundo do corredor até onde você está, momentos em que o prédio inteiro se cala. As câmeras de segurança seguem quem passa, e os monitores mostram o que sabem de você. Algumas coisas só acontecem em poucas partidas.
 
 ### Memórias e finais
 
@@ -180,6 +182,7 @@ server/         O servidor: entrega o jogo e repassa os resumos em cada sala
 public/         Imagens, texturas e sons
 tests/          Testes de lógica e de campanha
 tools/elenco/   Escultura dos personagens humanos (gera public/cast)
+tools/sons/     Montagem dos efeitos sonoros (gera public/audio/efeitos.mp3 e fundos.mp3)
 assets.json     Origem das imagens e vozes geradas (usado nos testes)
 ```
 
@@ -189,13 +192,16 @@ Por onde começar em `src/game`:
 - `maze.ts` e `variation.ts`: a planta dos andares e a variação de cada campanha.
 - `taskRun.ts`: quais tasks cada andar tem; `benchArt.ts` desenha as bancadas e `taskSites.ts` escolhe onde os painéis ficam.
 - `haunts.ts` e `haunting.ts`: as assombrações dos corredores e o susto grande; `ghoulBody.ts` são os corpos.
+- `unease.ts`: o medo sem inimigo. Decide quando vêm os passos, os vultos, o silêncio, o apagão e os eventos raros, e onde ficam as câmeras (`cctv.ts`) e os monitores (`screens.ts`).
+- `shelf.ts`: os efeitos gravados. `shelfTable.ts` é gerado por `tools/sons` e diz onde começa cada um; se o arquivo não carregar, o jogo volta aos sons sintetizados.
 - `torches.ts`, `prowl.ts` e `menuScore.ts`: o menu (as lanternas, o que o Firewall faz e a trilha); as telas estão em `src/MainMenu.tsx`.
 - `coop.ts`, `mates.ts` e `crew.ts`: as regras em grupo, os amigos na tela e os seis personagens. Em `src/net`, `link.ts` liga as pessoas (`web.ts` pelo servidor do jogo), `packet.ts` é o resumo que cada uma manda, `session.ts` cuida da sala e `party.ts` das decisões, que todos os computadores calculam igual: o servidor só repassa.
 - `story.ts`: diálogos, memórias e a escolha do final.
 - `recall.ts` e `recallSets.ts`: roteiro e encenação das memórias; `cabinSet.ts` é a cabine do elevador.
 - `clips.ts` e `screening.ts`: a lista e o projetor da sala de cenas; a tela está em `src/SceneRoom.tsx`.
 - `props.ts`, `dressing.ts` e `lamps.ts`: objetos, marcas nas paredes e iluminação.
-- `badgePlan.ts`, `badgeStands.ts` e `badges.ts`: onde fica cada crachá, no que ele está preso e a mão de Kai.
+- `badgePlan.ts`, `badgeStands.ts` e `badges.ts`: onde fica cada crachá, no que ele está preso e a mão que o arranca (a de Kai ou, em grupo, a de quem joga).
+- `mates.ts`, `viewhand.ts` e `flashlight.ts`: o corpo dos amigos, a mão de quem joga em grupo e a lanterna que todos seguram. A altura de cada pessoa é a dos olhos (`eyes`, em `crew.ts`) e vale para o corpo e para a câmera.
 - `sculpt.ts`: a escultura dos corpos. Cada Firewall tem o seu arquivo (`sentinel.ts`, `hound.ts`, `warden.ts`, `mimic.ts`, `watcher.ts`, `reaper.ts` e `archon.ts`); a criança, em `waifBody.ts`.
 - Cada Firewall tem três pesos de malha (até cerca de 45, 90 e 160 mil triângulos), que seguem o ajuste de texturas; longe da câmera vale sempre o mais leve. Os lados são sempre os de quem o encara: no Sentinel, marreta à direita, garra e perna manca à esquerda.
 - `troupe.ts`, `flesh.ts` e `actors.ts`: os personagens humanos das cenas (Kai, Íris, Maya, os guardas, a Sessão 01, as cópias e as almas): carga e esqueleto, acabamento e movimento. As malhas ficam em `public/cast` e são geradas por `node tools/elenco/assar.mjs`. O olho de vidro da Kai é o esquerdo dela; a mão dourada do Cael, a direita dele.
@@ -215,4 +221,4 @@ Por onde começar em `src/game`:
 
 Criado por **Luís Otávio** ([@LuisOt4vio](https://github.com/LuisOt4vio)).
 
-As imagens das memórias são quadros das cenas do próprio jogo. As texturas de base foram geradas com Higgsfield, e as vozes, com ElevenLabs. Os detalhes estão em `assets.json`, que ainda lista a origem das ilustrações antigas das memórias; duas delas viraram fotos de crachá.
+As imagens das memórias são quadros das cenas do próprio jogo. As texturas de base foram geradas com Higgsfield, e as vozes, com ElevenLabs. Portas, mecanismos, batidas e fundos foram montados a partir do pacote [Must Have Horror Sound Effects](https://yourpalrob.itch.io/must-have-horror-sound-effects), de YourPalRob; o pacote original não acompanha o projeto, porque a licença não permite redistribuir os arquivos soltos. Os detalhes estão em `assets.json`, que ainda lista a origem das ilustrações antigas das memórias; duas delas viraram fotos de crachá.

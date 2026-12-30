@@ -21,6 +21,7 @@ import { cook, type Cooked, type Order } from "./foley";
 import { loudness, type SoundChannel } from "./settings";
 import { SCREAM, screamGain } from "./haunts";
 import { served } from "./served";
+import { openBeds, openShots, RUSH, type Bed, type Shot } from "./shelf";
 
 type Ambience = "room" | "hunt" | "escape";
 type PlayingClip = { source: AudioBufferSourceNode; gain: GainNode };
@@ -102,7 +103,7 @@ const prepared = async (asset: Asset): Promise<Clip[]> => {
 };
 const early = new Map<Asset, Promise<Clip[]>>();
 if (typeof OfflineAudioContext !== "undefined") {
-  let last: Promise<unknown> = Promise.resolve();
+  let last: Promise<unknown> = openShots();
   for (const asset of loadOrder.slice(0, 5)) {
     const made = last.then(() => prepared(asset)).catch(() => []);
     early.set(asset, made);
@@ -119,12 +120,18 @@ export class AudioEngine {
   private voiceGain = new Map<string, number>();
   private assets = new Map<Asset, Clip[]>();
   private loops = new Map<Asset, { gain: GainNode; amount: number }>();
+  /** Efeitos e fundos gravados (shelf.ts); vazios até o arquivo chegar. */
+  private shots?: ReadonlyMap<Shot, AudioBuffer>;
+  private beds?: ReadonlyMap<Bed, Clip>;
+  private takeIndex = 0;
   private stepIndex = 0;
   private heartIndex = 0;
   private nextBreath = 0;
   private pauseTimer = 0;
   private timers = new Set<number>();
   private disposed = false;
+  private air = this.c.createBufferSource();
+  private cluster: OscillatorNode[] = [];
   private speaking?: AudioBufferSourceNode;
   private cue = 0;
   voice(name?: string) {
@@ -193,8 +200,10 @@ export class AudioEngine {
     this.buses.push([channel, gain]);
     return gain;
   }
-  private musicOut = this.bus("music", this.atmosphere);
-  private roomOut = this.bus("ambience", this.atmosphere);
+  /** Fecha quando o prédio inteiro se cala (silence). */
+  private gate = this.c.createGain();
+  private musicOut = this.bus("music", this.gate);
+  private roomOut = this.bus("ambience", this.gate);
   private heartOut = this.bus("body", this.atmosphere);
   private bodyOut = this.bus("body", this.sceneMix);
   private voiceOut = this.bus("voices", this.sceneMix);
@@ -266,7 +275,9 @@ export class AudioEngine {
       pan.pan.value = hz < 70 ? 0 : Math.sin(hz * 2) * 0.66;
       o.connect(amp).connect(pan).connect(this.cutoff);
       o.start();
+      this.cluster.push(o);
     }
+    this.gate.connect(this.atmosphere);
     this.atmosphere.connect(this.sceneMix);
     this.roomFilter.type = "lowpass";
     this.roomFilter.Q.value = 0.5;
@@ -311,7 +322,7 @@ export class AudioEngine {
     tail.gain.value = 0.19;
     this.space.connect(echo).connect(tail).connect(this.monsterOut);
     this.hum.start();
-    const air = this.c.createBufferSource(),
+    const { air } = this,
       filter = this.c.createBiquadFilter();
     air.buffer = this.noise;
     air.loop = true;
@@ -321,7 +332,25 @@ export class AudioEngine {
     air.connect(filter).connect(this.wind).connect(this.roomOut);
     air.start();
   }
+  /** Troca o ruído e os osciladores do fundo pelas gravações em círculo. */
+  private bedIn() {
+    const loop = (name: Bed, amount: number, out: AudioNode) => {
+      const clip = this.beds?.get(name);
+      if (!clip) return false;
+      const source = this.c.createBufferSource(),
+        gain = this.c.createGain();
+      source.buffer = clip.buffer;
+      source.loop = true;
+      gain.gain.value = clip.gain * amount;
+      source.connect(gain).connect(out);
+      source.start();
+      return true;
+    };
+    if (loop("vent", 1.15, this.wind)) this.air.stop();
+    if (loop("drone", 0.6, this.dread)) for (const o of this.cluster) o.stop();
+  }
   private async loadEffects() {
+    void openShots().then((shots) => (this.shots = shots));
     const queue = [...loadOrder];
     // Duas decodificações assíncronas por vez. Só os recortes úteis ficam na memória.
     const worker = async () => {
@@ -343,6 +372,10 @@ export class AudioEngine {
       }
     };
     await Promise.all([worker(), worker()]);
+    const beds = await openBeds();
+    if (this.disposed) return;
+    this.beds = beds;
+    this.bedIn();
   }
   private ready() {
     if (this.disposed) return;
@@ -599,6 +632,46 @@ export class AudioEngine {
     return { source, gain };
   }
 
+  /**
+   * Um som gravado, com o ataque intacto. Com vários nomes, um depois do outro,
+   * para nunca repetir igual. Falso se ainda não chegou: quem chama sintetiza.
+   */
+  private hit(
+    name: Shot | readonly Shot[],
+    amount: number,
+    {
+      at = 0,
+      rate = 1,
+      vary = 0.04,
+      out = this.effectOut,
+      max = Infinity,
+      fall = 0.02,
+    }: {
+      at?: number;
+      rate?: number;
+      vary?: number;
+      out?: AudioNode;
+      max?: number;
+      fall?: number;
+    } = {},
+  ) {
+    const buffer = this.shots?.get(
+      typeof name === "string" ? name : name[this.takeIndex++ % name.length],
+    );
+    if (!buffer) return false;
+    this.playClip(
+      { buffer, gain: 1 },
+      amount,
+      rate * (1 + (Math.random() - 0.5) * 2 * vary),
+      at,
+      out,
+      0,
+      max,
+      [0.0006, fall],
+    );
+    return true;
+  }
+
   resume() {
     window.clearTimeout(this.pauseTimer);
     if (this.c.state === "closed") return;
@@ -763,6 +836,7 @@ export class AudioEngine {
         this.staticBurst();
         break;
       case "glass":
+        if (this.hit("glass", 0.68)) break;
         // Palma no vidro grosso: baque abafado e um tinido que demora a morrer.
         this.tone(168, 82, 0.2, 0.36, "sine");
         this.tone(1480, 1420, 0.5, 0.045, "sine", 0.01);
@@ -783,6 +857,7 @@ export class AudioEngine {
         this.tone(850, 850, 1, 0.012, "sine");
         break;
       case "chain":
+        if (this.hit(["chainA", "chainB"], 0.13)) break;
         for (let i = 0; i < 4; i++)
           this.tone(
             2600 + i * 370,
@@ -794,12 +869,14 @@ export class AudioEngine {
           );
         break;
       case "drain":
+        if (this.hit("drain", 0.4)) break;
         // Bomba da transferência puxando.
         this.hiss(240, 1.3, 0.24);
         this.tone(58, 44, 1.5, 0.22, "triangle");
         this.tone(116, 90, 1.2, 0.06, "sawtooth", 0.1);
         break;
       case "slam":
+        if (this.hit("slam", 0.9)) break;
         // Comporta de aço batendo no piso: pancada grave e ressonância.
         this.tone(88, 30, 0.6, 0.6);
         this.tone(412, 176, 0.42, 0.13, "square");
@@ -807,25 +884,30 @@ export class AudioEngine {
         this.hiss(1500, 0.22, 0.42);
         break;
       case "scuff":
+        if (this.hit(["scuffA", "scuffB"], 0.16)) break;
         // Pano e pele arrastando no chão.
         this.hiss(620, 0.3, 0.17);
         this.hiss(1800, 0.14, 0.07);
         break;
       case "wall":
+        if (this.hit(["wallA", "wallB"], 0.6)) break;
         this.tone(140, 48, 0.32, 0.42, "triangle");
         this.hiss(900, 0.16, 0.3);
         break;
       case "fall":
+        if (this.hit("fall", 0.7)) break;
         this.tone(96, 34, 0.5, 0.5);
         this.hiss(420, 0.4, 0.34);
         this.tone(1900, 700, 0.07, 0.06, "square", 0.24);
         break;
       case "blow":
+        if (this.hit("blow", 1)) break;
         this.tone(70, 24, 0.9, 0.75);
         this.tone(210, 40, 0.22, 0.4, "square");
         this.hiss(700, 0.3, 0.6);
         break;
       case "heart":
+        if (this.beat(0.8, 0.95)) break;
         this.tone(74, 40, 0.24, 0.42, "sine");
         this.tone(62, 34, 0.22, 0.3, "sine", 0.22);
         break;
@@ -921,9 +1003,11 @@ export class AudioEngine {
     }
   }
   interference() {
+    if (this.hit(["staticA", "staticB"], 0.06, { max: 0.5, fall: 0.2 })) return;
     this.hiss(1400, 0.44, 0.11);
   }
   warning() {
+    if (this.hit("riser", 0.2, { vary: 0 })) return;
     this.tone(690, 1460, 0.24, 0.13, "sine");
   }
   decoy() {
@@ -935,8 +1019,10 @@ export class AudioEngine {
     this.stopScore();
     this.near.gain.setTargetAtTime(0, this.c.currentTime, 0.025);
     this.quietLoops();
-    this.hiss(180, 0.8, 0.36);
-    this.tone(92, 27, 1.48, 0.46, "triangle");
+    if (!this.hit("lift", 0.7, { vary: 0 })) {
+      this.hiss(180, 0.8, 0.36);
+      this.tone(92, 27, 1.48, 0.46, "triangle");
+    }
     this.tone(628, 621, 0.93, 0.083, "sine", 0.28);
   }
   /**
@@ -944,6 +1030,8 @@ export class AudioEngine {
    * ruído e golpes curtos: nota longa grave aqui soa como bicho rosnando.
    */
   door() {
+    // A batida cai em 1,04 s, como a folha na tela: sem variar a velocidade.
+    if (this.hit("door", 0.6, { vary: 0 })) return;
     const c = this.c,
       t = c.currentTime;
     this.hiss(2600, 0.05, 0.3);
@@ -976,6 +1064,7 @@ export class AudioEngine {
   }
   /** Estrutura cedendo: o gemido de metal da sobrecarga. */
   strain() {
+    if (this.hit("strain", 0.64, { vary: 0.02 })) return;
     const clip = this.assets.get("metal")?.[0];
     if (clip) this.playClip(clip, 0.87, 0.91);
     this.tone(87, 35, 0.84, clip ? 0.19 : 0.44, "triangle");
@@ -985,6 +1074,7 @@ export class AudioEngine {
   }
   /** Faísca do painel de fios: estalo seco e chiado alto. */
   spark() {
+    if (this.hit("spark", 0.62, { vary: 0.08 })) return;
     this.hiss(5200, 0.16, 0.5);
     this.hiss(1800, 0.34, 0.24, 0.03);
     this.tone(130, 58, 0.3, 0.26, "square");
@@ -992,8 +1082,10 @@ export class AudioEngine {
   }
   /** Uma tecla do painel do elevador: a mola afunda, bipa e volta. */
   key() {
-    this.hiss(3600, 0.022, 0.8);
-    this.tone(230, 118, 0.06, 0.6, "triangle");
+    if (!this.hit(["keyA", "keyB", "keyC"], 0.58)) {
+      this.hiss(3600, 0.022, 0.8);
+      this.tone(230, 118, 0.06, 0.6, "triangle");
+    }
     this.tone(1240, 1240, 0.1, 0.24, "square", 0.012);
     this.tone(620, 620, 0.1, 0.24, "sine", 0.012);
     this.hiss(2300, 0.018, 0.4, 0.125);
@@ -1010,14 +1102,20 @@ export class AudioEngine {
   }
   /** Uma caixa do andar ganhou energia: relé, lâmpada falhando, bipe. */
   powerUp() {
-    this.hiss(1500, 0.05, 0.36);
-    this.tone(190, 118, 0.07, 0.2, "square");
-    for (const at of [0.13, 0.21, 0.26, 0.37]) this.hiss(6200, 0.016, 0.22, at);
+    if (this.hit("gear", 0.3, { rate: 1.25 }))
+      for (const at of [0.13, 0.21, 0.26, 0.37])
+        this.hit("tick", 0.2, { at, vary: 0.2 });
+    else {
+      this.hiss(1500, 0.05, 0.36);
+      this.tone(190, 118, 0.07, 0.2, "square");
+      for (const at of [0.13, 0.21, 0.26, 0.37]) this.hiss(6200, 0.016, 0.22, at);
+    }
     this.tone(910, 905, 0.13, 0.06, "sine", 0.46);
     this.tone(910, 905, 0.18, 0.06, "sine", 0.66);
   }
   /** Plugue ou fusível entrando no encaixe. */
   plug() {
+    if (this.hit("latch", 0.5, { rate: 0.85 })) return;
     this.hiss(2300, 0.035, 0.3);
     this.tone(310, 190, 0.05, 0.16, "square", 0.02);
     this.hiss(5400, 0.03, 0.26, 0.055);
@@ -1025,6 +1123,7 @@ export class AudioEngine {
   }
   /** Um cano girando na rosca, seco. */
   wrench() {
+    if (this.hit("wrench", 0.25, { vary: 0.08 })) return;
     const f = 520 + Math.random() * 130;
     this.tone(f, f * 0.74, 0.085, 0.05, "sawtooth");
     this.hiss(3100, 0.07, 0.1);
@@ -1033,18 +1132,21 @@ export class AudioEngine {
   }
   /** Um dente da catraca do gerador. */
   ratchet(speed: number) {
+    if (this.hit(["ratchetA", "ratchetB"], 0.15, { rate: 0.85 + 0.3 * speed })) return;
     const f = 760 + 190 * speed;
     this.hiss(2600 + 500 * speed, 0.016, 0.2);
     this.tone(f, f * 0.7, 0.02, 0.06, "square");
   }
   /** A marcha do gerador entra com um tranco. */
   gearShift() {
+    if (this.hit("gear", 0.36)) return;
     this.tone(170, 88, 0.12, 0.34, "triangle");
     this.hiss(820, 0.1, 0.34);
     this.hiss(3600, 0.05, 0.2, 0.09);
   }
   /** Coisa molhada saindo do meio dos dentes. */
   squelch() {
+    if (this.hit("wet", 0.26, { vary: 0.08 })) return;
     for (let i = 0; i < 5; i++)
       this.hiss(420 + Math.random() * 900, 0.03 + i * 0.006, 0.3, i * 0.034);
     this.tone(330, 105, 0.13, 0.17, "sine", 0.07);
@@ -1054,6 +1156,10 @@ export class AudioEngine {
   /** Coração no pote: batida fraca, ou cheia quando leva o choque. */
   heartbeat(strong: boolean) {
     const g = strong ? 0.46 : 0.17;
+    if (this.beat(strong ? 0.79 : 0.3, strong ? 1.1 : 1)) {
+      if (strong) this.hit("tick", 0.4, { rate: 0.8 });
+      return;
+    }
     if (strong) {
       this.hiss(5200, 0.045, 0.34);
       this.tone(1900, 500, 0.05, 0.07, "sawtooth");
@@ -1062,6 +1168,13 @@ export class AudioEngine {
     this.hiss(260, 0.06, g * 0.5);
     this.tone(118, 62, 0.08, g * 0.7, "sine", 0.17);
   }
+  /** Uma batida da gravação do coração, fora do peito dela. */
+  private beat(amount: number, rate: number) {
+    const hearts = this.assets.get("heart");
+    if (!hearts?.length) return false;
+    this.playClip(hearts[this.heartIndex++ % hearts.length], amount, rate);
+    return true;
+  }
   /** O coração falhou uma batida. */
   flatline() {
     this.tone(780, 780, 0.3, 0.055, "square");
@@ -1069,18 +1182,21 @@ export class AudioEngine {
   /** A corrente está vindo pelos cabos: estalos cada vez mais juntos. */
   surge() {
     for (let i = 0, at = 0; i < 9; i++) {
-      this.hiss(5600 + i * 240, 0.018, 0.1 + i * 0.03, at);
+      if (!this.hit("tick", 0.12 + i * 0.045, { at, rate: 0.85 + i * 0.05 }))
+        this.hiss(5600 + i * 240, 0.018, 0.1 + i * 0.03, at);
       at += 0.16 - i * 0.014;
     }
   }
   /** Tique da válvula, subindo com a pressão. */
   pressure(level: number) {
+    if (this.hit(["tapA", "tapB"], 0.23, { rate: 0.85 + 0.22 * level, vary: 0.01 })) return;
     const f = 240 + level * 95;
     this.tone(f, f * 0.94, 0.05, 0.08, "square");
     this.hiss(900 + level * 300, 0.06, 0.05);
   }
   /** Chiado da memória fora de sintonia. */
   staticBurst() {
+    if (this.hit(["staticA", "staticB"], 0.23)) return;
     this.hiss(2400, 0.7, 0.32);
     this.hiss(700, 0.5, 0.18, 0.05);
     this.tone(60, 52, 0.5, 0.12, "sawtooth");
@@ -1091,6 +1207,7 @@ export class AudioEngine {
     this.tone(148, 96, 0.12, 0.06, "triangle", 0.01);
   }
   click() {
+    if (this.hit("torch", 0.5)) return;
     this.hiss(2900, 0.065, 0.4);
     this.tone(392, 173, 0.05, 0.13, "square", 0.03);
   }
@@ -1110,6 +1227,10 @@ export class AudioEngine {
   badge(kin: boolean) {
     const out = this.bodyOut,
       stow = kin ? 1.5 : 0.56;
+    if (this.hit("pull", 0.33, { out })) {
+      this.hit("stow", 0.13, { at: stow, out });
+      return;
+    }
     this.hiss(900, 0.14, 0.09, 0, out);
     this.hiss(1500, 0.07, 0.34, 0.17, out);
     this.hiss(4300, 0.045, 0.42, 0.185, out);
@@ -1123,17 +1244,20 @@ export class AudioEngine {
   /** A isca do Mímico some: o fio corre e o crachá bate no teto. */
   yank() {
     const out = this.monsterOut;
+    if (this.hit("yank", 0.6, { out, vary: 0 })) return;
     this.hiss(3200, 0.2, 0.2, 0.05, out);
     this.hiss(1400, 0.3, 0.24, 0.05, out);
     this.tone(120, 52, 0.12, 0.34, "sine", 0.31, out);
     this.hiss(2600, 0.05, 0.3, 0.31, out);
   }
   codec() {
+    this.hit("radio", 0.07);
     this.tone(1060, 1170, 0.07, 0.08);
     this.tone(1450, 1430, 0.115, 0.054, "sine", 0.085);
   }
   transition() {
     this.tone(89, 26, 0.82, 0.65, "triangle");
+    if (this.hit("stinger", 0.5, { vary: 0, max: 1.8, fall: 0.9 })) return;
     this.tone(254, 701, 0.6, 0.12, "sawtooth");
     this.hiss(1400, 0.55, 0.32);
   }
@@ -1308,6 +1432,7 @@ export class AudioEngine {
   private tread(kind: Tread, amount: number, out: AudioNode) {
     if (kind === "nail") {
       // Unhas no forro de metal: dois toques secos e a palma atrás.
+      if (this.hit(["nailA", "nailB"], 0.49 * amount, { vary: 0.08, out })) return;
       const f = 2100 + Math.random() * 900;
       this.hiss(4600, 0.018, 0.5 * amount, 0, out);
       this.tone(f, f * 0.6, 0.02, 0.1 * amount, "square", 0, out);
@@ -1353,12 +1478,14 @@ export class AudioEngine {
         break;
       }
       case "giggle": {
+        if (this.hit(["giggleA", "giggleB"], 0.59, { at, vary: 0.02, out })) break;
         const voice = clip("laugh", this.laugh("short"));
         if (voice) this.playClip(voice, 0.75, 1.24, at, out, 0, 1.5, [0.05, 0.6]);
         break;
       }
       case "rush": {
         // Ar deslocado por algo rápido demais: cresce, passa e some.
+        if (this.hit("rush", 1.58, { at: Math.max(0, at - RUSH), vary: 0, out })) break;
         const c = this.c,
           t = c.currentTime,
           rise = Math.max(0.12, at),
@@ -1388,6 +1515,7 @@ export class AudioEngine {
       }
       case "crack":
         // Vértebras.
+        if (this.hit("crack", 0.59, { at, vary: 0.1, out })) break;
         [0, 0.03, 0.075, 0.09, 0.14].forEach((d, i) => {
           this.hiss(1300 + ((i * 877) % 2100), 0.022, 0.95 - i * 0.12, at + d, out);
           this.tone(300 - i * 26, 95, 0.024, 0.22, "square", at + d, out);
@@ -1396,6 +1524,7 @@ export class AudioEngine {
         break;
       case "scrape":
         // Unhas procurando a quina, uma de cada vez.
+        if (this.hit("scratch", 0.36, { at, vary: 0.06, out })) break;
         for (let i = 0; i < 4; i++) {
           this.hiss(2700 + i * 330, 0.1, 0.34 - i * 0.04, at + i * 0.075, out);
           this.hiss(5200, 0.02, 0.2, at + i * 0.075 + 0.05, out);
@@ -1408,6 +1537,7 @@ export class AudioEngine {
         break;
       }
       case "gasp": {
+        if (this.hit(["gaspA", "gaspB"], 0.58, { at, out })) break;
         const voice = clip("monster", 15);
         if (voice) this.playClip(voice, 0.75, 1.12, at, out, 0, 1.3, [0.04, 0.6]);
         else this.hiss(900, 0.4, 0.22, at, out);
@@ -1615,8 +1745,7 @@ export class AudioEngine {
     )
       return;
 
-    const clips = this.assets.get("room");
-    const clip = clips?.[source.variant] ?? clips?.[0];
+    const clip = this.roomTake(source.variant);
     this.heardRooms.add(source.zone);
     this.roomReady = t + (clip?.buffer.duration ?? 3.5) + 4;
     if (clip) {
@@ -1628,6 +1757,106 @@ export class AudioEngine {
       // Um ronco local e breve continua disponível quando a gravação falta.
       this.tone(48, 42, 1.9, 0.075, "sine", 0, this.roomPan);
     }
+  }
+
+  private roomIndex = Math.floor(Math.random() * 7);
+  /** Um fundo de cada vez: as gravações antigas e as novas se revezam pelas salas. */
+  private roomTake(variant: number): Clip | undefined {
+    const old = this.assets.get("room") ?? [],
+      pool = [
+        old[variant] ?? old[0],
+        ...(["house", "moan"] as const).map((k) => this.beds?.get(k)),
+        old[(variant + 1) % 3],
+        ...(["works", "under"] as const).map((k) => this.beds?.get(k)),
+      ].filter((clip) => clip !== undefined);
+    return pool[this.roomIndex++ % pool.length];
+  }
+  private quietUntil = 0;
+  /** O prédio se cala de uma vez por `long` segundos; só ela continua soando. */
+  silence(long: number) {
+    if (this.c.state === "closed") return;
+    const t = this.c.currentTime,
+      { gain } = this.gate;
+    this.quietUntil = t + long;
+    gain.cancelScheduledValues(t);
+    gain.setTargetAtTime(0, t, 0.02);
+    gain.setTargetAtTime(1, t + long, 0.7);
+  }
+  /** Devolve o som do prédio antes da hora: a caçada não espera. */
+  unsilence() {
+    const t = this.c.currentTime;
+    if (t >= this.quietUntil) return;
+    this.quietUntil = t;
+    this.gate.gain.cancelScheduledValues(t);
+    this.gate.gain.setTargetAtTime(1, t, 0.12);
+  }
+  /** Um som do lugar, com lado e distância; atrás de parede ele chega surdo. */
+  private place(
+    name: Shot | readonly Shot[],
+    amount: number,
+    pan: number,
+    distance: number,
+    o: { reach: number; at?: number; rate?: number; blocked?: boolean },
+  ) {
+    const near = Math.max(0, 1 - distance / o.reach) ** 1.3;
+    if (near <= 0) return;
+    this.hit(name, amount * near * (o.blocked ? 0.5 : 1), {
+      at: o.at,
+      rate: o.rate,
+      out: this.spatial(
+        Math.max(-0.9, Math.min(0.9, pan)),
+        o.blocked ? 700 : 1400 + 7000 * near,
+        (o.at ?? 0) + 2.5,
+      ),
+    });
+  }
+  /** O motor de uma câmera virando para ela. */
+  servo(distance: number, pan: number) {
+    this.place("servo", 0.3, pan, distance, { reach: 14, rate: 0.92 + Math.random() * 0.16 });
+  }
+  /** Uma fileira de lâmpadas desarmando, `distance` metros à frente ou atrás. */
+  lampOut(distance: number, pan: number) {
+    this.place("lampOut", 0.6, pan, distance, { reach: 40, rate: 0.94 + Math.random() * 0.12 });
+  }
+  /** A energia subindo nas lâmpadas antes de elas começarem a cair. */
+  swell() {
+    this.hit("spark", 0.3, { rate: 0.8, max: 1.1, fall: 0.4 });
+  }
+  /** A luz tentando voltar: três estalos do reator. */
+  relight() {
+    for (const [at, amount] of [[0, 0.25], [0.2, 0.3], [0.42, 0.42]]) this.hit("tick", amount, { at, vary: 0.15 });
+    this.hit("latch", 0.3, { at: 0.42, rate: 0.7 });
+  }
+  /** Três batidas na parede ao lado dela e, longe, três de volta. */
+  knock(pan: number) {
+    for (let i = 0; i < 3; i++) {
+      this.place(["wallA", "wallB"], 0.75, pan, 1, { reach: 12, at: i * 0.52 });
+      this.place(["wallA", "wallB"], 0.7, -pan * 0.6, 9, { reach: 26, at: 3 + i * 0.52, blocked: true });
+    }
+  }
+  private farIndex = Math.floor(Math.random() * 4);
+  private nextFar = 0;
+  /** Coisas que o prédio faz longe dela: lamento, ferro, batidas. */
+  private distant() {
+    const name = (["farTaps", "farYell", "farScreech", "farTone"] as const)[
+        this.farIndex++ % 4
+      ],
+      clip = this.beds?.get(name);
+    if (clip)
+      this.playClip(
+        clip,
+        0.3,
+        0.92 + Math.random() * 0.12,
+        0,
+        this.spatial(
+          Math.random() * 1.6 - 0.8,
+          name === "farYell" ? 1100 : 1700,
+          clip.buffer.duration * 1.1,
+        ),
+        0,
+        Infinity,
+        [0.05, 0.3],
+      );
   }
 
   private scheduleAtmosphere(
@@ -1753,31 +1982,39 @@ export class AudioEngine {
   /** Um ruído da morte, direto no volume geral (o resto do jogo está mudo). */
   private blow(kind: Blow, floor: number, at: number) {
     const out = this.scareOut,
-      { weight, pitch } = capturePulse(floor);
+      { weight, pitch } = capturePulse(floor),
+      hit = (name: Shot | readonly Shot[], amount: number, rate = 1) =>
+        this.hit(name, amount, { at, rate, out, vary: 0.03 });
     switch (kind) {
       case "step":
         this.tone(74 * pitch, 30, 0.26, 0.5 * weight, "sine", at, out);
+        if (hit("step", 0.6 * weight, pitch)) break;
         this.burst(620, 90, 0.2, 0.3 * weight, at, out);
         break;
       case "paw":
+        if (hit("paw", 0.36)) break;
         this.tone(118, 52, 0.09, 0.4, "sine", at, out);
         this.burst(1500, 240, 0.07, 0.32, at, out);
         break;
       case "swing":
+        if (hit(["swingA", "swingB"], 0.39)) break;
         // Ar deslocado: cresce e some antes do golpe.
         for (let i = 0; i < 4; i++)
           this.hiss(420 + i * 210, 0.13, 0.2 + i * 0.18, at + i * 0.035, out);
         break;
       case "slam":
         this.tone(92 * pitch, 24, 0.6, 0.62 * weight, "sine", at, out);
+        if (hit("slam", 0.8 * weight, pitch)) break;
         this.burst(3000 * pitch, 130, 0.3, 0.42 * weight, at, out);
         this.tone(236, 88, 0.2, 0.1, "square", at + 0.01, out);
         break;
       case "body":
         this.tone(84, 32, 0.32, 0.46, "sine", at, out);
+        if (hit("fall", 0.7)) break;
         this.burst(760, 110, 0.22, 0.4, at, out);
         break;
       case "crunch":
+        if (hit(["crunchA", "crunchB"], 0.5)) break;
         // Osso: estalos secos e irregulares sobre algo molhado.
         [0, 0.017, 0.041, 0.052, 0.083, 0.118].forEach((d, i) => {
           this.hiss(
@@ -1792,21 +2029,25 @@ export class AudioEngine {
         this.burst(560, 120, 0.2, 0.42, at, out);
         break;
       case "bite":
+        if (hit(["biteA", "biteB"], 0.56)) break;
         this.hiss(2900, 0.03, 0.95, at, out);
         this.tone(410, 120, 0.05, 0.42, "square", at, out);
         this.burst(880, 140, 0.24, 0.8, at + 0.012, out);
         this.hiss(520, 0.2, 0.38, at + 0.05, out);
         break;
       case "blade":
+        if (hit("blade", 0.33)) break;
         this.hiss(6200, 0.24, 0.22, at, out);
         this.tone(3350, 2900, 0.42, 0.045, "triangle", at, out);
         this.tone(4710, 4300, 0.3, 0.026, "triangle", at + 0.008, out);
         break;
       case "bulb":
+        if (hit("bulb", 0.4)) break;
         this.hiss(3600, 0.03, 0.3, at, out);
         this.tone(120, 118, 0.05, 0.1, "square", at, out);
         break;
       case "creak":
+        if (hit(["creakA", "creakB"], 0.11)) break;
         // Metal do forro cedendo, em soluços.
         for (let i = 0; i < 5; i++)
           this.tone(
@@ -1821,6 +2062,7 @@ export class AudioEngine {
         this.hiss(1900, 0.14, 0.07, at, out);
         break;
       case "chain":
+        if (hit(["chainA", "chainB"], 0.41)) break;
         // Elos correndo: tilintar irregular sobre um chiado curto.
         for (let i = 0; i < 9; i++) {
           const d = i * 0.019 + 0.007 * ((i * 7) % 3),
@@ -1830,6 +2072,7 @@ export class AudioEngine {
         }
         break;
       case "rip":
+        if (hit("rip", 0.31)) break;
         // Pele descolando: rasgo úmido que sobe.
         for (let i = 0; i < 9; i++)
           this.hiss(
@@ -1842,6 +2085,7 @@ export class AudioEngine {
         this.burst(940, 190, 0.26, 0.34, at + 0.03, out);
         break;
       case "lock":
+        if (hit("lock", 0.8)) break;
         // Lingueta pesada: dois estalos de ferro e o corpo oco da porta.
         [0, 0.055].forEach((d, i) => {
           this.tone(410 - i * 130, 160, 0.06, 0.3, "square", at + d, out);
@@ -1850,11 +2094,13 @@ export class AudioEngine {
         this.tone(112, 46, 0.42, 0.44, "sine", at + 0.05, out);
         break;
       case "breath":
+        if (hit("air", 0.17)) break;
         // Pistão soltando o ar.
         this.hiss(820, 0.3, 0.2, at, out);
         this.hiss(1500, 0.22, 0.1, at + 0.05, out);
         break;
       case "saw":
+        if (hit("saw", 0.22)) break;
         // Serra ganhando giro atrás da cabeça dele.
         this.tone(210, 540, 0.44, 0.07, "sawtooth", at, out);
         this.tone(637, 1630, 0.42, 0.028, "triangle", at + 0.02, out);
@@ -1862,6 +2108,7 @@ export class AudioEngine {
           this.hiss(1500 + i * 260, 0.12, 0.06 + i * 0.022, at + i * 0.075, out);
         break;
       case "gears":
+        if (hit("gears", 0.38)) break;
         // A corda disparando: tique e taque cada vez mais juntos.
         for (let i = 0, d = 0; i < 7; i++, d += 0.075 - i * 0.008) {
           this.tone(i % 2 ? 610 : 760, 420, 0.022, 0.2, "square", at + d, out);
@@ -1874,6 +2121,7 @@ export class AudioEngine {
     this.quietLoops();
     this.wind.gain.setTargetAtTime(0, this.c.currentTime, 0.14);
     this.near.gain.setTargetAtTime(0, this.c.currentTime, 0.02);
+    if (this.hit(win ? "won" : "lost", 0.6, { vary: 0 })) return;
     if (win) {
       [330, 495, 660, 988].forEach((f, i) =>
         this.tone(f, f, 1.5, 0.25, "sine", i * 0.11),
@@ -1922,6 +2170,7 @@ export class AudioEngine {
   rush(pan: number) {
     this.pan.pan.setTargetAtTime(pan, this.c.currentTime, 0.035);
     this.tone(183, 37, 0.48, 0.42, "triangle", 0, this.pan);
+    if (this.hit("swingB", 0.5, { rate: 0.8, out: this.pan })) return;
     this.tone(393, 111, 0.55, 0.072, "sawtooth", 0.018, this.pan);
   }
   update(
@@ -1950,6 +2199,7 @@ export class AudioEngine {
       const laughs = this.assets.get("laugh");
       if (
         laughs?.length &&
+        t > this.quietUntil &&
         !chase &&
         !escape &&
         !this.speaking &&
@@ -1967,13 +2217,25 @@ export class AudioEngine {
         );
     }
 
+    if (!this.nextFar) this.nextFar = t + 24 + Math.random() * 20;
+    if (t >= this.nextFar) {
+      this.nextFar = t + 34 + Math.random() * 40;
+      if (!chase && !escape && !this.speaking && distance > 12 && t > this.quietUntil)
+        this.distant();
+    }
+
     this.scheduleAtmosphere(
       escape ? "escape" : chase ? "hunt" : "room",
       t,
       near,
       roomProbe,
     );
-    this.wind.gain.setTargetAtTime(0, t, 0.2);
+    // O ar das tubulações, sempre ao fundo: é ele que faz falta quando some.
+    this.wind.gain.setTargetAtTime(
+      this.beds?.size ? (escape ? 0.06 : chase ? 0.08 : 0.18) : 0,
+      t,
+      0.6,
+    );
     this.dread.gain.setTargetAtTime(
       t < this.fallbackUntil
         ? escape || chase

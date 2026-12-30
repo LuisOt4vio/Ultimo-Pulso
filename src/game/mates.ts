@@ -1,8 +1,10 @@
 import * as T from "three";
-import { FIST, HOLLOW, person, type Person } from "./actors";
+import { FIST, person, type Person } from "./actors";
+import { CARD, type Badges } from "./badges";
 import { crew, type Hand } from "./crew";
+import { flashlight, GLASS, LENS } from "./flashlight";
 import { cell, index, open } from "./maze";
-import { rehearse } from "./troupe";
+import { EYES, rehearse } from "./troupe";
 import { torchOptics, type MateBeam } from "./visuals";
 import type { Life } from "../net/packet";
 
@@ -38,6 +40,28 @@ const ease = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);
 const FORWARD = new T.Vector3();
 const HANDLE = new T.Vector3();
 const WORK = new T.Vector3();
+const ELBOW = new T.Vector3();
+/** Quanto o antebraço desce em relação à lanterna: o punho não dobra mais que isso. */
+const SLOPE = 0.42;
+const AT = new T.Vector3();
+const UP = new T.Vector3(0, 1, 0);
+const smooth = T.MathUtils.smoothstep;
+/** O cartão na mão: o tamanho volta ao de um crachá de verdade. */
+const SMALL = 0.72;
+/** Pegar um crachá, visto de fora: estica, puxa, olha e guarda no bolso. */
+const PLUCK = { grip: 0.3, show: 0.42, look: 1.15, end: 1.6 };
+/** A pinça da mão esquerda, no espaço da palma, e o canto do cartão que ela prende. */
+const PINCH = [0.026, -0.036, -0.104] as const;
+const CORNER = [-CARD.w / 2 + 0.016, CARD.middle - CARD.h / 2 + 0.045, 0] as const;
+const mix = {
+  p: [new T.Vector3(), new T.Vector3()],
+  q: [new T.Quaternion(), new T.Quaternion()],
+  s: [new T.Vector3(), new T.Vector3()],
+  m: new T.Matrix4(),
+  x: new T.Vector3(),
+  y: new T.Vector3(),
+  z: new T.Vector3(),
+};
 
 /** O nome escrito na cor da pessoa, para flutuar sobre a cabeça dela. */
 function tag() {
@@ -97,23 +121,22 @@ function flare() {
   return map;
 }
 
-/** A lanterna de mão: cabo que cabe no punho, cabeça mais larga e o vidro. */
-function lantern() {
+/** A lanterna na mão de um amigo; aponta ao longo de +Z. */
+function lantern(color: string) {
   const group = new T.Group(),
-    grip = new T.CylinderGeometry(FIST.thick.radius, FIST.thick.radius, 0.17, 10),
-    head = new T.CylinderGeometry(0.027, 0.016, 0.06, 14),
-    glass = new T.CircleGeometry(0.023, 14),
-    dark = new T.MeshStandardMaterial({
-      color: 0x24272a,
-      roughness: 0.55,
-      metalness: 0.5,
-    }),
-    lens = new T.MeshBasicMaterial({ color: 0xfff4d6, toneMapped: false }),
-    // Ao longo de +Z: é para lá que ela aponta.
-    body = new T.Mesh(grip.rotateX(Math.PI / 2), dark),
-    cap = new T.Mesh(head.rotateX(Math.PI / 2).translate(0, 0, 0.11), dark),
-    eye = new T.Mesh(glass.translate(0, 0, 0.1405), lens);
-  group.add(body, cap, eye);
+    { body, glass } = flashlight(color),
+    lens = new T.MeshBasicMaterial({ color: GLASS.on, toneMapped: false });
+  group.add(
+    new T.Mesh(
+      body,
+      new T.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.55,
+        metalness: 0.4,
+      }),
+    ),
+    new T.Mesh(glass, lens),
+  );
   return { group, lens };
 }
 
@@ -122,16 +145,24 @@ class Mate {
   readonly body: Person;
   readonly hand: Hand;
   readonly tag = tag();
-  readonly torch = lantern();
+  readonly torch: ReturnType<typeof lantern>;
+  /** Do molde para o tamanho desta pessoa. */
+  readonly scale: number;
+  /** O crachá que ela está pegando e onde ele estava. */
+  private grab?: { at: number; face: number; from: T.Matrix4 };
+  /** O cartão neste quadro, para quem desenha os crachás. */
+  readonly card = { shown: false, taken: false, face: 0, at: new T.Matrix4() };
   readonly glow: T.Sprite;
   private owned: { dispose(): void }[] = [];
   private phase = Math.random() * 6;
   private pace = 0;
+  /** De 0, em pé, a 1, agachada. */
   private crouch = 0;
   private kneel = 0;
   private fallen = 0;
   private work = 0;
   private far = false;
+  private turn = 0;
   private x = NaN;
   private z = NaN;
   face: number;
@@ -139,10 +170,12 @@ class Mate {
   constructor(face: number, halo: T.Texture) {
     this.face = face;
     this.hand = crew[face];
+    this.scale = this.hand.eyes / EYES;
+    this.torch = lantern(this.hand.color);
     this.body = person((v) => (this.owned.push(v), v), {
       who: this.hand.id,
       curl: 0.3,
-      scale: this.hand.scale,
+      scale: this.scale,
     });
     this.glow = new T.Sprite(
       new T.SpriteMaterial({
@@ -177,6 +210,11 @@ class Mate {
     return Math.floor(this.phase / Math.PI) !== before;
   }
 
+  /** Pega o crachá que estava em `from`. */
+  take(from: T.Matrix4, face: number) {
+    this.grab = { at: NaN, face, from };
+  }
+
   pose(p: MatePose, t: number, distance: number) {
     const { body, fallen, kneel, crouch, work } = this,
       { hips, torso, neck, head, legs } = body,
@@ -188,12 +226,15 @@ class Mate {
     const far = distance > 8;
     if (far !== this.far) body.lighten((this.far = far));
 
+    const { root } = body,
+      heading = p.yaw + Math.PI,
+      pluck = this.plucking(p, t, heading);
     body.walk(this.phase, walk * (1 + 0.45 * run) * up);
     for (const [i, { thigh, shin, foot }] of legs.entries()) {
       // Agachado, ajoelhado num joelho só, ou largado no chão.
-      thigh.rotation.x += -0.62 * crouch - (i ? 0.05 : 1.45) * kneel;
-      shin.rotation.x += 1.12 * crouch + (i ? 1.5 : 1.45) * kneel;
-      foot.rotation.x += -0.5 * crouch + (i ? 0.7 : 0) * kneel + 0.45 * fallen;
+      thigh.rotation.x += -1.06 * crouch - (i ? 0.05 : 1.45) * kneel;
+      shin.rotation.x += 1.86 * crouch + (i ? 1.5 : 1.45) * kneel;
+      foot.rotation.x += -0.8 * crouch + (i ? 0.7 : 0) * kneel + 0.45 * fallen;
       thigh.rotation.z = (i ? 1 : -1) * 0.1 * fallen;
       thigh.rotation.x -= (i ? 0.12 : 0.5) * fallen;
       shin.rotation.x += (i ? 0.2 : 0.95) * fallen;
@@ -203,7 +244,7 @@ class Mate {
     hips.rotation.y = 0.1 * swing * walk * up;
     torso.rotation.set(
       0.05 * walk + 0.13 * run + 0.42 * crouch + 0.55 * kneel + 0.12 * work,
-      -0.16 * swing * walk * up,
+      -0.16 * swing * walk * up + 0.75 * this.turn,
       0.02 * swing * walk,
     );
     body.breathe(1 + 0.012 * breath);
@@ -211,8 +252,9 @@ class Mate {
     head.rotation.set(
       T.MathUtils.clamp(-p.pitch * 0.55, -0.45, 0.45) * up -
         torso.rotation.x * 0.7 +
-        0.12 * work,
-      0.1 * swing * walk * up + 0.35 * fallen,
+        0.12 * work +
+        0.42 * pluck.show,
+      0.1 * swing * walk * up + 0.35 * fallen + 0.5 * this.turn - 0.2 * pluck.show,
       0.02 * Math.sin(t * 0.6 + this.phase),
     );
 
@@ -220,9 +262,9 @@ class Mate {
     const type = Math.sin(t * 7.3 + this.phase) * 0.16;
     body.reach(
       1,
-      0.08 - swing * 0.55 * walk + (1.02 + type) * work + 0.95 * kneel - 0.1 * fallen,
+      0.08 - swing * 0.55 * walk + (0.52 + 0.7 * type) * work + 0.8 * kneel - 0.1 * fallen,
       0.08 + 0.35 * fallen,
-      0.25 + 0.95 * run + 0.75 * work + 0.2 * kneel + 0.5 * fallen,
+      0.25 + 0.95 * run + 1.2 * work + 0.2 * kneel + 0.5 * fallen,
       0.25 * work,
     );
     body.reach(
@@ -233,44 +275,133 @@ class Mate {
       0.18,
     );
 
-    const { root } = body;
     root.position.set(p.x, 0.13 * fallen, p.z);
     // De costas no chão: a frente do corpo vira para cima.
-    root.rotation.set(-1.52 * fallen, p.yaw + Math.PI, 0, "YXZ");
+    root.rotation.set(-1.52 * fallen, heading, 0, "YXZ");
     this.root.updateMatrixWorld(true);
-    this.hold(p, fallen);
+    this.hold(p, fallen, swing * walk);
+    this.pluck(pluck);
 
     // O nome, do mesmo tamanho na tela a média distância.
     const label = this.tag.sprite,
       size = T.MathUtils.clamp(distance * 0.085, 0.26, 0.95);
     label.scale.set(size * 4 * 0.62, size * 0.62, 1);
-    label.position.set(p.x, (2.12 * this.hand.scale + size * 0.2) * up + 0.75 * fallen, p.z);
+    const tall = 1.92 * this.scale * (1 - 0.23 * crouch - 0.3 * kneel);
+    label.position.set(p.x, (tall + size * 0.32) * up + 0.75 * fallen, p.z);
     label.material.opacity = p.away ? 0.45 : 1;
   }
 
+  /** Em que ponto do gesto ele está, e quanto o corpo vira para o crachá. */
+  private plucking(p: MatePose, t: number, heading: number) {
+    const { grab, card } = this,
+      k = { arm: 0, held: 0, show: 0, stow: 0 };
+    card.shown = false;
+    let aim = 0;
+    if (grab) {
+      if (Number.isNaN(grab.at)) grab.at = t;
+      const age = t - grab.at,
+        { grip, show, look, end } = PLUCK;
+      if (age < 0 || age > end || p.life !== "up") this.grab = undefined;
+      else {
+        k.arm = smooth(age, 0, 0.2) * (1 - smooth(age, end - 0.2, end));
+        k.held = smooth(age, grip - 0.04, grip + 0.1);
+        k.show = smooth(age, show - 0.1, show + 0.2) * (1 - smooth(age, look, look + 0.2));
+        k.stow = smooth(age, look, look + 0.25);
+        // Vira para onde ele estava, sem torcer mais do que a cintura deixa.
+        const e = grab.from.elements,
+          to = Math.atan2(e[12] - p.x, e[14] - p.z) - heading;
+        aim =
+          T.MathUtils.clamp(Math.atan2(Math.sin(to), Math.cos(to)), -0.8, 0.8) *
+          (1 - smooth(age, show - 0.1, show + 0.25));
+        card.shown = age < look + 0.2;
+        card.taken = age >= grip;
+        card.face = grab.face;
+      }
+    }
+    this.turn = aim * k.arm;
+    return k;
+  }
+  /** A mão esquerda vai até o crachá, traz para perto do rosto e guarda. */
+  private pluck(k: ReturnType<Mate["plucking"]>) {
+    const { body, grab, card, scale } = this;
+    if (!grab || k.arm <= 0) return;
+    const { torso, arms } = body;
+    // O braço tem o seu alcance: mais longe que isso, o cartão vem até a mão.
+    AT.set(0, CARD.middle, 0).applyMatrix4(grab.from);
+    WORK.copy(arms[1].upper.position);
+    torso.localToWorld(WORK);
+    AT.sub(WORK).clampLength(0.2, 0.47 * scale).add(WORK);
+    AT.lerp(torso.localToWorld(WORK.set(0.05, 0.4, 0.31)), k.show * (1 - k.stow));
+    AT.lerp(torso.localToWorld(WORK.set(0.2, 0.08, 0.1)), k.stow);
+    body.grasp(1, AT, UP, k.arm, [0.45, -1, 0.05]);
+    // Aberta até chegar; depois, uma pinça: dedos atrás do cartão, polegar na frente.
+    const curl = 0.1 + 0.16 * k.held;
+    body.grab(1, 0.26 + (curl - 0.26) * k.arm, curl, 0.3 + 0.55 * k.held);
+    if (!card.shown) return;
+    card.at.copy(grab.from);
+    if (!card.taken) return;
+    body.root.updateMatrixWorld(true);
+    const { p, q, s, m, x, y, z } = mix;
+    grab.from.decompose(p[0], q[0], s[0]);
+    // Preso pelo canto de baixo, com a foto virada para o rosto de quem pegou.
+    arms[1].palm.localToWorld(AT.set(...PINCH));
+    body.head.localToWorld(z.set(0, 0.02, 0.06)).sub(AT).normalize();
+    x.crossVectors(UP, z).normalize();
+    y.crossVectors(z, x);
+    q[1].setFromRotationMatrix(m.makeBasis(x, y, z));
+    // Some no bolso: encolhe só no fim, já atrás da mão.
+    s[1].setScalar(SMALL * (1 - 0.9 * smooth(k.stow, 0.5, 1)));
+    p[1].set(...CORNER).multiply(s[1]).applyQuaternion(q[1]);
+    m.compose(p[1].subVectors(AT, p[1]), q[1], s[1]);
+    // O caminho é o do meio do cartão, não o do gancho lá em cima.
+    AT.set(0, CARD.middle, 0).applyMatrix4(grab.from);
+    WORK.set(0, CARD.middle, 0).applyMatrix4(m);
+    AT.lerp(WORK, k.held);
+    q[0].slerp(q[1], k.held);
+    s[0].lerp(s[1], k.held);
+    p[0].set(0, CARD.middle, 0).multiply(s[0]).applyQuaternion(q[0]);
+    card.at.compose(p[1].copy(AT).sub(p[0]), q[0], s[0]);
+  }
+
   /** A mão direita fecha no cabo e a lanterna vai para onde ele olha. */
-  private hold(p: MatePose, fallen: number) {
-    const { body, torch } = this,
-      { palm } = body.arms[0],
+  private hold(p: MatePose, fallen: number, swing: number) {
+    const { body, torch, scale } = this,
+      { palm, upper, fore, hand } = body.arms[0],
+      { curl, thumb, seat } = FIST.torch,
       tilt = p.pitch * (1 - fallen);
     FORWARD.set(
       -Math.sin(p.yaw) * Math.cos(tilt),
       Math.sin(tilt) + 0.12 * fallen,
       -Math.cos(p.yaw) * Math.cos(tilt),
     ).normalize();
-    // Onde a mão já está, pela pose do braço; o punho só gira para o cabo.
-    palm.localToWorld(HANDLE.set(...HOLLOW));
-    if (this.far) {
-      body.grab(0, FIST.thick.curl, FIST.thick.curl, FIST.thick.thumb);
-    } else {
-      body.grasp(0, HANDLE, FORWARD);
-      body.grab(0, FIST.thick.curl, FIST.thick.curl, FIST.thick.thumb);
-    }
-    torch.group.position.copy(HANDLE).addScaledVector(FORWARD, 0.012);
+    // O braço pende do ombro e o antebraço desce para a frente, abaixo da mira:
+    // é assim que a palma fica para dentro e o polegar, para a frente.
+    // No chão, a mão fica onde o braço caiu.
+    palm.localToWorld(HANDLE.set(...seat));
+    const ahead = 0.05 * swing - 0.12,
+      out = 0.24 + 0.16 * Math.max(this.kneel, this.crouch),
+      drop = Math.max(-1.45, tilt - SLOPE),
+      sin = Math.sin(p.yaw),
+      cos = Math.cos(p.yaw);
+    body.torso.localToWorld(ELBOW.copy(upper.position));
+    WORK.set(out * cos - ahead * sin, -1, -out * sin - ahead * cos)
+      .normalize()
+      .multiplyScalar(-fore.position.y * scale);
+    ELBOW.add(WORK);
+    // Do cotovelo ao vão do punho: o antebraço e meia mão, que já vai virando.
+    AT.set(-sin * Math.cos(drop), Math.sin(drop), -cos * Math.cos(drop))
+      .multiplyScalar((0.066 - hand.position.y) * scale)
+      .add(ELBOW);
+    HANDLE.lerp(AT, 1 - fallen);
+    body.torso.worldToLocal(ELBOW).sub(upper.position);
+    body.grasp(0, HANDLE, FORWARD, 1, [ELBOW.x, ELBOW.y, ELBOW.z], FIST.torch);
+    body.grab(0, curl, curl[0], thumb);
+    torch.group.position.copy(HANDLE);
+    torch.group.scale.setScalar(this.scale);
     torch.group.quaternion.setFromUnitVectors(WORK.set(0, 0, 1), FORWARD);
-    torch.lens.color.setHex(p.torch ? 0xfff4d6 : 0x20231f);
+    torch.lens.color.setHex(p.torch ? GLASS.on : GLASS.off);
     const { glow } = this;
-    glow.position.copy(torch.group.position).addScaledVector(FORWARD, 0.17);
+    glow.position.copy(HANDLE).addScaledVector(FORWARD, (LENS + 0.012) * this.scale);
     glow.visible = p.torch;
   }
   /** Quanto o vidro da lanterna está virado para quem olha. */
@@ -356,6 +487,15 @@ export class Mates {
       raising: false,
     }));
   }
+  /** Um amigo pegou o crachá que estava em `from`. */
+  take(id: string, from: T.Matrix4, face: number) {
+    this.bodies.get(id)?.take(from, face);
+  }
+  /** Os cartões que estão na mão de alguém agora. */
+  cards(badges: Badges) {
+    for (const { root, card } of this.bodies.values())
+      if (root.visible && card.shown) badges.carry(card.at, card.face, card.taken);
+  }
   /** Quem está na sala agora; troca o corpo de quem mudou de personagem. */
   cast(list: readonly { id: string; face: number }[]) {
     void rehearse(list.map(({ face }) => crew[face].id));
@@ -415,8 +555,8 @@ export class Mates {
       mate.root.visible = clear && depth > -1.6 && (d > 0.42 || p.life !== "up");
       if (!mate.root.visible) continue;
       mate.tag.write(p.nick, mate.hand.color);
-      // De quem está no chão aqui do lado, o nome já vem no aviso de levantar.
-      mate.tag.sprite.visible = d < 18 && (p.life === "up" || d > 2.4);
+      // De quem está no chão, o nome já vem no aviso de levantar.
+      mate.tag.sprite.visible = d < 18 && p.life === "up";
       mate.pose(p, t, d);
       mate.shine(camera.position, power);
     }
@@ -437,7 +577,8 @@ export class Mates {
       x = -Math.sin(p.yaw) * Math.cos(pitch),
       z = -Math.cos(p.yaw) * Math.cos(pitch),
       y = Math.sin(pitch),
-      high = p.life === "up" ? (p.quiet ? 0.95 : 1.24) : 0.16;
+      // A altura é a da lanterna dele; antes de aparecer, a de quem está em pé.
+      high = mate.torch.group.position.y || 0.97 * mate.scale;
     // Da mão direita dele, um pouco à frente do corpo.
     const ax = p.x - Math.cos(p.yaw) * -0.22 + x * 0.5,
       az = p.z - Math.sin(p.yaw) * 0.22 + z * 0.5;

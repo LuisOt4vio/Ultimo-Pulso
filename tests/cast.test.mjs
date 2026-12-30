@@ -31,7 +31,8 @@ const story = [
   ],
   // A turma do multiplayer passa pelas mesmas provas de mão, pé e lado.
   roles = [...story, ...CREW],
-  sleeves = ["kai", "first", "maya", "iris", "cael"],
+  // Da turma, cada um só baixa o próprio braço.
+  sleeves = ["kai", "first", "maya", "iris", "cael", ...CREW],
   pieces = [...roles, ...sleeves.map((s) => s + "-arm")],
   own = (x) => x;
 await rehearse(pieces);
@@ -90,13 +91,13 @@ function chirality(mesh, hand, curl) {
   return Math.sign(fingers.cross(inward).dot(thumb.sub(palm)));
 }
 
-test("O elenco cabe em três megas, a turma em um e meio, e em qualquer placa", () => {
+test("O elenco cabe em três megas, a turma em dois, e em qualquer placa", () => {
   let total = 0,
     party = 0;
   for (const piece of pieces) {
     assert.ok(existsSync(file(piece)), piece);
     const { size } = statSync(file(piece));
-    if (CREW.includes(piece)) party += size;
+    if (CREW.includes(piece.replace("-arm", ""))) party += size;
     else total += size;
     const near = mold(piece).index.count / 3,
       far = mold(piece, true).index.count / 3;
@@ -104,13 +105,13 @@ test("O elenco cabe em três megas, a turma em um e meio, e em qualquer placa", 
     assert.ok(far <= 9000, `${piece} de longe: ${far} triângulos`);
   }
   assert.ok(total < 3 * 1024 * 1024, `${(total / 1048576).toFixed(2)} MB`);
-  assert.ok(party < 1.5 * 1024 * 1024, `${(party / 1048576).toFixed(2)} MB`);
+  assert.ok(party < 2 * 1024 * 1024, `${(party / 1048576).toFixed(2)} MB`);
   assert.equal(CREW.length, 6);
   assert.ok(seated());
   // Ninguém da turma aparece nas cenas da história.
   for (const piece of billing.flat()) {
     assert.ok(pieces.includes(piece), piece);
-    assert.ok(!CREW.includes(piece), piece);
+    assert.ok(!CREW.includes(piece.replace("-arm", "")), piece);
   }
 });
 

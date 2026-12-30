@@ -43,7 +43,11 @@ function Mates({ coop }: { coop: CoopView }) {
   );
 }
 
-/** As placas de quem caiu ou chamou, presas ao lugar deles no mundo. */
+/**
+ * Quem caiu (um coração batendo, com o tempo que resta em volta) ou chamou,
+ * preso ao lugar da pessoa no mundo. Encolhe com a distância: longe, a pessoa
+ * é pequena e o aviso não pode ser maior que ela.
+ */
 function Signs({ game }: { game: GameScene }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -60,7 +64,11 @@ function Signs({ game }: { game: GameScene }) {
         let el = made.get(s.id);
         if (!el) {
           el = document.createElement("div");
-          el.append(document.createElement("b"), document.createElement("span"));
+          el.append(
+            document.createElement("i"),
+            document.createElement("b"),
+            document.createElement("span"),
+          );
           root.append(el);
           made.set(s.id, el);
         }
@@ -68,9 +76,11 @@ function Signs({ game }: { game: GameScene }) {
         el.dataset.kind = s.kind;
         el.dataset.out = String(s.out);
         el.style.setProperty("--who", s.color);
+        el.style.setProperty("--left", s.left.toFixed(3));
+        el.style.setProperty("--size", String(Math.max(0.72, 1.04 - s.far * 0.018)));
         el.style.left = `${s.x * 100}%`;
         el.style.top = `${s.y * 100}%`;
-        const [name, far] = el.children,
+        const [, name, far] = el.children,
           text = `${s.far} m`;
         if (name.textContent !== s.nick) name.textContent = s.nick;
         if (far.textContent !== text) far.textContent = text;

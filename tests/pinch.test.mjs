@@ -98,7 +98,8 @@ test("O punho fecha em volta do cabo: encosta e não entra", () => {
   const dist = ({ at }) => Math.hypot(at.y - HOLLOW[1], at.z - HOLLOW[2]) * 1000,
     same = new T.Matrix4();
   for (const who of ["first", "iris", "maya"])
-    for (const [name, { radius, curl, thumb }] of Object.entries(FIST).filter(([, f]) => f.radius)) {
+    // A pega da lanterna, de viés, é medida em mates.test.mjs.
+    for (const [name, { radius, curl, thumb }] of Object.entries(FIST).filter(([, f]) => f.radius && !f.slant)) {
       const hand = arm((x) => x, { who, right: true });
       for (const wrap of name === "thick" ? [thumb, FIST.along] : [thumb]) {
         hand.curl(curl, undefined, wrap);

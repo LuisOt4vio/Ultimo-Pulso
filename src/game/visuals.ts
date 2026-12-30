@@ -66,6 +66,13 @@ uniform float neonDecay;
 uniform vec3 neonThreat;
 uniform float neonCalm;
 uniform float neonClock;
+// O apagão que vem do fundo: centro, raio que ainda está aceso e quanto escurece.
+uniform vec4 neonGone;
+// Antes de cair, a energia sobe: até os trechos mortos acendem.
+uniform float neonSurge;
+float npGone(vec3 w){
+ return 1.-neonGone.w*smoothstep(neonGone.z-.9,neonGone.z+.9,distance(w.xz,neonGone.xy));
+}
 float npHash(float n){return fract(sin(n*12.9898)*43758.5453);}
 float npNeon(vec3 w){
  vec2 seg=floor((w.xz+vec2(.37,.61))/1.73);
@@ -78,7 +85,7 @@ float npNeon(vec3 w){
  float near=neonThreat.z*(1.-smoothstep(2.5,11.,distance(w.xz,neonThreat.xy)));
  float tr=npHash(floor(neonClock*24.+h*50.)+7.);
  on*=mix(1.,mix(step(.5,tr)*.95+.05,.45,neonCalm),near);
- return mix((.5+.5*h2)*on,.025,dead);
+ return mix(mix((.5+.5*h2)*on,.025,dead),3.2,neonSurge)*npGone(w);
 }
 // Lâmpadas do andar, já calculadas num mapa. Com o Firewall por perto elas
 // se apagam em volta dele: a escuridão que anda pelo corredor é o aviso.
@@ -88,7 +95,7 @@ uniform vec3 lampNow[${maxLamps}];
 float npDread(vec3 w){
  float near=neonThreat.z*(1.-smoothstep(3.,14.,distance(w.xz,neonThreat.xy)));
  float tr=npHash(floor(neonClock*17.)+3.);
- return 1.-near*mix(.94-.5*step(.74,tr),.6,neonCalm);
+ return (1.-near*mix(.94-.5*step(.74,tr),.6,neonCalm))*npGone(w);
 }
 // Luz de um tubo: o mapa diz qual lâmpada este ponto enxerga e quanto dela;
 // a queda sai da distância real até o ponto mais próximo do tubo.
@@ -352,6 +359,8 @@ export function architecture(
   const clock = { value: 0 };
   const calmUniform = { value: 0 };
   const threat = new T.Vector3();
+  const gone = new T.Vector4();
+  const surge = { value: 0 };
   const H = 4.15;
   const walls: T.BufferGeometry[] = [],
     floors: T.BufferGeometry[] = [],
@@ -427,6 +436,8 @@ export function architecture(
     torchSpace,
     neonDecay: { value: 0.34 + level * 0.06 },
     neonThreat: { value: threat },
+    neonGone: { value: gone },
+    neonSurge: surge,
     neonCalm: calmUniform,
     neonClock: clock,
     lampMap: { value: lampMap },
@@ -445,10 +456,16 @@ export function architecture(
         shader.vertexShader.replace(
           "#include <project_vertex>",
           `#include <project_vertex>
-      vec3 facing=normalize(normalMatrix*normal);
+      vec3 npN=normal;
+      vec4 npP=vec4(transformed,1.);
+      #ifdef USE_INSTANCING
+        npN=normalize(mat3(instanceMatrix)*npN);
+        npP=instanceMatrix*npP;
+      #endif
+      vec3 facing=normalize(normalMatrix*npN);
       hardwareEye=vec4(mvPosition.xyz,max(0.,-dot(mvPosition.xyz,facing)));
-      npWorld=(modelMatrix*vec4(transformed,1.)).xyz;
-      npNormal=mat3(modelMatrix)*normal;
+      npWorld=(modelMatrix*npP).xyz;
+      npNormal=mat3(modelMatrix)*npN;
       ${props ? "npGlow=glow;" : ""}`,
         );
       shader.fragmentShader =
@@ -1025,9 +1042,16 @@ void main(){
           ));
       const gasp = !still && hash01(Math.floor(time * 15) + i * 7.3) > 0.8;
       const level =
-        lampLevel(lamp, time, still) *
+        T.MathUtils.lerp(lampLevel(lamp, time, still), 1.5, surge.value) *
         Math.min(1, alarm.x) *
-        (1 - near * (gasp ? 0.35 : 0.94));
+        (1 - near * (gasp ? 0.35 : 0.94)) *
+        (1 -
+          gone.w *
+            T.MathUtils.smoothstep(
+              Math.hypot(lamp.x - gone.x, lamp.z - gone.y),
+              gone.z - 0.6,
+              gone.z + 0.6,
+            ));
       lampColor
         .copy(lamp.group === 3 ? lampRed : lampTint)
         .multiplyScalar(level);
@@ -1062,9 +1086,14 @@ void main(){
     alarm,
     calm: calmUniform,
     threat,
+    gone,
+    surge,
     sway,
     beam: beam.value,
     badges: decor.badges,
+    busy: decor.busy,
+    /** Metal com a mesma luz das paredes, para o que se mexe nelas. */
+    metal: () => corridorMetal(true),
     dispose() {
       lampMap.dispose();
       inkFaces.dispose();

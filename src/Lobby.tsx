@@ -1,3 +1,5 @@
+import { LobbyStage } from "./LobbyStage";
+import "./stage.css";
 import {
   useEffect,
   useRef,
@@ -209,7 +211,33 @@ function Board({ view }: { view: RoomView }) {
         {view.kind === "web" ? <CopyInvite code={view.code} /> : <Invite />}
       </header>
 
-      <ul className="rack" aria-label="Escolha quem você vai ser">
+      <div className="crew-stage">
+          <LobbyStage faces={Array.from({ length: SEATS }, (_, i) => view.seats[i]?.face ?? -1)} />
+          <ul className="roster" aria-label="Quem está na sala">
+          {Array.from({ length: SEATS }, (_, i) => {
+            const s = view.seats[i];
+            return s ? (
+              <li key={s.id} style={tint(s.face)} data-away={s.away}>
+                <b>{s.host && <span aria-label="Anfitrião">♛ </span>}{s.nick}</b>
+                <span>
+                  {s.away
+                    ? "saiu da tela"
+                    : s.playing
+                      ? "no andar"
+                      : s.host
+                        ? "anfitrião"
+                        : "na sala"}
+                </span>
+              </li>
+            ) : (
+              <li key={i} className="empty">
+                <span>lugar vazio</span>
+              </li>
+            );
+          })}
+        </ul>
+        </div>
+        <ul className="rack" aria-label="Escolha quem você vai ser">
         {crew.map((c, face) => {
           const owner = view.seats.find((s) => s.face === face);
           return (
@@ -240,29 +268,7 @@ function Board({ view }: { view: RoomView }) {
       </p>
 
       <div className="lobby-foot">
-        <ul className="roster" aria-label="Quem está na sala">
-          {Array.from({ length: SEATS }, (_, i) => {
-            const s = view.seats[i];
-            return s ? (
-              <li key={s.id} style={tint(s.face)} data-away={s.away}>
-                <b>{s.nick}</b>
-                <span>
-                  {s.away
-                    ? "saiu da tela"
-                    : s.playing
-                      ? "no andar"
-                      : s.host
-                        ? "começa a descida"
-                        : "na sala"}
-                </span>
-              </li>
-            ) : (
-              <li key={i} className="empty">
-                <span>lugar vazio</span>
-              </li>
-            );
-          })}
-        </ul>
+        
         <div className="descent">
           <p>
             Começar no andar {view.floor + 1}, {sectors[view.floor]}. O{" "}

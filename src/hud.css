@@ -108,6 +108,10 @@
   font-size: 1.15em;
   font-weight: 600;
 }
+/* Notícia ruim da turma: só a letra é vermelha, a caixa cheia é para perigo. */
+.notice[data-bad="true"] {
+  color: var(--blood-text);
+}
 .notice[data-danger="true"] {
   background: var(--blood);
   color: #fff;

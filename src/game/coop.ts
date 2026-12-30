@@ -1,4 +1,4 @@
-import { crew, RAISE, pulseLeft } from "./crew";
+import { crew, CROUCH, RAISE, pulseLeft } from "./crew";
 import { Mates, type MatePose } from "./mates";
 import { elbow, Glide } from "../net/glide";
 import type { FoeShot, Life, Stage, Way, Word } from "../net/packet";
@@ -82,6 +82,8 @@ export interface Signpost {
   z: number;
   nick: string;
   color: string;
+  /** Quanto resta do pulso de quem caiu, de 0 a 1. */
+  left: number;
 }
 
 const CALL_SHOWN = 7;
@@ -98,6 +100,7 @@ interface Track {
   falls: number;
   call: number;
   callAt: number;
+  pulse: number;
   noise: number;
   pose: MatePose;
   prey: Prey;
@@ -114,7 +117,7 @@ export interface Mark {
 }
 /** O que mudou na sala desde o último quadro, para o jogo reagir. */
 export interface News {
-  badges: { cell: number; by: string }[];
+  badges: { cell: number; by: string; id: string }[];
   boards: { i: number; by: string }[];
   lift: string | null;
   rack: string | null;
@@ -174,6 +177,14 @@ export class Coop {
   }
   get face() {
     return this.room.face;
+  }
+  /** Altura dos meus olhos, ou dos olhos do amigo que eu assisto. */
+  get eyes() {
+    const { life } = this.word,
+      friend = life === "out" ? this.poses().find((p) => p.id === this.watch) : undefined;
+    return friend
+      ? crew[friend.face].eyes * (friend.quiet ? CROUCH : 1)
+      : crew[this.face].eyes;
   }
   /** O jeito da personagem que eu escolhi. */
   is(id: (typeof crew)[number]["id"]) {
@@ -245,12 +256,12 @@ export class Coop {
     for (const w of others) this.follow(w, now, cellOf, news);
 
     const all = gather(n, others);
-    for (const { nick, work } of others) {
+    for (const { nick, id, work } of others) {
       if (work?.n !== n) continue;
       for (const cell of work.badges)
         if (!this.seen.badges.has(cell) && all.badges.includes(cell)) {
           this.seen.badges.add(cell);
-          news.badges.push({ cell, by: nick });
+          news.badges.push({ cell, by: nick, id });
         }
       const fresh = work.boards & ~this.seen.boards;
       for (let i = 0; i < 8; i++)
@@ -291,6 +302,7 @@ export class Coop {
         falls: w.falls,
         call: w.call?.n ?? 0,
         callAt: -99,
+        pulse: 1,
         noise: w.noise,
         here: -1,
         pose: {
@@ -381,6 +393,7 @@ export class Coop {
       fair: w.life === "up" && !w.away && !w.inside && !w.safe,
     });
     k.here = cell;
+    k.pulse = w.pulse / pulseLeft(w.falls);
     if (w.life !== k.life) {
       if (w.life === "dying") news.fell.push({ nick: w.nick, id: w.id, x, z });
       else if (w.life === "up" && k.life === "down") news.rose.push(w.nick);
@@ -577,9 +590,10 @@ export class Coop {
         color = crew[face].color;
       // Já estou do lado: a pessoa se vê, e a placa só cobriria ela.
       if (Math.hypot(x - me.x, z - me.z) < SIGN_NEAR) continue;
-      if (k.life === "down") list.push({ id, kind: "down", x, z, nick, color });
+      if (k.life === "down")
+        list.push({ id, kind: "down", x, z, nick, color, left: k.pulse || 0 });
       else if (now - k.callAt < CALL_SHOWN && k.life === "up")
-        list.push({ id, kind: "call", x, z, nick, color });
+        list.push({ id, kind: "call", x, z, nick, color, left: 1 });
     }
     return list;
   }

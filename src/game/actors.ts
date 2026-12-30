@@ -2,8 +2,10 @@ import * as T from "three";
 import type { Vec } from "./cast";
 import { flesh } from "./flesh";
 import {
+  bends,
   BODY,
   fingers,
+  first,
   fold,
   jointsOf,
   LOOSE,
@@ -13,6 +15,7 @@ import {
   strike,
   type Role,
   type Sleeve,
+  type Curl,
 } from "./troupe";
 
 /** Registra o que precisa ser solto quando a cena acaba. */
@@ -98,7 +101,7 @@ export function person(own: Own, look: Look) {
   };
   const whole = mesh.geometry,
     light = mold(look.who, true);
-  const grab = (i: number, amount: number, index = amount, thumb = amount) =>
+  const grab = (i: number, amount: Curl, index = first(amount), thumb = first(amount)) =>
     fold(arms[i].digits, amount, index, thumb);
   if (look.curl !== undefined) for (const i of [0, 1]) grab(i, look.curl);
   const { knee, hip, ankle } = BODY,
@@ -190,7 +193,8 @@ export function person(own: Own, look: Look) {
     /**
      * Fecha a mão em volta de algo: o vão do punho vai até `at` e o que ela
      * segura corre por `along` (os dois no mundo), saindo pelo lado do polegar.
-     * `elbow` diz para onde o cotovelo pende, no espaço do tronco.
+     * `elbow` diz para onde o cotovelo pende, no espaço do tronco; `how`, por
+     * onde e com que viés o que ela segura cruza a palma (FIST.torch).
      */
     grasp(
       i: number,
@@ -198,6 +202,7 @@ export function person(own: Own, look: Look) {
       along: T.Vector3,
       k = 1,
       elbow: Vec = [i ? 0.5 : -0.5, -1, -0.15],
+      how: { slant: number; seat: Readonly<Vec> } = { slant: 0, seat: HOLLOW },
     ) {
       if (k <= 0) return;
       const { upper, fore, hand, palm } = arms[i],
@@ -214,14 +219,16 @@ export function person(own: Own, look: Look) {
         turn = new T.Quaternion(),
         wrist = new T.Vector3(),
         bent = new T.Vector3(),
-        fingers = goal.clone().sub(upper.position);
+        fingers = goal.clone().sub(upper.position),
+        oblique = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), -side * how.slant);
       let bend = 0;
       // Os dedos seguem o antebraço até onde o que ela segura deixa.
       for (let n = 0; n < 4; n++) {
         const back = fingers.addScaledVector(axis, -fingers.dot(axis)).normalize().negate();
         frame.makeBasis(axis, new T.Vector3().crossVectors(back, axis), back);
         turn.setFromRotationMatrix(frame);
-        wrist.set(...HOLLOW).applyQuaternion(turn).negate().add(goal);
+        turn.multiply(oblique);
+        wrist.set(...how.seat).applyQuaternion(turn).negate().add(goal);
         const to = wrist.clone().sub(upper.position),
           far = Math.min(a + b - 0.004, Math.max(0.08, to.length())),
           open = (a * a + far * far - b * b) / (2 * a * far);
@@ -311,7 +318,20 @@ export const FIST = {
   thin: { radius: 0.0095, curl: 0.72, thumb: 1.1 },
   /** Polegar esticado ao longo do cabo, em vez de fechado por cima. */
   along: -0.13,
-};
+  /**
+   * Lanterna: o cabo cruza a palma de viés, da base do mindinho à raiz do
+   * indicador, os dedos fecham por baixo e o polegar, por cima. É o que deixa a
+   * mão apontar para a frente sem torcer o punho além do que um punho torce.
+   */
+  torch: {
+    radius: 0.0125,
+    curl: [0.54, 0.8, 0.78, 0.74],
+    thumb: 0.87,
+    /** Viés do cabo na palma, em radianos, e o ponto dela por onde ele passa. */
+    slant: 0.65,
+    seat: [0, -0.032, -0.066],
+  },
+} as const;
 export function arm(own: Own, look: ArmLook) {
   const root = new T.Group(),
     side = look.right ? -1 : 1,
@@ -320,15 +340,19 @@ export function arm(own: Own, look: ArmLook) {
   root.add(base);
   const digits = fingers(base, side),
     { chain } = digits;
-  const { material } = flesh(look.also);
+  const { material } = flesh(look.also),
+    piece = `${look.who}-arm` as const,
+    // Só a turma dobra o punho; nos outros, mão e antebraço são uma peça.
+    wrist = bends(piece) ? new T.Bone() : undefined;
+  if (wrist) base.add(wrist);
   material.color.setScalar(look.shade ?? 1);
   own(material);
   // A mão dela está na frente de tudo: pintada primeiro, poupa o que ela cobre.
   dress(
     own,
     root,
-    [base, ...chain],
-    mold(`${look.who}-arm`, false, look.right),
+    wrist ? [base, ...chain, wrist] : [base, ...chain],
+    mold(piece, false, look.right),
     material,
   ).renderOrder = -200;
   const spot = (parent: T.Object3D, at: Vec) => {
@@ -347,9 +371,15 @@ export function arm(own: Own, look: ArmLook) {
   return {
     root,
     /** 0 aberta, 1 punho. `index` dobra só o indicador; `thumbs`, o polegar. */
-    curl(amount: number, index = amount, thumbs = amount) {
+    curl(amount: Curl, index = first(amount), thumbs = first(amount)) {
       fold(digits, amount, index, thumbs);
     },
+    /** Dobra o punho, em radianos: para o lado do mindinho e para o dorso. */
+    cock(angle: number, back = 0) {
+      if (wrist) wrist.rotation.set(-back, -side * angle, 0, "YXZ");
+    },
+    /** O antebraço, que segue a mão até onde `cock` manda. */
+    fore: wrist ?? base,
     point,
     press,
     pad,

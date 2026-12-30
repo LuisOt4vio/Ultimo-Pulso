@@ -545,6 +545,8 @@ export type Dressing = {
   murals: Mural[];
   /** Onde cada crachá está pendurado, por célula. */
   badges: Map<number, BadgeSpot>;
+  /** Células que já têm objeto, crachá ou caixa. */
+  busy: Set<number>;
   update: (visible: Uint8Array) => void;
 };
 
@@ -992,6 +994,7 @@ export function dressing(
     decals: b.geometry,
     murals,
     badges,
+    busy: new Set([...used, ...skip, ...hang]),
     map: atlas(level, lean ? 0.5 : 1),
     update(visible) {
       a.update(visible);

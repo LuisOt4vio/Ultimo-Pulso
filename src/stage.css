@@ -1,0 +1,88 @@
+.home-screen .lobby:has(.crew-stage) {
+  width: min(100%, 82em);
+  gap: .85em;
+}
+.crew-stage {
+  position: relative;
+  isolation: isolate;
+  height: clamp(14em, 42vh, 32em);
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, #030a11, transparent 65%, #081820 66%, #02080f),
+    repeating-linear-gradient(90deg,#0c1e27 0 3px,#132d38 4px 6px,#07151f 7px 40px);
+  border-block: 1px solid #77dfee42;
+}
+.stage-art, .stage-art canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  pointer-events: none;
+}
+.stage-art > div {
+  flex: 1;
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  color: #85c2cc55;
+  background: radial-gradient(ellipse at 50% 80%, #25778c25, transparent 70%);
+}
+.stage-art > div::after {
+  content: "";
+  position: absolute;
+  bottom: 9.5%;
+  transform: translateY(50%);
+  width: 85%;
+  height: 8%;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  box-shadow: inset 0 0 10px currentColor, 0 4px 0 #051217, 0 5px 0 currentColor;
+}
+.stage-art [data-filled=true] {
+  color: #87f6ff;
+  background: radial-gradient(ellipse at center bottom, #58e5ff55, transparent 76%);
+}
+.stage-art [data-filled=true]::after {
+  background: #66e6ff45;
+  filter: drop-shadow(0 0 9px #29deff);
+}
+.stage-art img {width: 85%; position: relative; z-index: 1}
+.stage-art span {font: 200 2em monospace}
+.crew-stage ul.roster {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+}
+.crew-stage .roster li {
+  flex: 1;
+  min-width: 0;
+  display: block;
+  text-align: center;
+  background: none;
+  border: none;
+  padding: .5em .1em;
+}
+.crew-stage .roster li > * {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.crew-stage .roster li.empty {opacity: .55}
+.lobby:has(.crew-stage) .lobby-foot {grid-template-columns: 1fr auto}
+.lobby:has(.crew-stage) .rack .photo {max-height: 8vh}
+@media(max-width: 700px) {
+  .crew-stage {height: clamp(10em, 43vw, 16em)}
+  .crew-stage .roster li {font-size: .7em}
+  .lobby:has(.crew-stage) .lobby-foot {grid-template-columns: 1fr}
+}
+.home-screen:has(.crew-stage) {padding-block: 1vh; overflow-y: auto}
+.lobby:has(.crew-stage) {margin-block: auto}
+@media(min-width: 701px) {
+  .lobby:has(.crew-stage) .crew-stage {height: clamp(12em, 38vh, 32em)}
+}

@@ -69,6 +69,10 @@ const BULK: Record<Body, number> = {
 const CEILING = lift.wallHeight - 0.62,
   CRAWL = 1.15;
 
+/** Segundos do silêncio. */
+export const HUSH = 4.6;
+/** Os avisos que não são de nenhum andar (unease.ts). */
+export type Sign = "steps" | "shade" | "glimpse" | "hush" | "crowd" | "visit";
 /** Dono de todas as assombrações dos corredores, uma por vez. */
 export class Haunting {
   readonly bodies: Record<Body, Figure> = {
@@ -154,13 +158,7 @@ export class Haunting {
     // Melhor esperar um lugar perto do que surgir longe; a espera tem limite.
     this.reach = only ? 5 : Math.min(5, this.tries * 0.45);
     for (const kind of order) {
-      Object.assign(this.h, REST, {
-        lunge: 0,
-        lean: 0,
-        grip: undefined,
-        crawl: false,
-        calm: s.calm,
-      });
+      this.ready(s);
       const act = this[kind](s);
       if (!act) continue;
       this.act = act;
@@ -169,6 +167,36 @@ export class Haunting {
       return true;
     }
     return false;
+  }
+  private get sculpted() {
+    return this.roots.every((root) => {
+      let whole = true;
+      root.traverse((o) => {
+        if (o instanceof T.Mesh && (o.geometry.index?.count ?? 9) <= 3)
+          whole = false;
+      });
+      return whole;
+    });
+  }
+  private ready(s: Sight) {
+    Object.assign(this.h, REST, {
+      lunge: 0,
+      lean: 0,
+      grip: undefined,
+      crawl: false,
+      calm: s.calm,
+    });
+  }
+  /** Um aviso solto: não conta como a assombração do andar. */
+  omen(kind: Sign, s: Sight, crew = false) {
+    if (this.busy) return false;
+    // Num computador lento os corpos ainda podem estar sendo esculpidos.
+    if (kind !== "steps" && kind !== "hush" && !this.sculpted) return false;
+    this.ready(s);
+    const act = this[kind](s, crew);
+    if (!act) this.clear();
+    this.act = act;
+    return !!act;
   }
   /** O bote do andar, com o grito. */
   strike(floor: number, calm: boolean) {
@@ -350,6 +378,218 @@ export class Haunting {
     const { root } = this.figure!;
     root.position.y = CEILING;
     root.rotation.set(0, heading, Math.PI, "YXZ");
+  }
+
+  /** Um ponto do caminho que ela fez, `far` metros para trás. */
+  private behind(s: Sight, far: number, p: { x: number; z: number }) {
+    let left = far,
+      x = s.x,
+      z = s.z;
+    for (let i = this.trail.length - 1; i >= 0; i--) {
+      const q = this.trail[i],
+        leg = Math.hypot(q.x - x, q.z - z);
+      if (leg >= left) {
+        p.x = x + ((q.x - x) * left) / leg;
+        p.z = z + ((q.z - z) * left) / leg;
+        return true;
+      }
+      left -= leg;
+      x = q.x;
+      z = q.z;
+    }
+    return false;
+  }
+
+  // ── Os avisos ────────────────────────────────────────────────────────────
+  /**
+   * Passos atrás dela, sem dono: um pouco depois dos seus, cada vez mais perto,
+   * e um a mais quando ela para. Virou-se, acabou. Nunca há ninguém.
+   */
+  private steps(s: Sight): Act | undefined {
+    if (!s.walking || this.trail.length < 12) return;
+    const p = { x: s.x, z: s.z },
+      far = 5.4;
+    if (!this.behind(s, far, p)) return;
+    const sound = this.speak(),
+      { h } = this,
+      kind = Math.random() < 0.5 ? "boot" : "bare",
+      most = 8 + Math.floor(Math.random() * 7),
+      due: number[] = [];
+    let steps = s.steps,
+      heard = 0,
+      gap = far,
+      stopped = 0;
+    return (s) => {
+      h.age += s.dt;
+      for (; steps < s.steps; steps++)
+        if (heard + due.length < most) {
+          due.push(h.age + 0.27 + Math.random() * 0.06);
+          gap = Math.max(2.5, gap - 0.26);
+        }
+      if (s.walking) stopped = 0;
+      else {
+        if (!stopped && heard > 2) due.push(h.age + 0.44);
+        stopped += s.dt;
+      }
+      if (!this.behind(s, gap, p)) return "end";
+      this.sense(s, p, 1.25);
+      if (heard && this.off(s, p) < 1) return "end";
+      while (due.length && due[0] <= h.age) {
+        due.shift();
+        heard++;
+        sound?.tread(kind, 0.95);
+      }
+      return (heard >= most && !due.length) || stopped > 2.2 || h.age > 15
+        ? "end"
+        : "go";
+    };
+  }
+  /** O prédio se calou: no meio do silêncio, um passo só, logo atrás. */
+  private hush(): Act {
+    const sound = this.speak(),
+      { h } = this,
+      p = { x: 0, z: 0 };
+    let done = false;
+    return (s) => {
+      h.age += s.dt;
+      p.x = s.x + Math.sin(s.yaw) * 2.2;
+      p.z = s.z + Math.cos(s.yaw) * 2.2;
+      this.sense(s, p, 1.1);
+      if (!done && h.age > 3.1) {
+        done = true;
+        sound?.tread("boot", 0.85);
+      }
+      return h.age > HUSH ? "end" : "go";
+    };
+  }
+  /** Um vulto parado no canto do olho. Olhou para ele, não há nada. */
+  private shade(s: Sight): Act | undefined {
+    const spots: { x: number; z: number; heading: number }[] = [];
+    for (let k = 0; k < 4; k++) {
+      const l = lane(s.x, s.z, (k * Math.PI) / 2),
+        p = l && stand(l, 5, 11.5);
+      // Fora do meio da visão: ele já está lá quando ela vira o rosto.
+      if (p && this.off(s, p) > 0.42 && s.seen(p.x - s.x, p.z - s.z, 0.2)) spots.push(p);
+    }
+    if (!spots.length) return;
+    const p = spots[Math.floor(Math.random() * spots.length)],
+      body = this.take((["hooded", "husk", "doctor"] as const)[Math.floor(Math.random() * 3)]),
+      { h } = this;
+    // Quase preto: um corpo inteiro na sombra, e não um buraco que ninguém nota.
+    body.ink.value = 0.6;
+    let gone = -1,
+      caught = 0,
+      lost = 0;
+    return (s) => {
+      h.age += s.dt;
+      const d = Math.hypot(p.x - s.x, p.z - s.z),
+        seen = s.seen(p.x - s.x, p.z - s.z, 0.2),
+        off = this.off(s, p);
+      lost = seen && off < 1.2 ? 0 : lost + s.dt;
+      // Um instante de certeza, e só.
+      if (seen && (off < 0.24 || d < 4)) caught += s.dt;
+      if (gone < 0 && caught > 0.13) gone = 0;
+      if (gone >= 0) gone += s.dt;
+      // Um piscar de olhos entre ver e não ver mais.
+      h.fade = gone < 0 ? Math.min(1, h.age / 0.3) : clamp(1 - (gone - 0.07) / (s.calm ? 0.4 : 0.09), 0, 1);
+      this.watch(s, p);
+      this.sense(s, p);
+      this.put(p);
+      body.pose(h);
+      return h.fade <= 0 || lost > 5 || h.age > 16 ? "end" : "go";
+    };
+  }
+  /** Alguém no corredor, só enquanto a luz ainda pisca para voltar. */
+  private glimpse(s: Sight): Act | undefined {
+    const l = lane(s.x, s.z, s.yaw, 7, 0.6),
+      p = l && stand(l, 5.5, 11);
+    if (!p || !s.seen(p.x - s.x, p.z - s.z, 0.2)) return;
+    const body = this.take(Math.random() < 0.5 ? "husk" : "doctor");
+    if (s.calm) return this.vision(p);
+    const { h } = this;
+    return (s) => {
+      h.age += s.dt;
+      this.watch(s, p);
+      this.sense(s, p);
+      this.put(p);
+      body.pose(h);
+      // Quando a luz firma, o corredor está vazio.
+      return h.age > 0.5 ? "end" : "go";
+    };
+  }
+  /** Raro: todos eles, juntos, no fim do corredor. */
+  private crowd(s: Sight, crew: boolean): Act | undefined {
+    const l = lane(s.x, s.z, s.yaw, 7, 0.45),
+      p = l && stand(l, 8, 16);
+    if (!l || !p || !s.seen(p.x - s.x, p.z - s.z, 0)) return;
+    const who: Body[] = ["hooded", "husk", "girl", "doctor", ...(crew ? [] : ["double" as const])],
+      { h } = this,
+      set = who.map((name, i) => {
+        const body = this.take(name),
+          across = (i - (who.length - 1) / 2) * 0.72,
+          along = (i % 2 ? 0.75 : 0) + (name === "girl" ? -0.7 : 0),
+          x = p.x + l.rx * across + l.ax * along,
+          z = p.z + l.rz * across + l.az * along;
+        this.put({ x, z, heading: p.heading });
+        return { body, x, z };
+      }),
+      hide = () => {
+        for (const { body } of set) body.root.visible = false;
+      };
+    let seen = 0,
+      out = -1;
+    return (s) => {
+      h.age += s.dt;
+      if (out < 0) {
+        if (this.off(s, p) < 0.5 && s.seen(p.x - s.x, p.z - s.z, 0)) seen += s.dt;
+        if (seen > 1.15 || h.age > 9 || Math.hypot(p.x - s.x, p.z - s.z) < 5) out = 0;
+      } else out += s.dt;
+      h.fade = s.calm ? clamp(Math.min(h.age / 0.6, out < 0 ? 1 : 1 - out / 0.6), 0, 1) : 1;
+      if (out >= 0 && !s.calm) {
+        this.dark = blink(out);
+        if (out >= BLINK.gone) hide();
+      }
+      for (const { body, x, z } of set) {
+        if (!body.root.visible) continue;
+        this.watch(s, { x, z, heading: p.heading });
+        body.pose(h);
+      }
+      return out > (s.calm ? 0.6 : BLINK.end) ? "end" : "go";
+    };
+  }
+  /** Raro: a luz volta com alguém bem na frente dela, e cai de novo. */
+  private visit(s: Sight): Act | undefined {
+    const l = lane(s.x, s.z, s.yaw, 3),
+      far = 2.9;
+    if (!l || l.cells.length < 2) return;
+    const p = {
+      x: s.x - Math.sin(s.yaw) * far,
+      z: s.z - Math.cos(s.yaw) * far,
+      heading: s.yaw,
+    };
+    if (!open(index(p.x, p.z)) || !s.seen(p.x - s.x, p.z - s.z, 0.35)) return;
+    if (s.calm) {
+      this.take("hooded");
+      return this.vision(p);
+    }
+    const body = this.take("hooded"),
+      sound = this.speak(),
+      { h } = this;
+    h.pale = 0.9;
+    let said = false;
+    return (s) => {
+      h.age += s.dt;
+      this.watch(s, p);
+      this.sense(s, p);
+      if (!said) {
+        said = true;
+        sound?.say("gasp", 0.05);
+      }
+      this.put(p);
+      body.pose(h);
+      if (h.age > 0.55) this.douse();
+      return "go";
+    };
   }
 
   // ── Os sustos ────────────────────────────────────────────────────────────
@@ -693,25 +933,6 @@ export class Haunting {
       gap = 5.2,
       stopped = 0,
       shown = -1;
-    /** Um ponto do caminho dela, `far` metros para trás. */
-    const behind = (s: Sight, far: number) => {
-      let left = far,
-        x = s.x,
-        z = s.z;
-      for (let i = this.trail.length - 1; i >= 0; i--) {
-        const q = this.trail[i],
-          leg = Math.hypot(q.x - x, q.z - z);
-        if (leg >= left) {
-          p.x = x + ((q.x - x) * left) / leg;
-          p.z = z + ((q.z - z) * left) / leg;
-          return true;
-        }
-        left -= leg;
-        x = q.x;
-        z = q.z;
-      }
-      return false;
-    };
     return (s) => {
       h.age += s.dt;
       if (shown >= 0) {
@@ -733,7 +954,7 @@ export class Haunting {
         if (!stopped && heard > 2) due.push(h.age + 0.36, h.age + 0.86);
         stopped += s.dt;
       }
-      if (!behind(s, gap)) return "end";
+      if (!this.behind(s, gap, p)) return "end";
       this.sense(s, p, 1.15);
       while (due.length && due[0] <= h.age) {
         due.shift();
@@ -743,7 +964,7 @@ export class Haunting {
       if (heard > 2 && this.off(s, p) < 0.85) {
         // Ela se virou: ele está ali.
         for (const far of [gap, 3.4, 2.8, 2.3])
-          if (behind(s, far) && s.seen(p.x - s.x, p.z - s.z, 0.25)) {
+          if (this.behind(s, far, p) && s.seen(p.x - s.x, p.z - s.z, 0.25)) {
             if (Math.hypot(p.x - s.x, p.z - s.z) < 1.9) continue;
             p.heading = Math.atan2(s.x - p.x, s.z - p.z);
             this.put(p);

@@ -1,5 +1,5 @@
 import * as T from "three";
-import { CUT, mend } from "./sleeve";
+import { CUT, hinge, mend } from "./sleeve";
 import { served } from "./served";
 
 /**
@@ -24,7 +24,8 @@ export type Role =
   /** Quem boia nos tanques, de respirador. */
   | "tankman"
   | "tankwoman";
-export type Sleeve = "kai" | "first" | "maya" | "iris" | "cael";
+/** De quem é o braço visto em primeira pessoa. Na turma, o de cada um. */
+export type Sleeve = Member | "kai" | "first" | "maya" | "iris" | "cael";
 export type Piece = Role | `${Sleeve}-arm`;
 type V3 = readonly [number, number, number];
 
@@ -53,6 +54,8 @@ const widen = ({ shoulder: [a, b, c], elbow: [d, e, f], wrist: [g, h, i] }: Join
 });
 export const jointsOf = (who: Role) =>
   who === "kai" || who === "guard" ? armored : widen(slim, BUILD[who] ?? 1);
+/** Altura dos olhos no molde, de onde sai a escala de cada pessoa. */
+export const EYES = 1.567;
 /** Alturas do resto do corpo, iguais para todos. */
 export const BODY = {
   hips: 0.9,
@@ -123,16 +126,24 @@ export function fingers(palm: T.Object3D, side: 1 | -1): Fingers {
   chain.push(t0, t1, t2);
   return { chain, side };
 }
+/** Uma dobra só para a mão toda ou uma por dedo, do indicador ao mindinho. */
+export type Curl = number | readonly [number, number, number, number];
+export const first = (c: Curl) => (typeof c === "number" ? c : c[0]);
 /** 0 aberta, 1 punho; `index` dobra só o indicador e `thumb`, o polegar. */
 export function fold(
   { chain, side }: Fingers,
-  amount: number,
-  index = amount,
-  thumb = amount,
+  amount: Curl,
+  index = first(amount),
+  thumb = first(amount),
   spread = 1,
 ) {
   DIGITS.forEach((d, n) => {
-    const k = Math.min(1, (n ? amount : index) * (1 + (n - 1) * 0.13 * (1 - amount)));
+    const k =
+      typeof amount === "number"
+        ? Math.min(1, (n ? amount : index) * (1 + (n - 1) * 0.13 * (1 - amount)))
+        : n
+          ? amount[n]
+          : index;
     chain[n * 3].rotation.set(
       -k * 1.4 - 0.05,
       side * d[6] * spread * (1 - k * 0.6),
@@ -522,6 +533,7 @@ function order(piece: Piece): Item {
         const made = unpack(bytes),
           cut = CUT[piece];
         if (cut) for (const k of ["near", "far"] as const) made[k] = mend(made[k], cut);
+        if (bends(piece)) for (const k of ["near", "far"] as const) hinge(made[k]);
         pour(fresh.near, made.near);
         pour(fresh.far, made.far);
         if (fresh.right) {
@@ -540,6 +552,9 @@ function order(piece: Piece): Item {
   stock.set(piece, item);
   return item;
 }
+/** O braço de quem joga em grupo dobra o punho: é ele que aponta a lanterna. */
+export const bends = (piece: Piece) =>
+  CREW.some((who) => piece === `${who}-arm`);
 type Pending = { done: boolean };
 /** O que uma cena já pediu e desde quando. */
 const wanted = new Map<Pending, number>();

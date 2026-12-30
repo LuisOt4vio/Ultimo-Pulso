@@ -120,7 +120,20 @@ import {
 import { initial, signals, type HUD } from "./hud";
 import { cut } from "./creatures";
 import { ahead, carved, quarry } from "./quarry";
-import { Haunting, type Sight } from "./haunting";
+import { Haunting, HUSH, type Sight } from "./haunting";
+import { lane } from "./haunts";
+import {
+  DUSK,
+  DUSK_END,
+  dusk,
+  RARES,
+  surveil,
+  Unease,
+  type Omen,
+  type Rare,
+} from "./unease";
+import { Cameras } from "./cctv";
+import { Screens, type Dossier } from "./screens";
 import {
   MIN_HORROR_GAP,
   SCARE_PRELUDE,
@@ -132,6 +145,8 @@ import {
 } from "./horror";
 import { canSprint, stepStamina } from "./stamina";
 import { Torches } from "./torches";
+import { Viewhand } from "./viewhand";
+import { crew, CROUCH } from "./crew";
 import { mixSeed, seeded } from "./variation";
 import { Coop, type News, type Prey, type Signpost } from "./coop";
 import { running as inMatch, RIDE, type Session } from "../net/session";
@@ -186,6 +201,20 @@ function discard(o: T.Object3D) {
     material.map?.dispose();
     material.dispose();
   }
+}
+/** Segundos que as câmeras passam seguindo o que ela não vê. */
+const STARE = 5;
+const rareKey = "np-rare-v1";
+/** O último evento raro que esta pessoa viu: o próximo é outro. */
+function readRare() {
+  try {
+    return localStorage.getItem(rareKey) ?? undefined;
+  } catch {}
+}
+function writeRare(kind: string) {
+  try {
+    localStorage.setItem(rareKey, kind);
+  } catch {}
 }
 const newSeed = () => Math.floor(Math.random() * 0xffffffff) + 1;
 /** Os crachás da Kai são da história dela: em grupo viram os de outra gente. */
@@ -246,6 +275,7 @@ export class GameScene {
   private map = haloTexture();
   private edge = peripheral();
   /** Crachás de quem morreu ali; +1 para a isca do Mímico. */
+  private viewhand = new Viewhand();
   private badges = new Badges(Math.max(...levels.map((l) => l.quota)) + 1);
   /** De quem é cada um, na ordem em que a Kai os encontra. */
   private faces: number[] = [];
@@ -555,6 +585,7 @@ export class GameScene {
     const scene = this.scene;
     // A mão da Kai e as assombrações vão junto: também aparecem de surpresa.
     this.badges.rig.visible = true;
+    this.viewhand.rig.visible = !!this.coop;
     const ghosts = this.haunting.roots.map((body) => ({
       body,
       visible: body.visible,
@@ -632,7 +663,7 @@ export class GameScene {
     this.light.intensity = lightIntensity;
     this.light.position.copy(lightPosition);
     this.light.target.position.copy(targetPosition);
-    this.badges.rig.visible = false;
+    this.badges.rig.visible = this.viewhand.rig.visible = false;
     for (const { body, visible, at } of ghosts) {
       body.position.copy(at);
       body.visible = visible;
@@ -662,6 +693,32 @@ export class GameScene {
   private preScareUntil = 0;
   private scareStrikeAt = 0;
   private haunting = new Haunting(() => this.audio);
+  // O medo sem inimigo (unease.ts): avisos leves entre um susto e outro.
+  private unease = new Unease();
+  private cctv = new Cameras();
+  private screens = new Screens();
+  /** As luzes se apagando até ela: desde quando, de onde se mede, e o que vem. */
+  private dusk?: { since: number; rows: number; back: boolean; visit: boolean };
+  /** O que as câmeras seguem no lugar dela, e até quando; `side`: de que lado vem. */
+  private stare = { until: 0, side: 1, x: 0, z: 0 };
+  /** O que os monitores sabem dela. Fica só na tela. */
+  private dossier: Dossier = {
+    name: "KAI",
+    floor: 0,
+    x: 0,
+    z: 0,
+    yaw: 0,
+    steps: 0,
+    backs: 0,
+    deaths: 0,
+    here: 0,
+    bpm: 72,
+    still: 0,
+    torch: false,
+    watching: 0,
+  };
+  private turnedBack = false;
+  private falls = 0;
   private sight: Sight = {
     dt: 0,
     calm: false,
@@ -729,6 +786,8 @@ export class GameScene {
   private waypoint = -1;
   private quality = 1;
   private minimumScale = 0.5;
+  /** Falta aplicar a nova escala: mudar o tamanho limpa a tela, então só ao desenhar. */
+  private rescale = false;
   private renderTier = 0;
   private clarity = new FrameClarity();
   private filterBudget = true;
@@ -804,9 +863,10 @@ export class GameScene {
       this.guide,
     );
     this.scene.add(this.wave);
-    this.view.add(this.badges.rig);
+    this.view.add(this.badges.rig, this.viewhand.rig);
     this.scene.add(this.badges.group, this.probes.mesh, this.edge.mesh);
     this.scene.add(...this.haunting.roots);
+    this.scene.add(this.cctv.group, this.screens.group);
     this.resize();
     this.setup();
     this.configure();
@@ -834,7 +894,7 @@ export class GameScene {
     this.pacer.start();
   }
   private resize = () => {
-    this.hidden = false;
+    this.hidden = this.rescale = false;
     const w = innerWidth,
       h = innerHeight,
       base = Math.min(
@@ -927,6 +987,13 @@ export class GameScene {
         c?.mates.beam,
       );
       this.badges.load(this.scenery.badges);
+      const { cameras, screens } = surveil(
+        this.floor,
+        this.mapSeed,
+        this.scenery.busy,
+      );
+      this.cctv.load(cameras, this.scenery.metal());
+      this.screens.load(screens, this.scenery.metal());
       this.built = this.floor;
       this.builtSeed = this.mapSeed;
       this.builtCrew = !!c;
@@ -1073,12 +1140,176 @@ export class GameScene {
     this.stillFor = 0;
     this.yawRef = this.yaw;
     this.horrorTick = this.time;
+    this.unease.reset(this.floor, readRare());
+    this.stare.until = 0;
+    this.lightUp();
+    this.audio?.unsilence();
   }
   // Interrompe o que estiver na tela sem reagendar: terminal, captura ou saída.
   private cancelSusto() {
     this.preScareUntil = 0;
     this.scareStrikeAt = 0;
     this.haunting.dismiss();
+    this.lightUp();
+    this.audio?.unsilence();
+  }
+  /** As luzes voltam na hora, sem cerimônia. */
+  private lightUp() {
+    this.dusk = undefined;
+    this.scenery?.gone.set(0, 0, 0, 0);
+    if (this.scenery) this.scenery.surge.value = 0;
+  }
+  /** Um aviso leve. Falso: aqui não dá, tente outro lugar ou outro aviso. */
+  private omen = (kind: Omen | Rare): boolean => {
+    const { sight: s, audio } = this,
+      t = this.time;
+    switch (kind) {
+      case "steps":
+      case "shade":
+        return this.haunting.omen(kind, s);
+      case "hush":
+        // Sem som não há silêncio, e no meio de uma fala ele não se nota.
+        if (!audio || this.ui.muted || this.ui.msg) return false;
+        audio.silence(HUSH);
+        return this.haunting.omen("hush", s);
+      case "blackout":
+      case "visit": {
+        const l = lane(s.x, s.z, s.yaw, 7, 0.5);
+        // Precisa de corredor à frente para se ver a escuridão vindo.
+        if (!l || l.cells.length < 5) return false;
+        audio?.swell();
+        this.scenery!.gone.set(s.x, s.z, DUSK.far, 1);
+        this.dusk = { since: t, rows: 0, back: false, visit: kind === "visit" };
+        break;
+      }
+      case "stare":
+        if (!this.cctv.noticed(s.x, s.z, s.yaw)) return false;
+        this.stare.until = t + STARE;
+        this.stare.side = Math.random() < 0.5 ? -1 : 1;
+        break;
+      case "crowd":
+        if (!this.haunting.omen("crowd", s, !!this.coop)) return false;
+        break;
+      case "verdict": {
+        const near = this.screens.nearest(s.x, s.z, this.unwalled);
+        if (!near || near.d > 9 || this.ui.msg) return false;
+        const dx = near.mount.x - s.x,
+          dz = near.mount.z - s.z;
+        if (-dx * Math.sin(s.yaw) - dz * Math.cos(s.yaw) < near.d * 0.7)
+          return false;
+        this.screens.accuse(t, HUSH + 1);
+        audio?.silence(HUSH);
+        this.haunting.omen("hush", s);
+        break;
+      }
+      case "knock": {
+        // Uma parede de verdade ao alcance do braço, de um lado ou do outro.
+        const side = [1, -1].find(
+          (k) =>
+            !open(
+              index(
+                s.x + Math.cos(s.yaw) * 2.6 * k,
+                s.z - Math.sin(s.yaw) * 2.6 * k,
+              ),
+            ),
+        );
+        if (!side || !audio || this.ui.msg) return false;
+        audio.knock(side * 0.85);
+        break;
+      }
+    }
+    if ((RARES as readonly string[]).includes(kind)) writeRare(kind);
+    return true;
+  };
+  private unwalled = (dx: number, dz: number) => this.visible(dx, dz, 0);
+  private camSees = (
+    dx: number,
+    dz: number,
+    from: { x: number; z: number },
+  ) => this.visible(dx, dz, 0, from);
+  /** De que lado e a que distância um ponto está dos ouvidos dela. */
+  private bearingOf(x: number, z: number) {
+    const dx = x - this.pos.x,
+      dz = z - this.pos.z,
+      d = Math.max(0.6, Math.hypot(dx, dz));
+    return {
+      d,
+      pan: ((dx * Math.cos(this.yaw) - dz * Math.sin(this.yaw)) / d) * 0.9,
+    };
+  }
+  /** As luzes se apagando do fundo até ela, o escuro, e a volta. */
+  private tickDusk() {
+    const { dusk: d } = this;
+    if (!d) return;
+    const { gone } = this.scenery!,
+      age = this.time - d.since,
+      now = dusk(age, this.reduceMotion);
+    if (now.rows > d.rows) {
+      d.rows = now.rows;
+      // Cada fileira desarma onde ela está: à frente, e cada vez mais perto.
+      const far = now.radius + cell / 2,
+        { pan, d: away } = this.bearingOf(
+          gone.x - Math.sin(this.yaw) * far,
+          gone.y - Math.cos(this.yaw) * far,
+        );
+      this.audio?.lampOut(away, pan);
+      if (now.radius < 0.1) this.audio?.silence(DUSK.hold);
+    }
+    gone.z = now.radius;
+    gone.w = now.dark;
+    this.scenery!.surge.value = now.surge;
+    if (!d.back && age >= DUSK.fall + DUSK.hold) {
+      d.back = true;
+      this.audio?.relight();
+      // Às vezes a luz volta e há alguém.
+      if (d.visit) this.haunting.omen("visit", this.sight);
+      else if (Math.random() < 0.5) this.haunting.omen("glimpse", this.sight);
+    }
+    if (age >= DUSK_END) this.lightUp();
+  }
+  /** Câmeras e monitores, uma vez por quadro. */
+  private tickWatchers() {
+    const { dossier: d, stare, pos, ui } = this,
+      t = this.time,
+      calm = this.reduceMotion;
+    if (t < stare.until) {
+      // Largam dela e seguem algo que chega de lado e para bem às costas.
+      const across = stare.side * 5.5 * Math.max(0, (stare.until - t - 1.3) / (STARE - 1.3)),
+        sin = Math.sin(this.yaw),
+        cos = Math.cos(this.yaw);
+      stare.x = pos.x + sin * 1.8 + cos * across;
+      stare.z = pos.z + cos * 1.8 - sin * across;
+    }
+    const whirr = this.cctv.tick(
+        t,
+        pos,
+        this.camSees,
+        calm,
+        t < stare.until ? stare : undefined,
+      );
+    if (whirr) {
+      const { pan, d: away } = this.bearingOf(whirr.x, whirr.z);
+      this.audio?.servo(away, pan);
+    }
+    d.name = this.coop ? (this.coop.word.nick || "JOGADOR").toLocaleUpperCase("pt-BR") : "KAI";
+    d.floor = this.floor;
+    d.x = pos.x;
+    d.z = pos.z;
+    d.yaw = this.yaw;
+    d.torch = ui.torch;
+    d.still = this.stillFor;
+    d.deaths = this.coop ? this.falls : this.log.metrics.deaths;
+    d.here = performance.now() / 1000;
+    d.watching = this.cctv.watching;
+    // O mesmo medo que o peito dela sente, sem pular de um número a outro.
+    const fear =
+      70 +
+      62 * Math.max(0, Math.min(1, this.pressure)) +
+      (this.sprint ? 22 : 0) +
+      (this.haunting.busy ? 14 : 0) +
+      (this.dusk ? 18 : 0);
+    d.bpm += (fear - d.bpm) * 0.02;
+    this.screens.tick(t, d, this.unwalled, calm);
   }
   // Diretor dos sustos: um evento por vez, com folga mínima e portões de tensão.
   // As assombrações do corredor (haunting.ts) só vêm em exploração calma; o bote
@@ -1108,8 +1339,20 @@ export class GameScene {
       Math.cos(this.yaw - this.yawRef),
     );
     this.yawRef += turn * (1 - Math.exp(-dt / 0.45));
+    // Meia-volta: os monitores contam quantas vezes ela olhou para trás.
+    if (Math.abs(turn) > 2) {
+      if (!this.turnedBack) this.dossier.backs++;
+      this.turnedBack = true;
+    } else if (Math.abs(turn) < 0.6) this.turnedBack = false;
     // Com o Firewall em cima, a assombração some: um medo de cada vez.
-    if (detected || this.pressure > 0.5) this.haunting.douse();
+    if (detected || this.pressure > 0.5) {
+      this.haunting.douse();
+      if (this.dusk) this.lightUp();
+      this.audio?.unsilence();
+    }
+    this.tickDusk();
+    const steps = Math.floor(this.stride / Math.PI);
+    if (steps > this.sight.steps) this.dossier.steps += steps - this.sight.steps;
     Object.assign(this.sight, {
       dt,
       calm: this.reduceMotion,
@@ -1118,7 +1361,7 @@ export class GameScene {
       z: this.pos.z,
       yaw: this.yaw,
       walking: this.walking,
-      steps: Math.floor(this.stride / Math.PI),
+      steps,
     });
     const { haunted } = this;
     if (this.haunting.tick(haunted, this.sight)) {
@@ -1141,6 +1384,19 @@ export class GameScene {
       }
       if (t < this.scareStrikeAt) return;
       this.fireScare();
+      return;
+    }
+    if (this.dusk) return;
+    // Os avisos leves esperam a mesma folga dos sustos grandes.
+    if (
+      t >= this.nextHorror &&
+      !this.haunting.busy &&
+      t >= this.stare.until &&
+      apparitionAllowed(this.pressure, detected, calm) &&
+      this.unease.tick(t, this.omen)
+    ) {
+      // E o susto grande não cai em cima deles.
+      this.nextHorror = t + MIN_HORROR_GAP;
       return;
     }
     if (t < this.nextHorror) return;
@@ -2122,6 +2378,7 @@ export class GameScene {
     return best;
   }
   private capture() {
+    this.falls++;
     this.coop?.startFall();
     this.audio?.voice();
     this.ui.task = "";
@@ -2938,6 +3195,7 @@ export class GameScene {
   private crewPhase: "load" | "warm" | "wait" | "done" = "done";
   private crewReady = 0;
   private crewHigh = 1.66;
+  private crewStride = 0;
   private crewTilt = 0;
   private crewDrawn = 0;
   private lastBadge = -1;
@@ -2976,6 +3234,10 @@ export class GameScene {
     this.taskKeys.clear();
     this.fieldMap.expand(false);
     this.coop.update(performance.now() * 0.001);
+    // As mãos que ela vê são as da pessoa que escolheu.
+    const { id } = crew[this.coop.face];
+    this.badges.wear(id);
+    this.viewhand.wear(id);
     Object.assign(this.ui, {
       status: "crew",
       controlGate: "",
@@ -3062,7 +3324,7 @@ export class GameScene {
     this.ui.status = "play";
     this.coop!.aside = false;
     this.last = performance.now();
-    this.crewHigh = 1.66;
+    this.crewHigh = this.coop!.eyes;
     this.crewTilt = 0;
     this.entry.open(this.time);
     ahead(this.floor + 1, weights[prefs().textures]);
@@ -3076,6 +3338,8 @@ export class GameScene {
     if (!c || !solo) return;
     this.coop = this.solo = undefined;
     c.dispose();
+    this.badges.wear("kai");
+    this.viewhand.rig.visible = false;
     this.log = solo.log;
     this.floor = this.savedFloor ?? solo.floor;
     this.mapSeed = solo.seed;
@@ -3181,8 +3445,13 @@ export class GameScene {
       u = this.ui,
       a = this.audio,
       now = this.clock;
-    for (const { cell } of news.badges)
-      if (this.remaining.has(cell)) this.collect(cell);
+    for (const { cell, id } of news.badges) {
+      if (!this.remaining.has(cell)) continue;
+      // Ele sai do gancho na mão de quem pegou, não sozinho.
+      const from = this.badges.hanging(cell, this.time);
+      if (from) c.mates.take(id, from, nextFace(this.faces, u.count));
+      this.collect(cell);
+    }
     for (const { i, by } of news.boards) {
       const { run } = this;
       if (!run.plan[i] || run.done[i]) continue;
@@ -3510,7 +3779,7 @@ export class GameScene {
   private crewEye(t: number) {
     const { life } = this.coop!.word,
       floored = life === "down" || life === "dying",
-      want = floored ? 0.42 : this.ui.quiet ? 1.26 : 1.66,
+      want = floored ? 0.42 : this.coop!.eyes * (this.ui.quiet ? CROUCH : 1),
       k = 1 - Math.exp(-T.MathUtils.clamp(t - this.crewDrawn, 0, 0.1) * 7);
     this.crewDrawn = t;
     this.crewHigh += (want - this.crewHigh) * k;
@@ -3582,6 +3851,7 @@ export class GameScene {
         kind: s.kind,
         nick: s.nick,
         color: s.color,
+        left: s.left,
         far: Math.round(far),
         x: (x + 1) / 2,
         y: (1 - y) / 2,
@@ -4351,6 +4621,11 @@ export class GameScene {
     let power = calm ? 1 : 1 - dip + pressure * 0.14 * Math.sin(t * 21);
     // Assombração: a luz falha quando uma some e cai antes do bote.
     power *= 1 - this.haunting.dark;
+    // O apagão chegou nela: até a lanterna quase morre, e volta junto com a luz.
+    const drowned =
+      this.dusk && t - this.dusk.since >= DUSK.fall
+        ? 1 - 0.72 * this.scenery!.gone.w
+        : 1;
     // Prenúncio do bote: as luzes falham em disparos cada vez mais próximos.
     const omen =
       !calm && this.preScareUntil > t
@@ -4398,6 +4673,7 @@ export class GameScene {
       this.quality,
     );
     this.scenery!.sway(t);
+    if (!this.film) this.tickWatchers();
     if (u.status === "play")
       this.fieldMap.draw(
         this.pos.x,
@@ -4609,6 +4885,7 @@ export class GameScene {
       : u.torch && !cut
         ? torchOptics.intensity *
           power *
+          drowned *
           (1 - 0.18 * pressure) *
           (film?.torch ?? 1)
         : 0;
@@ -4633,7 +4910,12 @@ export class GameScene {
       this.light.shadow.autoUpdate =
         this.light.intensity > 0 || !this.light.shadow.map;
     }
-    if (this.coop) this.drawCrew(t, power, cut);
+    if (this.coop) {
+      this.drawCrew(t, power, cut);
+      this.coop.mates.cards(this.badges);
+      this.drawHand(t, power, cut);
+      this.finishBadges(t);
+    }
     this.drawFrame(this.view);
   }
   // A lanterna fica na mão de Kai, abaixo e à direita do olho, e segue a mira
@@ -4734,14 +5016,51 @@ export class GameScene {
         if (this.badges.yank(t) && d < 9) this.audio?.yank();
       }
     }
-    // A mão que arranca o crachá é da Kai: em grupo ela não aparece.
+    // Em grupo faltam os que os amigos têm na mão: fecha depois deles.
+    if (!this.coop) this.finishBadges(t);
+  }
+  private finishBadges(t: number) {
     this.badges.end(
       t,
       this.view,
-      !!this.film || !!this.coop || u.status !== "play",
+      !!this.film ||
+        this.ui.status !== "play" ||
+        (!!this.coop && this.coop.word.life !== "up"),
     );
   }
+  private handLag = new T.Quaternion();
+  /** A mão com a lanterna, só em grupo e só de quem está em pé. */
+  private drawHand(t: number, power: number, cut: boolean) {
+    const u = this.ui,
+      c = this.coop!,
+      dt = T.MathUtils.clamp(t - this.crewStride, 0, 0.1);
+    this.crewStride = t;
+    this.view.updateMatrixWorld();
+    this.handLag
+      .copy(this.view.quaternion)
+      .invert()
+      .multiply(this.torchRig.quaternion);
+    this.viewhand.frame({
+      dt,
+      stride: this.stride,
+      walk: +this.walking,
+      run: this.sprint,
+      lag: this.handLag,
+      lit: u.torch && !cut,
+      power: u.torch && !cut ? power : 0,
+      lowered: !!u.task || !!u.terminal || !!c.word.raising || !!this.boardingAt,
+      aspect: this.view.aspect,
+      hidden:
+        !this.crewParade &&
+        (!!this.film ||
+          !!this.haunting.close ||
+          u.status !== "play" ||
+          c.word.life !== "up"),
+      calm: this.reduceMotion,
+    });
+  }
   private drawFrame(camera: T.Camera, scene: T.Scene = this.scene) {
+    if (this.rescale) this.resize();
     const { width, height } = this.canvas;
     const low = this.video.resolution === "low",
       { smoothing, sharpness, grain } = this.video;
@@ -5093,7 +5412,7 @@ export class GameScene {
           this.minimumScale,
           this.quality * (fps < 25 ? 0.6 : fps < 43 ? 0.8 : 0.91),
         );
-        this.resize();
+        this.rescale = true;
       } else if (
         this.video.adaptive &&
         fps < (lowProfile ? [56, 47, 36][this.renderTier] : 41) &&
@@ -5103,7 +5422,7 @@ export class GameScene {
         // O limite normal já foi atingido. Permite um passo extra em GPUs muito lentas.
         this.renderTier++;
         this.quality *= 0.79;
-        this.resize();
+        this.rescale = true;
       } else if (
         this.video.adaptive &&
         this.stable >= (fps >= 65 ? 2 : 6) &&
@@ -5111,7 +5430,7 @@ export class GameScene {
       ) {
         this.stable = 0;
         this.quality = Math.min(1, this.quality + (fps >= 65 ? 0.14 : 0.05));
-        this.resize();
+        this.rescale = true;
       } else if (
         this.video.adaptive &&
         !this.filterBudget &&

@@ -4,10 +4,12 @@ import { FACES, grabPose, isKai, type Mount } from "./badgePlan";
 import type { Stand } from "./badgeStands";
 import { served } from "./served";
 import { Kit } from "./cast";
+import type { Sleeve } from "./troupe";
+import type { Arm } from "./actors";
 
 /**
  * Os crachás de quem passou antes: cartão, cordão, uma luzinha que ainda
- * funciona e a mão da Kai que os arranca.
+ * funciona e a mão que os arranca: a da Kai ou, em grupo, a de quem joga.
  */
 export type BadgeSpot = Omit<Stand, "at"> & {
   cell: number;
@@ -21,7 +23,9 @@ export type BadgeSpot = Omit<Stand, "at"> & {
 // Medidas um pouco maiores que as reais: precisam ser lidas correndo.
 const card = { w: 0.182, h: 0.255 },
   drop = 0.2,
+  /** Do gancho até o meio do cartão. */
   middle = -(drop + 0.05 + card.h / 2);
+export const CARD = { ...card, middle };
 const sheet = { w: 2048, h: 1024, tileW: 200, tileH: 280 };
 /** Peças: 0 textura fixa, 1 foto, 2 luzinha, 3 faixa que devolve a lanterna. */
 type Part = 0 | 1 | 2 | 3;
@@ -218,6 +222,18 @@ function badgeGeometry(limp: boolean) {
 }
 
 const clamp = T.MathUtils.clamp;
+/**
+ * Até onde o crachá se entrega, em metros: a luzinha some depois de dois passos
+ * de corredor, e a faixa refletiva só responde à lanterna apontada para ela.
+ */
+export const SHOWS = { led: [4.5, 8], tape: [9, 15] } as const;
+const range =
+  Object.entries(SHOWS)
+    .map(
+      ([part, [near, far]]) =>
+        `#define ${part.toUpperCase()}_NEAR ${near.toFixed(1)}\n#define ${part.toUpperCase()}_FAR ${far.toFixed(1)}`,
+    )
+    .join("\n") + "\n";
 /** Mão em espaço de câmera: dedos para `f`, palma virada para `p`. */
 function handTurn(f: T.Vector3, p: T.Vector3) {
   const z = f.clone().normalize().negate(),
@@ -279,7 +295,12 @@ export class Badges {
   private glintAt: T.BufferAttribute;
   private glintBeat: T.BufferAttribute;
   private cord: T.Mesh;
-  private arm;
+  /** Os que os amigos acabaram de pegar, na mão deles. */
+  private carried: T.InstancedMesh;
+  private carriedFace: T.InstancedBufferAttribute;
+  private kit: Kit;
+  private arms = new Map<Sleeve, Arm>();
+  private arm!: Arm;
   private pose = new T.Object3D();
   private count = 0;
   private spots = new Map<number, BadgeSpot>();
@@ -314,11 +335,18 @@ export class Badges {
       1,
       true,
     ));
+    ({ mesh: this.carried, face: this.carriedFace } = make(
+      badgeGeometry(true),
+      3,
+      false,
+    ));
+    this.carried.count = 0;
     this.tint = (this.held.material as T.MeshLambertMaterial).color;
     this.mesh.name = "badges";
     this.mesh.count = 0;
 
-    // A luzinha vista de longe: um ponto que nunca fica menor que um pixel.
+    // A luzinha: um ponto que nunca fica menor que um pixel, mas que só se vê a
+    // poucos passos. De longe ela entregava o lugar de todos os crachás do andar.
     const dots = new T.BufferGeometry();
     this.glintAt = new T.BufferAttribute(new Float32Array(capacity * 3), 3);
     this.glintBeat = new T.BufferAttribute(new Float32Array(capacity), 1);
@@ -335,7 +363,7 @@ export class Badges {
         depthWrite: false,
         blending: T.AdditiveBlending,
         // `beat`: fase da piscada. Negativa, na isca do Mímico: não pisca.
-        vertexShader: `uniform float clock;uniform float calm;uniform float tall;
+        vertexShader: `${range}uniform float clock;uniform float calm;uniform float tall;
 attribute float beat;varying float glow;
 void main(){
  vec4 p=viewMatrix*vec4(position,1.);
@@ -343,7 +371,7 @@ void main(){
  float on=beat<0.?.5:mix(.16+.84*(step(b,.1)+step(abs(b-.22),.05)),.5,calm);
  gl_Position=projectionMatrix*p;
  gl_PointSize=clamp(tall*.1/max(d,.3),tall*.026,tall*.075);
- glow=on*exp(-d*.03)*smoothstep(.5,1.6,d)*(.8+smoothstep(4.,14.,d));
+ glow=on*smoothstep(.5,1.6,d)*.8*(1.-smoothstep(LED_NEAR,LED_FAR,d));
 }`,
         fragmentShader: `varying float glow;
 void main(){
@@ -359,25 +387,35 @@ void main(){
       new T.MeshLambertMaterial({ color: 0x23211f }),
     );
     this.cord.visible = false;
-    this.group.add(this.mesh, this.glints, this.cord);
+    this.group.add(this.mesh, this.carried, this.glints, this.cord);
 
-    const kit = new Kit(this.rig);
-    this.arm = kit.arm({
-      who: "kai",
-      also: {
-        key: "badge-hand",
-        patch: (s) => {
-          s.uniforms.spill = this.uniforms.spill;
-          nearView(s);
-        },
-      },
-    });
+    this.kit = new Kit(this.rig);
     this.rig.add(this.held);
+    this.wear("kai");
+    this.rig.visible = false;
+  }
+  /** De quem é a mão que arranca. */
+  wear(who: Sleeve) {
+    let arm = this.arms.get(who);
+    if (!arm) {
+      arm = this.kit.arm({
+        who,
+        also: {
+          key: "badge-hand",
+          patch: (s) => {
+            s.uniforms.spill = this.uniforms.spill;
+            nearView(s);
+          },
+        },
+      });
+      this.arms.set(who, arm);
+    }
+    this.arm = arm;
+    for (const a of this.arms.values()) a.root.visible = a === arm;
     this.rig.traverse((o) => {
       o.castShadow = o.receiveShadow = false;
       o.frustumCulled = false;
     });
-    this.rig.visible = false;
   }
   private material(near: boolean) {
     const material = new T.MeshLambertMaterial({
@@ -400,6 +438,7 @@ void main(){
           }`,
         );
       s.fragmentShader =
+        range +
         "uniform float clock;uniform float torch;uniform float calm;varying float vPart;varying float vPhase;\n" +
         s.fragmentShader.replace(
           "#include <emissivemap_fragment>",
@@ -408,13 +447,14 @@ void main(){
           // O corredor devolve um pouco da lanterna: fora do facho, não vira um buraco.
           totalEmissiveRadiance+=diffuseColor.rgb*(.03+.24*torch*exp(-away*.3));
           if(vPart>2.5){
-            // Faixa refletiva: devolve a luz para quem segura a lanterna.
+            // Faixa refletiva: devolve a luz para quem aponta a lanterna, até uns
+            // três blocos de distância.
             float aim=smoothstep(.86,.985,vViewPosition.z/away);
-            totalEmissiveRadiance+=vec3(.5,.55,.5)*torch*aim*exp(-away*.03)*(1.+2.2*smoothstep(4.,14.,away))*(.35+.65*abs(normal.z))*${near ? ".25" : "1."};
+            totalEmissiveRadiance+=vec3(.5,.55,.5)*torch*aim*exp(-away*.03)*(1.+.6*smoothstep(3.,7.,away))*(1.-smoothstep(TAPE_NEAR,TAPE_FAR,away))*(.35+.65*abs(normal.z))*${near ? ".25" : "1."};
           }else if(vPart>1.5){
             float b=fract(clock*.55+vPhase);
             float on=mix(.12+.88*(step(b,.1)+step(abs(b-.22),.05)),.5,calm);
-            totalEmissiveRadiance+=vec3(.36,1.,.5)*on*1.5;
+            totalEmissiveRadiance+=vec3(.36,1.,.5)*on*1.5*(1.-smoothstep(LED_NEAR,LED_FAR,away));
           }`,
         );
       if (near) nearView(s);
@@ -430,7 +470,7 @@ void main(){
     this.grab = this.bait = undefined;
     this.turned.clear();
     this.rig.visible = this.cord.visible = false;
-    this.mesh.count = this.count = 0;
+    this.mesh.count = this.count = this.carried.count = 0;
     this.glints.geometry.setDrawRange(0, 0);
   }
   spot(cell: number) {
@@ -482,7 +522,7 @@ void main(){
     u.calm.value = +o.calm;
     u.tall.value = o.tall;
     u.spill.value = 0.025 + 0.42 * o.torch;
-    this.count = 0;
+    this.count = this.carried.count = 0;
   }
   /** Desenha o crachá desta célula. */
   show(cell: number, face: number, t: number) {
@@ -490,6 +530,21 @@ void main(){
     if (!s) return;
     if (s.twist > 0.3) this.face(s);
     this.put(this.hang(s, t), face);
+  }
+  /** Onde o crachá desta célula está agora, balançando. */
+  hanging(cell: number, t: number) {
+    const s = this.spots.get(cell);
+    return s && this.hang(s, t).clone();
+  }
+  /** O crachá de um amigo: ainda no gancho ou já na mão dele. */
+  carry(at: T.Matrix4, face: number, taken: boolean) {
+    if (!taken) return this.put(at, face);
+    const n = this.carried.count;
+    if (n >= this.carriedFace.count) return;
+    this.carried.setMatrixAt(n, at);
+    this.carriedFace.setX(n, face);
+    this.carried.count++;
+    this.carried.instanceMatrix.needsUpdate = this.carriedFace.needsUpdate = true;
   }
   /** De perfil, um cartão quase some: perto dela, ele se vira devagar. */
   private face(s: BadgeSpot) {
@@ -563,7 +618,7 @@ void main(){
     this.cord.scale.set(1, Math.max(0.01, 4.14 - y), 1);
   }
 
-  /** A Kai arranca o crachá desta célula. */
+  /** A mão arranca o crachá desta célula. */
   take(cell: number, face: number, t: number) {
     const s = this.spots.get(cell);
     if (!s) return;
@@ -668,7 +723,7 @@ const reachPalm = v3(0.9, 0.15, 0.4),
  * frente de tudo, para não entrarem na parede, e a lanterna, que aponta para
  * longe, só os ilumina pelo que o corredor devolve.
  */
-function nearView(s: { vertexShader: string; fragmentShader: string }) {
+export function nearView(s: { vertexShader: string; fragmentShader: string }) {
   s.vertexShader = s.vertexShader.replace(
     "#include <project_vertex>",
     "#include <project_vertex>\n gl_Position.z=gl_Position.z*.08-gl_Position.w*.92;",

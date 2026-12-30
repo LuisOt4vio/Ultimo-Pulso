@@ -3,6 +3,7 @@ import { loudness } from "./settings";
 import { finish, type SoundPrefs } from "./soundOutput";
 import { posts } from "./torches";
 import { served } from "./served";
+import { openShots } from "./shelf";
 
 // Trilha do menu: a caixinha de música inteira, com o toque sinistro por baixo
 // em meia velocidade e, a cada duas voltas do Firewall, o toque original
@@ -26,6 +27,7 @@ export class MenuScore {
   private hall = this.c.createConvolver();
   private music?: AudioBuffer;
   private toll?: AudioBuffer;
+  private button?: AudioBuffer;
   private on = false;
   private turn = 0;
   private musicAt = 0;
@@ -62,6 +64,7 @@ export class MenuScore {
     this.hall.connect(wet).connect(this.fade);
     void this.load("music");
     void this.load("toll");
+    void openShots().then((shots) => (this.button = shots.get("torch")));
     // Sem um gesto o navegador segura o som: o primeiro clique ou tecla solta.
     addEventListener("pointerdown", this.wake);
     addEventListener("keydown", this.wake);
@@ -141,6 +144,16 @@ export class MenuScore {
     for (const i of count > 1 ? posts.keys() : [1]) {
       if (!i) continue;
       const at = c.currentTime + (count > 1 ? posts[i].late : 0);
+      if (this.button) {
+        this.play(this.button, this.fade, 0.3, {
+          at: at + 0.005,
+          rate: 1.06 - i * 0.05,
+          rise: 0.001,
+          fall: 0.03,
+          echo: 0.35,
+        });
+        continue;
+      }
       this.latch(at, 2300 - i * 260, 0.2);
       this.latch(at + 0.045, 1250 - i * 130, 0.13);
     }

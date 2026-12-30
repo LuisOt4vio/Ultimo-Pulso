@@ -2,6 +2,7 @@ import { audioFiles, level, prepareClips, rateOf, type Asset } from "./audioAsse
 import { loudness, prefs, type SoundChannel } from "./settings";
 import { finish } from "./soundOutput";
 import { served } from "./served";
+import { openShots } from "./shelf";
 
 /**
  * Amostra de cada volume dos Ajustes. Usa um contexto de som próprio: na pausa
@@ -107,8 +108,21 @@ export class SoundCheck {
     void this.c.resume().catch(() => {});
     try {
       if (id === "effects") {
-        this.beep(196, 0, 0.12);
-        this.beep(147, 0.15, 0.2);
+        const shots = await openShots();
+        if (turn !== this.turn) return;
+        // Lanterna, marcha do gerador e faísca, na força em que tocam no jogo.
+        for (const [name, amount, at] of [
+          ["torch", 0.5, 0],
+          ["gear", 0.36, 0.45],
+          ["spark", 0.62, 0.95],
+        ] as const) {
+          const shot = shots.get(name);
+          if (shot) this.take(shot, amount, at, shot.duration, 1, 0, 0.02);
+        }
+        if (!shots.size) {
+          this.beep(196, 0, 0.12);
+          this.beep(147, 0.15, 0.2);
+        }
         return;
       }
       if (id === "voices") {
