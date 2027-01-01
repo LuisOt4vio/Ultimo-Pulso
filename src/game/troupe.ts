@@ -34,6 +34,15 @@ export interface Joints {
   shoulder: V3;
   elbow: V3;
   wrist: V3;
+  /** O resto do corpo, só para quem tem proporções próprias (senão, BODY). */
+  build?: Build;
+}
+export interface Build {
+  hips: number;
+  neck: V3;
+  hip: V3;
+  knee: V3;
+  ankle: V3;
 }
 const slim: Joints = {
     shoulder: [0.146, 1.352, -0.028],
@@ -45,15 +54,45 @@ const slim: Joints = {
     elbow: [0.243, 1.092, -0.034],
     wrist: [0.285, 0.858, 0.022],
   };
-/** Largura de ombros de quem não tem o corpo do molde. */
-const BUILD: Partial<Record<Role, number>> = { bento: 1.2, nino: 1.05, teo: 1.1 };
-const widen = ({ shoulder: [a, b, c], elbow: [d, e, f], wrist: [g, h, i] }: Joints, k: number): Joints => ({
-  shoulder: [a * k, b, c],
-  elbow: [d * k, e, f],
-  wrist: [g * k, h, i],
-});
+/**
+ * A turma tem corpo de gente de verdade (public/turma), com as juntas onde elas
+ * estão na pessoa. tools/turma/jogo.mjs confere estes números com o modelo.
+ */
+const man: Joints = {
+    shoulder: [0.195, 1.327, -0.023],
+    elbow: [0.387, 1.143, -0.018],
+    wrist: [0.546, 0.972, 0.075],
+    build: {
+      hips: 0.845,
+      neck: [0, 1.413, -0.011],
+      hip: [0.082, 0.832, 0],
+      knee: [0.101, 0.462, 0.015],
+      ankle: [0.109, 0.095, -0.014],
+    },
+  },
+  woman: Joints = {
+    shoulder: [0.167, 1.341, -0.024],
+    elbow: [0.349, 1.176, -0.026],
+    wrist: [0.509, 1.033, 0.065],
+    build: {
+      hips: 0.905,
+      neck: [0, 1.413, -0.035],
+      hip: [0.086, 0.897, 0.035],
+      knee: [0.101, 0.485, 0.004],
+      ankle: [0.115, 0.097, -0.026],
+    },
+  };
+const REAL: Partial<Record<Role, Joints>> = {
+  // Ombros mais largos que os dos outros dois.
+  bento: { ...man, shoulder: [0.211, 1.327, -0.024], elbow: [0.403, 1.143, -0.018], wrist: [0.562, 0.972, 0.075] },
+  nino: man,
+  teo: man,
+  duda: woman,
+  cida: woman,
+  jade: woman,
+};
 export const jointsOf = (who: Role) =>
-  who === "kai" || who === "guard" ? armored : widen(slim, BUILD[who] ?? 1);
+  REAL[who] ?? (who === "kai" || who === "guard" ? armored : slim);
 /** Altura dos olhos no molde, de onde sai a escala de cada pessoa. */
 export const EYES = 1.567;
 /** Alturas do resto do corpo, iguais para todos. */
@@ -91,7 +130,9 @@ export const BONE = {
   arm: (side: number) => 4 + side * 20,
   /** Por lado: meio do quadril, coxa, meio do joelho, canela, pé e barra da saia. */
   leg: (side: number) => 44 + side * 6,
-  count: 56,
+  /** Por lado: meio giro do punho, para o antebraço torcer inteiro e não só na ponta. */
+  twist: (side: number) => 56 + side,
+  count: 58,
 } as const;
 
 const node = (parent: T.Object3D | null, at: V3 = [0, 0, 0]) => {
@@ -169,22 +210,24 @@ export const LOOSE = 0.29;
 export function skeleton(root: T.Object3D, j: Joints) {
   const bones: T.Bone[] = new Array(BONE.count),
     halves: [half: T.Bone, whole: T.Bone][] = [],
-    hips = node(root, [0, BODY.hips, 0]),
+    body = j.build ?? BODY,
+    hips = node(root, [0, body.hips, 0]),
     torso = node(hips),
-    [, ny, nz] = BODY.neck,
+    [, ny, nz] = body.neck,
     [, hy, hz] = BODY.head,
-    neck = node(torso, [0, ny - BODY.hips, nz]),
+    neck = node(torso, [0, ny - body.hips, nz]),
     head = node(neck, [0, hy - ny, hz - nz]);
   bones.splice(0, 4, hips, torso, neck, head);
   const a = new T.Vector3(...j.shoulder).distanceTo(new T.Vector3(...j.elbow)),
     b = new T.Vector3(...j.elbow).distanceTo(new T.Vector3(...j.wrist));
   const arms = ([-1, 1] as const).map((s, i) => {
-    const at: V3 = [s * j.shoulder[0], j.shoulder[1] - BODY.hips, j.shoulder[2]],
+    const at: V3 = [s * j.shoulder[0], j.shoulder[1] - body.hips, j.shoulder[2]],
       cap = node(torso, at),
       upper = node(torso, at),
       bend = node(upper, [0, -a, 0]),
       fore = node(upper, [0, -a, 0]),
       hand = node(fore, [0, -b, 0]),
+      twist = node(fore),
       // Do espaço da mão (dedos para -Y, polegar para a frente) ao do punho.
       palm = new T.Group();
     upper.rotation.order = "YXZ";
@@ -198,12 +241,13 @@ export function skeleton(root: T.Object3D, j: Joints) {
     hand.add(palm);
     const digits = fingers(palm, s);
     bones.splice(BONE.arm(i), 20, cap, upper, bend, fore, hand, ...digits.chain);
+    bones[BONE.twist(i)] = twist;
     halves.push([cap, upper], [bend, fore]);
-    return { upper, fore, hand, palm, digits };
+    return { upper, fore, hand, palm, digits, twist };
   });
   const legs = ([-1, 1] as const).map((s, i) => {
-    const { hip, knee, ankle } = BODY,
-      at: V3 = [s * hip[0], hip[1] - BODY.hips, hip[2]],
+    const { hip, knee, ankle } = body,
+      at: V3 = [s * hip[0], hip[1] - body.hips, hip[2]],
       crease = node(hips, at),
       thigh = node(hips, at),
       down: V3 = [s * (knee[0] - hip[0]), knee[1] - hip[1], knee[2] - hip[2]],
@@ -225,6 +269,9 @@ export function skeleton(root: T.Object3D, j: Joints) {
   const follow = () => {
     for (const [half, whole] of halves)
       half.quaternion.copy(still).slerp(whole.quaternion, 0.5);
+    // Do giro da mão, só a parte em volta do antebraço, e pela metade.
+    for (const { hand, twist } of arms)
+      twist.rotation.y = Math.atan2(hand.quaternion.y, hand.quaternion.w);
     // A saia vai com a coxa e, quando ela senta, assenta em cima das pernas.
     for (const { thigh, hem } of legs) {
       const lap = Math.min(1, Math.max(0, -thigh.rotation.x - 0.6));
@@ -232,7 +279,7 @@ export function skeleton(root: T.Object3D, j: Joints) {
       hem.scale.set(1, 1 + 0.1 * lap, (1 - 0.28 * lap) * drape.z);
     }
   };
-  return { bones, hips, torso, neck, head, arms, legs, follow, drape, reach: [a, b] as const };
+  return { bones, hips, torso, neck, head, arms, legs, follow, drape, body, reach: [a, b] as const };
 }
 export type Rig = ReturnType<typeof skeleton>;
 
@@ -294,9 +341,14 @@ export interface Label {
   size: V3;
   /** Tem pintura própria (public/cast/<peça>.webp e -relevo.webp) e traz onde cada ponto cai nela. */
   drawn?: boolean;
+  /**
+   * Por osso, as três linhas da matriz que leva a malha ao espaço dele. Quem traz
+   * isto fica na pose em que a pessoa foi modelada, sem dobrar duas vezes.
+   */
+  bind?: readonly (readonly number[])[];
 }
-/** Quem tem o rosto pintado, com textura só dele. */
-export const DRAWN: readonly Role[] = ["bento"];
+/** Quem tem pintura própria: a turma, com cor e relevo só dela. */
+export const DRAWN: readonly Role[] = CREW;
 /** Bytes por vértice: posição, normal, tinta, tipo, ossos e pesos. */
 const PLANES = [
   ["skinIndex", 4],
@@ -370,6 +422,7 @@ export function pack(
 export interface Mold {
   near: T.BufferGeometry;
   far: T.BufferGeometry;
+  bind?: Label["bind"];
 }
 /** O caminho de volta: do arquivo já aberto para as duas malhas. */
 export function unpack(bytes: Uint8Array): Mold {
@@ -457,7 +510,7 @@ export function unpack(bytes: Uint8Array): Mold {
     }
     geo.setIndex(new T.BufferAttribute(index, 1));
   }
-  return { near, far };
+  return { near, far, bind: label.bind };
 }
 /** A mão direita sai da esquerda: X trocado e as faces viradas de volta. */
 export function mirrored(geo: T.BufferGeometry) {
@@ -493,9 +546,11 @@ function blank() {
   geo.setIndex([0, 1, 2]);
   return geo;
 }
-interface Item extends Mold {
+interface Item extends Omit<Mold, "bind"> {
+  /** Da malha para cada osso; só a turma traz. Preenchidas quando o arquivo chega. */
+  bind?: T.Matrix4[];
   /** Versões da mão direita, feitas quando alguém pede. */
-  right?: Mold;
+  right?: Pick<Mold, "near" | "far">;
   done: boolean;
   ready: Promise<void>;
 }
@@ -550,6 +605,9 @@ function order(piece: Piece): Item {
     far: blank(),
     done: false,
     ready: Promise.resolve(),
+    ...((CREW as readonly string[]).includes(piece) && {
+      bind: Array.from({ length: BONE.count }, () => new T.Matrix4()),
+    }),
   };
   const bring = () =>
     source
@@ -560,6 +618,9 @@ function order(piece: Piece): Item {
           cut = CUT[piece];
         if (cut) for (const k of ["near", "far"] as const) made[k] = mend(made[k], cut);
         if (bends(piece)) for (const k of ["near", "far"] as const) hinge(made[k]);
+        made.bind?.forEach((m, i) =>
+          fresh.bind?.[i].fromArray([...m, 0, 0, 0, 1]).transpose(),
+        );
         pour(fresh.near, made.near);
         pour(fresh.far, made.far);
         if (fresh.right) {
@@ -590,13 +651,15 @@ const PATIENCE = 12000;
 export function mold(piece: Piece, far = false, right = false) {
   const item = order(piece);
   if (!item.done && !wanted.has(item)) wanted.set(item, performance.now());
-  let from: Mold = item;
+  let from: Pick<Mold, "near" | "far"> = item;
   if (right)
     from = item.right ??= item.done
       ? { near: mirrored(item.near), far: mirrored(item.far) }
       : { near: blank(), far: blank() };
   return far ? from.far : from.near;
 }
+/** As matrizes de montagem de quem as traz no próprio arquivo, sempre as mesmas. */
+export const bound = (piece: Piece) => order(piece).bind;
 const chores = new WeakMap<Promise<unknown>, Pending>();
 /** Faz a cena esperar também por algo que não é malha (a textura da pele). */
 export function expect(work: Promise<unknown>) {

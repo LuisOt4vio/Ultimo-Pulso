@@ -45,6 +45,7 @@ const ELBOW = new T.Vector3();
 const SLOPE = 0.42;
 const AT = new T.Vector3();
 const UP = new T.Vector3(0, 1, 0);
+const TURN = new T.Quaternion();
 const smooth = T.MathUtils.smoothstep;
 /** O cartão na mão: o tamanho volta ao de um crachá de verdade. */
 const SMALL = 0.72;
@@ -222,6 +223,8 @@ class Mate {
       run = Math.min(1, Math.max(0, (this.pace - 4.4) / 3.2)),
       walk = Math.min(1, this.pace / 3.6),
       swing = Math.sin(this.phase),
+      // Quem leva a caixa nas costas cai de lado.
+      flank = this.hand.id === "nino" ? 1 : 0,
       breath = Math.sin(t * (1.5 + run * 2) + this.phase * 0.1);
     const far = distance > 8;
     if (far !== this.far) body.lighten((this.far = far));
@@ -235,12 +238,12 @@ class Mate {
       thigh.rotation.x += -1.06 * crouch - (i ? 0.05 : 1.45) * kneel;
       shin.rotation.x += 1.86 * crouch + (i ? 1.5 : 1.45) * kneel;
       foot.rotation.x += -0.8 * crouch + (i ? 0.7 : 0) * kneel + 0.45 * fallen;
-      thigh.rotation.z = (i ? 1 : -1) * 0.1 * fallen;
+      thigh.rotation.z = (flank ? (i ? 0.02 : 0.26) : i ? 0.1 : -0.1) * fallen;
       thigh.rotation.x -= (i ? 0.12 : 0.5) * fallen;
       shin.rotation.x += (i ? 0.2 : 0.95) * fallen;
     }
     body.ground();
-    if (kneel > 0) hips.position.y += (0.5 - hips.position.y) * kneel;
+    if (kneel > 0) hips.position.y += (0.55 * body.waist - hips.position.y) * kneel;
     hips.rotation.y = 0.1 * swing * walk * up;
     torso.rotation.set(
       0.05 * walk + 0.13 * run + 0.42 * crouch + 0.55 * kneel + 0.12 * work,
@@ -255,29 +258,31 @@ class Mate {
         0.12 * work +
         0.42 * pluck.show,
       0.1 * swing * walk * up + 0.35 * fallen + 0.5 * this.turn - 0.2 * pluck.show,
-      0.02 * Math.sin(t * 0.6 + this.phase),
+      0.02 * Math.sin(t * 0.6 + this.phase) - 0.3 * fallen * flank,
     );
 
-    // Esquerdo solto; os dois sobem no painel e descem até quem caiu.
+    // Esquerdo solto; os dois sobem no painel e descem até quem caiu. No chão, a mão
+    // esquerda fica sobre a barriga e a outra, com a lanterna, largada ao lado.
     const type = Math.sin(t * 7.3 + this.phase) * 0.16;
     body.reach(
       1,
-      0.08 - swing * 0.55 * walk + (0.52 + 0.7 * type) * work + 0.8 * kneel - 0.1 * fallen,
-      0.08 + 0.35 * fallen,
-      0.25 + 0.95 * run + 1.2 * work + 0.2 * kneel + 0.5 * fallen,
-      0.25 * work,
+      0.08 - swing * 0.55 * walk + (0.52 + 0.7 * type) * work + 0.8 * kneel + 0.2 * fallen,
+      0.08 + 0.1 * fallen,
+      0.25 + 0.95 * run + 1.2 * work + 0.2 * kneel + 1.3 * fallen,
+      0.25 * work + 1.3 * fallen * (1 - flank),
     );
     body.reach(
       0,
-      0.62 + swing * 0.12 * walk + (0.45 - type) * work + 0.3 * kneel - 0.4 * fallen,
-      0.1 + 0.5 * fallen,
-      1.05 - 0.2 * work - 0.6 * kneel - 0.5 * fallen,
+      0.62 + swing * 0.12 * walk + (0.45 - type) * work + 0.3 * kneel + (0.5 * flank - 0.66) * fallen,
+      0.1 + (0.5 - 1.25 * flank) * fallen,
+      1.05 - 0.2 * work - 0.6 * kneel - 0.85 * fallen,
       0.18,
     );
 
-    root.position.set(p.x, 0.13 * fallen, p.z);
+    root.position.set(p.x, (0.13 + 0.1 * flank) * fallen, p.z);
     // De costas no chão: a frente do corpo vira para cima.
     root.rotation.set(-1.52 * fallen, heading, 0, "YXZ");
+    if (flank * fallen > 0) root.quaternion.multiply(TURN.setFromAxisAngle(UP, 1.42 * fallen));
     this.root.updateMatrixWorld(true);
     this.hold(p, fallen, swing * walk);
     this.pluck(pluck);

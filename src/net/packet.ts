@@ -82,6 +82,20 @@ export const noStats = (): Stats => ({
   metres: 0,
 });
 
+/**
+ * Os gestos da sala. A posição na lista é o que viaja pela rede: um gesto novo
+ * entra no fim. São os mesmos nomes do palco (src/LobbyStage.tsx).
+ */
+export const emotes = [
+  "acenar",
+  "dancar",
+  "comemorar",
+  "rir",
+  "palmas",
+  "ombros",
+] as const;
+export type Emote = (typeof emotes)[number];
+
 /** Tudo o que um jogador diz de si. */
 export interface Word {
   id: string;
@@ -113,6 +127,8 @@ export interface Word {
   safe: boolean;
   stats: Stats;
   foes: { t: number; list: FoeShot[] } | null;
+  /** Gesto que está fazendo na sala; o número sobe a cada um. */
+  emote: { kind: Emote; n: number } | null;
 }
 export function blank(id: string, since: number): Word {
   return {
@@ -137,6 +153,7 @@ export function blank(id: string, since: number): Word {
     safe: false,
     stats: noStats(),
     foes: null,
+    emote: null,
   };
 }
 
@@ -177,6 +194,7 @@ export function write(w: Word): Packet {
     u: w.raised.slice(-8).flatMap((r) => [r.id, r.fall]),
     y: w.call && [w.call.n, round(w.call.x, 10), round(w.call.z, 10)],
     k: tallies.map((name) => Math.round(w.stats[name])),
+    e: w.emote && [emotes.indexOf(w.emote.kind), w.emote.n],
     f: foes && [
       round(foes.t, 1000),
       ...foes.list.map((f) => [
@@ -331,6 +349,11 @@ export function read(raw: unknown): Word | null {
       const v = (r.k as unknown[])[i];
       if (whole(v, 0, 1e6)) w.stats[key] = v;
     });
+  if (list(r.e, 2, 2)) {
+    const [kind, n] = r.e;
+    if (whole(kind, 0, emotes.length - 1) && whole(n, 1, 1e6))
+      w.emote = { kind: emotes[kind], n };
+  }
   if (list(r.f, 1, 3)) {
     const [t, ...foes] = r.f,
       shots = foes.map(readFoe);

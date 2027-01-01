@@ -194,6 +194,8 @@ server/         O servidor: entrega o jogo e repassa os resumos em cada sala
 public/         Imagens, texturas e sons
 tests/          Testes de lógica e de campanha
 tools/elenco/   Escultura dos personagens humanos (gera public/cast)
+tools/turma/    As seis pessoas do multiplayer (gera public/turma, public/cast e public/crew)
+tools/sustos/   As assombrações (gera public/sustos)
 tools/sons/     Montagem dos efeitos sonoros (gera public/audio/efeitos.mp3 e fundos.mp3)
 assets.json     Origem das imagens e vozes geradas (usado nos testes)
 ```
@@ -205,7 +207,8 @@ Por onde começar em `src/game`:
 - `stalker.ts` e `perception.ts`: a cabeça dos Firewalls. O primeiro decide para onde ir (ronda, busca, atalho, finta); o segundo guarda o que cada um sente e lembra.
 - `gleam.ts`: quanto da lanterna volta nos olhos e no corpo de cada Firewall. As faixas dos corredores fazem o mesmo em `visuals.ts`.
 - `taskRun.ts`: quais tasks cada andar tem; `benchArt.ts` desenha as bancadas e `taskSites.ts` escolhe onde os painéis ficam.
-- `haunts.ts` e `haunting.ts`: as assombrações dos corredores e o susto grande; `ghoulBody.ts` são os corpos.
+- `haunts.ts` e `haunting.ts`: as assombrações dos corredores e o susto grande. Os corpos ficam em `public/sustos` (feitos por `tools/sustos`), e os arquivos `apparition*.ts` cuidam de carga, pele, movimento e do bote de cada andar.
+- `lobby*.ts`: o saguão do multiplayer (cenário, pessoas, gestos e o que cada uma faz enquanto espera); a tela está em `src/LobbyStage.tsx`.
 - `unease.ts`: o medo sem inimigo. Decide quando vêm os passos, os vultos, o silêncio, o apagão e os eventos raros, e onde ficam as câmeras (`cctv.ts`) e os monitores (`screens.ts`).
 - `shelf.ts`: os efeitos gravados. `shelfTable.ts` é gerado por `tools/sons` e diz onde começa cada um; se o arquivo não carregar, o jogo volta aos sons sintetizados.
 - `torches.ts`, `prowl.ts` e `menuScore.ts`: o menu (as lanternas, o que o Firewall faz e a trilha); as telas estão em `src/MainMenu.tsx`.
@@ -216,7 +219,7 @@ Por onde começar em `src/game`:
 - `props.ts`, `dressing.ts` e `lamps.ts`: objetos, marcas nas paredes e iluminação.
 - `badgePlan.ts`, `badgeStands.ts` e `badges.ts`: onde fica cada crachá, no que ele está preso e a mão que o arranca (a de Kai ou, em grupo, a de quem joga).
 - `mates.ts`, `viewhand.ts` e `flashlight.ts`: o corpo dos amigos, a mão de quem joga em grupo e a lanterna que todos seguram. A altura de cada pessoa é a dos olhos (`eyes`, em `crew.ts`) e vale para o corpo e para a câmera.
-- `sculpt.ts`: a escultura dos corpos. Cada Firewall tem o seu arquivo (`sentinel.ts`, `hound.ts`, `warden.ts`, `mimic.ts`, `watcher.ts`, `reaper.ts` e `archon.ts`); a criança, em `waifBody.ts`.
+- `sculpt.ts`: a escultura dos corpos. Cada Firewall tem o seu arquivo (`sentinel.ts`, `hound.ts`, `warden.ts`, `mimic.ts`, `watcher.ts`, `reaper.ts` e `archon.ts`).
 - Cada Firewall tem três pesos de malha (até cerca de 45, 90 e 160 mil triângulos), que seguem o ajuste de texturas; longe da câmera vale sempre o mais leve. Os lados são sempre os de quem o encara: no Sentinel, marreta à direita, garra e perna manca à esquerda.
 - `troupe.ts`, `flesh.ts` e `actors.ts`: os personagens humanos das cenas (Kai, Íris, Maya, os guardas, a Sessão 01, as cópias e as almas): carga e esqueleto, acabamento e movimento. As malhas ficam em `public/cast` e são geradas por `node tools/elenco/assar.mjs`. O olho de vidro da Kai é o esquerdo dela; a mão dourada do Cael, a direita dele.
 - `works.ts`: as peças que eles dividem (metais, lona, lentes, engrenagens, mãos de aço) e como as luzes piscam.
@@ -235,4 +238,4 @@ Por onde começar em `src/game`:
 
 Criado por **Luís Otávio** ([@LuisOt4vio](https://github.com/LuisOt4vio)).
 
-As imagens das memórias são quadros das cenas do próprio jogo. As texturas de base foram geradas com Higgsfield, e as vozes, com ElevenLabs. Portas, mecanismos, batidas e fundos foram montados a partir do pacote [Must Have Horror Sound Effects](https://yourpalrob.itch.io/must-have-horror-sound-effects), de YourPalRob; o pacote original não acompanha o projeto, porque a licença não permite redistribuir os arquivos soltos. Os detalhes estão em `assets.json`, que ainda lista a origem das ilustrações antigas das memórias; duas delas viraram fotos de crachá.
+As imagens das memórias são quadros das cenas do próprio jogo. As texturas de base foram geradas com Higgsfield, e as vozes, com ElevenLabs. Portas, mecanismos, batidas e fundos foram montados a partir do pacote [Must Have Horror Sound Effects](https://yourpalrob.itch.io/must-have-horror-sound-effects), de YourPalRob; o pacote original não acompanha o projeto, porque a licença não permite redistribuir os arquivos soltos. As pessoas do multiplayer, as assombrações e os movimentos delas partem da biblioteca [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (licença MIT, em `public/turma/LICENCA.txt` e `public/sustos/LICENCA.txt`), modificada para o jogo. Os detalhes estão em `assets.json`, que ainda lista a origem das ilustrações antigas das memórias; duas delas viraram fotos de crachá.

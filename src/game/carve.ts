@@ -2,12 +2,10 @@ import * as T from "three";
 import type { Detail } from "./beast";
 import { creature, creatures, type Cut } from "./creatures";
 import { HOUND_HEAD } from "./hound";
-import { waifBones, carveWaif } from "./waifBody";
-import { carveGhoul, type Ghoul } from "./ghoulBody";
 
-// Esculpe os Firewalls e as crianças. Leva cerca de um segundo por corpo, então
+// Esculpe os Firewalls. Leva cerca de um segundo por corpo, então
 // roda fora do quadro do jogo (chisel.ts); ver quarry.ts.
-export type Statue = Cut | "waif" | Ghoul;
+export type Statue = Cut;
 
 const group = (parent?: T.Object3D, at: readonly number[] = [0, 0, 0]) => {
   const p = new T.Group();
@@ -16,10 +14,8 @@ const group = (parent?: T.Object3D, at: readonly number[] = [0, 0, 0]) => {
   return p;
 };
 export function carve(name: Statue): T.BufferGeometry {
-  if (name === "waif") return carveWaif(waifBones());
   const [who, weight] = name.split("@"),
     k = (creatures as readonly string[]).indexOf(who);
-  if (k < 0) return carveGhoul(name as Ghoul);
   const body = group(),
     head = group(body, k === 1 ? HOUND_HEAD : undefined);
   return creature(k, {

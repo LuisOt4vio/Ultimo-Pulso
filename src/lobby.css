@@ -1,0 +1,1128 @@
+/* A entrada do multiplayer e a sala. O palco 3D ocupa a tela; o que se lê e se
+   aperta fica nas bordas: papel, plástico de crachá e esmalte do prédio. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.crew-page {
+  --edge: max(2em, 2.6vw);
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #060606;
+}
+.crew-page :is(h1, h2, p, ul, ol) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.crew-page button {
+  cursor: pointer;
+}
+.crew-page :is(button, input):focus-visible {
+  outline: 3px solid var(--bone);
+  outline-offset: 3px;
+}
+.crew-stage {
+  position: absolute;
+  inset: 0;
+}
+
+/* O que se faz agora, sempre o mesmo botão em toda tela. */
+.crew-page .go {
+  padding: 0.34em 0.9em 0.28em;
+  border-radius: 0.14em;
+  background: linear-gradient(#f5bd5c, #d8932b);
+  box-shadow:
+    inset 0 0.05em 0 #ffe7b5,
+    inset 0 -0.08em 0 #8a5611,
+    0 0.25em 0.7em #000a;
+  color: #231502;
+  font: 2.5em/1 var(--display);
+  text-align: center;
+  white-space: nowrap;
+}
+.crew-page .go:hover:enabled {
+  background: linear-gradient(#ffd07a, #e6a138);
+}
+.crew-page .go:active:enabled {
+  translate: 0 0.05em;
+}
+.crew-page .go:disabled {
+  background: #2b2924;
+  box-shadow: none;
+  color: #858070;
+  cursor: default;
+}
+.crew-page .plain {
+  padding: 0.5em 0.3em;
+  color: var(--bone);
+  font-weight: 600;
+  font-size: 1.05em;
+  text-shadow: 0 1px 4px #000;
+}
+.crew-page .plain:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+/* ——— Antes da sala ——— */
+/* A pessoa fica à direita do que se escolhe. */
+.crew-page:not([data-step="in"]) .crew-stage {
+  right: -40%;
+}
+.crew-page:not([data-step="in"])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    #060606f5,
+    #060606db 34%,
+    #0606068c 48%,
+    transparent 64%
+  );
+  pointer-events: none;
+}
+.door {
+  position: absolute;
+  z-index: 2;
+  inset: 0 auto 0 0;
+  display: grid;
+  align-content: safe center;
+  gap: 1.3em;
+  width: min(39em, 50%);
+  padding: 2em 1em 2em var(--edge);
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+.crew-page .door h1 {
+  font: 4.9em/0.95 var(--display);
+}
+.crew-page #name-title {
+  max-width: 7.2em;
+  font-size: 4.3em;
+}
+.crew-page .door p {
+  max-width: 29em;
+  color: #cbc6b7;
+}
+.door-foot {
+  display: flex;
+  align-items: center;
+  gap: 1.8em;
+  margin-top: 0.5em;
+}
+.crew-page .door .trouble {
+  color: var(--blood-text);
+}
+
+/* O crachá de visitante: plástico, faixa de esmalte e o nome à caneta. */
+.visitor {
+  position: relative;
+  width: min(100%, 31em);
+  margin-top: 3.4em;
+  border-radius: 0.9em;
+  background: linear-gradient(158deg, #eeeadd 0 42%, #e2ddcd 42.2% 70%, #d7d1bf);
+  box-shadow:
+    0 1.6em 3.4em #000,
+    inset 0 0 0 1px #fff8,
+    inset 0 -0.2em 0.5em #6a614a66;
+  color: var(--ink);
+  rotate: -2deg;
+  transform-origin: calc(100% - 2.2em) 0;
+}
+/* A fita desce pelo canto, ao lado da pergunta, até a garra de metal. */
+.visitor::before,
+.visitor::after {
+  content: "";
+  position: absolute;
+  right: 2.2em;
+  translate: 50% 0;
+}
+.visitor::before {
+  bottom: calc(100% + 0.5em);
+  width: 2em;
+  height: 90vh;
+  rotate: 2deg;
+  transform-origin: 50% 100%;
+  background: repeating-linear-gradient(90deg, #2c2f2c 0 2px, #3a3e39 2px 4px);
+  box-shadow: inset 0.4em 0 0.5em #0008, inset -0.4em 0 0.5em #0008;
+}
+.visitor::after {
+  top: -1em;
+  width: 3em;
+  height: 1.7em;
+  border-radius: 0.35em;
+  background: linear-gradient(#b4b7b3, #6b6f6c 55%, #8f9390);
+  box-shadow: 0 0.2em 0.5em #0009;
+}
+.visitor-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1em 3.4em 0.6em 1.3em;
+  border-radius: 0.9em 0.9em 0 0;
+  background: url("/ui/enamel.webp") 30% 40% / 240% #4c5f55;
+  color: #e6e2d2;
+  font: 1.35em/1 var(--display);
+}
+.visitor-top b {
+  font-weight: 400;
+}
+.visitor-body {
+  display: grid;
+  grid-template-columns: 7.6em minmax(0, 1fr);
+  gap: 0 1.4em;
+  padding: 1.3em 1.5em 1.2em;
+}
+.visitor-photo {
+  grid-row: span 2;
+  overflow: hidden;
+  aspect-ratio: 4 / 5;
+  background: linear-gradient(#a9aea6, #888d86);
+  box-shadow: 0 0 0 0.25em #fbf9f2, 0 0.1em 0.5em #0007;
+}
+.visitor-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 0;
+  scale: 1.35;
+  transform-origin: 50% 8%;
+}
+.visitor label {
+  display: grid;
+  align-self: end;
+}
+.visitor label span {
+  color: #555a66;
+}
+.visitor input {
+  width: 100%;
+  padding: 0.05em 0.1em 0;
+  border-bottom: 2px solid #2b3145;
+  background: none;
+  caret-color: #2b3145;
+  color: #1a2450;
+  font: 2.85em/1.15 var(--hand);
+}
+.crew-page .visitor input:focus-visible {
+  outline: none;
+  border-bottom-color: #c07a14;
+  box-shadow: 0 3px 0 #c07a14;
+}
+.visitor small {
+  padding-top: 0.7em;
+  color: #555a66;
+  font-size: 0.95em;
+}
+
+.crew-page .door .called {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.5em;
+  margin-top: -0.5em;
+  font-size: 1.15em;
+}
+.called b {
+  color: var(--bone);
+  font: 1.5em/1 var(--hand);
+}
+.called .plain {
+  margin-left: 0.5em;
+  font-size: 0.92em;
+  text-decoration: underline;
+  text-decoration-color: #ffffff59;
+  text-underline-offset: 0.3em;
+}
+
+/* As duas escolhas são placas de porta, parafusadas. */
+.plates {
+  display: grid;
+  gap: 1em;
+  width: min(100%, 32em);
+}
+.plate {
+  position: relative;
+  display: grid;
+  gap: 0.35em;
+  padding: 1.5em 2.4em 1.4em;
+  border-radius: 0.35em;
+  background: url("/ui/enamel.webp") 20% 46% / 190% #4c5f55;
+  box-shadow:
+    0 0.7em 1.8em #000c,
+    inset 0 0 0 1px #0008,
+    inset 0 2px 0 #ffffff26,
+    inset 0 0 3.5em #0007;
+  text-align: left;
+}
+.plate:nth-child(even) {
+  background-position: 62% 70%;
+}
+.plate::before,
+.plate::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 0.35em);
+  width: 0.7em;
+  height: 0.7em;
+  border-radius: 50%;
+  background:
+    linear-gradient(35deg, transparent 44%, #191a18 45% 55%, transparent 56%),
+    radial-gradient(circle at 40% 30%, #c3c5bd, #5f645e);
+  box-shadow: 0 1px 2px #000c;
+}
+.plate::before {
+  left: 0.8em;
+}
+.plate::after {
+  right: 0.8em;
+}
+.plate b {
+  color: #f3efe2;
+  font: 2.7em/1 var(--display);
+  text-shadow: 0 2px 3px #0009;
+}
+.plate span {
+  color: #e0decf;
+  font-size: 1.08em;
+  line-height: 1.35;
+  text-shadow: 0 1px 2px #000a;
+}
+.plate[data-main="true"] {
+  background: linear-gradient(#f5bd5c, #d8932b);
+}
+.plate[data-main="true"] :is(b, span) {
+  color: #231502;
+  text-shadow: none;
+}
+.plate:is(:hover, :focus-visible) {
+  filter: brightness(1.22);
+}
+.plates:has(.plate:hover) .plate:focus-visible:not(:hover) {
+  filter: none;
+}
+
+/* Quatro casas de papel para as quatro letras. */
+.code-field {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.7em;
+  width: min(100%, 25em);
+  cursor: text;
+}
+.code-field input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  font-size: 2em;
+}
+.code-field b {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 5 / 6;
+  border-radius: 0.06em;
+  background: url("/ui/paper.webp") 10% 12% / 420% #cbc5b3;
+  box-shadow: 0 0.06em 0.2em #000c;
+  color: var(--ink);
+  font: 4.9em/1 var(--display);
+}
+.code-field b:nth-of-type(2) {
+  background-position: 62% 78%;
+}
+.code-field b:nth-of-type(3) {
+  background-position: 30% 84%;
+}
+.code-field b:nth-of-type(4) {
+  background-position: 96% 60%;
+}
+.code-field:focus-within b[data-next="true"] {
+  outline: 3px solid var(--lamp);
+  outline-offset: 3px;
+}
+.code-field:focus-within b[data-next="true"]:empty::before {
+  content: "";
+  width: 2px;
+  height: 0.62em;
+  background: var(--ink);
+}
+.code-field[data-wrong="true"] b {
+  filter: brightness(0.62);
+}
+
+.open-rooms {
+  display: grid;
+  gap: 0.6em;
+  width: min(100%, 32em);
+}
+.open-rooms h2 {
+  color: #cbc6b7;
+  font-size: 1.1em;
+}
+.open-rooms ul {
+  display: grid;
+  gap: 0.4em;
+}
+.open-rooms button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1em;
+  width: 100%;
+  padding: 0.65em 1em;
+  border-radius: 0.25em;
+  background: #2a2823;
+  text-align: left;
+}
+.open-rooms button:hover:enabled {
+  background: #45413a;
+}
+.open-rooms b {
+  font-size: 1.15em;
+}
+.open-rooms span {
+  color: var(--dim);
+  white-space: nowrap;
+}
+.open-rooms button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* ——— Dentro da sala ——— */
+.lobby {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+}
+.lobby > :is(header, footer, .leave),
+.lobby :is(button, dialog) {
+  pointer-events: auto;
+}
+/* Só embaixo escurece: é onde se lê sobre o chão do palco. */
+.lobby::before {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 19em;
+  background: linear-gradient(transparent, #060606b8 48%, #060606f2);
+}
+.lobby > header {
+  position: absolute;
+  top: 1.5em;
+  left: var(--edge);
+  display: flex;
+  align-items: center;
+  gap: 1.3em;
+  max-width: 46%;
+  pointer-events: none;
+}
+.lobby > header > div {
+  display: grid;
+  justify-items: start;
+  gap: 0.5em;
+}
+.room-code {
+  display: grid;
+  justify-items: center;
+  padding: 0.55em 1.1em 0.4em;
+  border-radius: 0.35em;
+  background: url("/ui/enamel.webp") 35% 42% / 420% #4c5f55;
+  box-shadow:
+    0 0.5em 1.5em #000a,
+    inset 0 0 0 1px #0009,
+    inset 0 2px 0 #ffffff26,
+    inset 0 0 2em #0008;
+}
+.room-code span {
+  color: #d5d4c5;
+  line-height: 1;
+}
+.room-code b {
+  margin-right: -0.1em;
+  color: #f3efe2;
+  font: 3.7em/0.95 var(--display);
+  letter-spacing: 0.1em;
+  text-shadow: 0 2px 3px #0009;
+}
+.room-code:hover {
+  filter: brightness(1.2);
+}
+.invite {
+  padding: 0.5em 1em;
+  border-radius: 0.25em;
+  background: var(--bone);
+  box-shadow: 0 0.3em 0.9em #0009;
+  color: #191815;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.invite:hover {
+  background: #fff;
+}
+.crew-page .lobby > header p {
+  max-width: 21em;
+  font-size: 1em;
+  line-height: 1.35;
+  text-shadow: 0 1px 4px #000, 0 0 0.8em #000;
+}
+.leave {
+  position: absolute;
+  top: 1.5em;
+  right: var(--edge);
+}
+.lobby > footer {
+  position: absolute;
+  inset: auto var(--edge) 1.6em;
+  display: grid;
+  grid-template-columns: auto auto 17.5em;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1.6em;
+  pointer-events: none;
+}
+
+.who {
+  display: grid;
+  gap: 0.7em;
+}
+.crew-page .who p {
+  max-width: none;
+  font-size: 1em;
+  line-height: 1.2;
+  text-shadow: 0 1px 4px #000;
+}
+.who p b {
+  color: color-mix(in srgb, var(--who) 78%, var(--bone));
+  font: 2.5em/1 var(--display);
+}
+.who p span {
+  margin-left: 0.3em;
+  color: #cbc6b7;
+  font-size: 1.05em;
+}
+.who small {
+  display: block;
+  margin-top: 0.15em;
+  font-size: 1.08em;
+}
+.rack {
+  display: flex;
+  gap: 0.55em;
+}
+/* Uma tira de fotos de crachá: a minha sobe da fila. */
+.badge-card {
+  display: grid;
+  width: 5em;
+  padding: 0.28em 0.28em 0.3em;
+  border-radius: 0.4em;
+  background: linear-gradient(#e6e1d2, #cfc9b8);
+  box-shadow: 0 0.35em 0.9em #000a;
+  color: var(--ink);
+}
+.badge-card .photo {
+  border-radius: 0.2em;
+}
+.badge-card .photo img {
+  aspect-ratio: 1;
+  object-position: 50% 0;
+  scale: 1.5;
+  transform-origin: 50% 8%;
+}
+.badge-card strong {
+  overflow: hidden;
+  padding-top: 0.25em;
+  font-size: 0.95em;
+  line-height: 1.15;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.badge-card:hover:not([aria-disabled="true"]) {
+  background: #fffbee;
+}
+.badge-card[aria-pressed="true"] {
+  background: var(--lamp);
+  box-shadow:
+    0 0 0 0.16em var(--lamp),
+    0 0.6em 1.2em #000c;
+  translate: 0 -0.45em;
+}
+.crew-page .badge-card[aria-disabled="true"] {
+  background: #6f6b60;
+  color: #f1eddf;
+  cursor: default;
+}
+.badge-card[data-taken="true"] .photo {
+  filter: grayscale(0.85) brightness(0.5);
+}
+
+.emotes {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 0.45em;
+}
+.emotes button {
+  display: flex;
+  align-items: center;
+  gap: 0.45em;
+  min-height: 2.5em;
+  padding: 0.35em 0.85em 0.35em 0.45em;
+  border-radius: 0.3em;
+  background: #1d1b18e0;
+  box-shadow: inset 0 0 0 1px #ffffff21;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.emotes button:hover {
+  background: #45413a;
+}
+.emotes[data-busy="true"] button {
+  color: #8f8a7b;
+}
+.crew-page .emotes [data-on="true"] {
+  background: var(--bone);
+  color: #191815;
+}
+
+.descent {
+  display: grid;
+  gap: 0.7em;
+}
+.floor-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.9em;
+  overflow: hidden;
+  width: 100%;
+  padding: 0.75em 0.9em;
+  border-radius: 0.3em;
+  background: #0c0c0b;
+  box-shadow:
+    inset 0 0 0 1px #ffffff2e,
+    0 0.4em 1.2em #000a;
+  text-align: left;
+}
+.floor-view {
+  position: absolute;
+  inset: 0;
+  background: 100% 24% / 125% auto no-repeat;
+  box-shadow: inset 0 0 0 1px #ffffff2e;
+}
+.floor-view::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #0b0b0a 30%, #0b0b0ab3 55%, transparent 80%);
+}
+.floor-card:hover .floor-view {
+  filter: brightness(1.35);
+}
+/* O botão aceso do elevador, o mesmo da tela do Singleplayer. */
+.floor-card > b,
+.shaft b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2em;
+  height: 2em;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 42%, #ffe9b8, var(--lamp) 62%, #a8691c);
+  box-shadow:
+    0 0 0 0.1em #0b0d0b,
+    0 0 0 0.19em #7d8a80;
+  color: #2a1a04;
+  font: 1.6em/1 var(--display);
+}
+.floor-card > b {
+  position: relative;
+}
+.floor-card > span:last-child {
+  position: relative;
+  display: grid;
+  text-shadow: 0 1px 4px #000, 0 0 0.6em #000;
+}
+.floor-card strong {
+  font: 1.7em/1.05 var(--display);
+}
+.floor-card small {
+  color: #d9d5c7;
+  font-size: 1em;
+  text-decoration: underline;
+  text-decoration-color: #ffffff66;
+  text-underline-offset: 0.2em;
+}
+.crew-page .descent .go {
+  width: 100%;
+  font-size: 3.1em;
+}
+.crew-page .descent .hold-on {
+  max-width: none;
+  padding: 0.95em 1em;
+  border-radius: 0.3em;
+  background: #1d1b18e0;
+  font-weight: 600;
+  text-align: center;
+  text-wrap: balance;
+}
+.hold-on span {
+  white-space: nowrap;
+}
+
+/* ——— O corte do prédio ——— */
+.building {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 1.5em var(--edge) 1.7em;
+  overflow: hidden;
+  background: #070707;
+  color: var(--bone);
+  font-size: var(--u);
+}
+.building[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 1.2em;
+}
+.building::backdrop {
+  background: #000;
+}
+.building > header {
+  display: flex;
+  align-items: center;
+  gap: 1.6em;
+}
+.building h2 {
+  font: 3em/1 var(--display);
+}
+.crew-page .building header p {
+  flex: 1;
+  color: #cbc6b7;
+}
+.crew-page .building .go {
+  font-size: 1.9em;
+}
+.building ol {
+  display: flex;
+  flex-direction: column;
+  border-block: 0.4em solid #2d2e2b;
+  background: #2d2e2b;
+}
+.building li {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.building li + li {
+  border-top: 0.3em solid #2d2e2b;
+}
+.building li[data-on="true"] {
+  flex-grow: 6;
+}
+.building li button {
+  display: grid;
+  grid-template-columns: 5.4em minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  text-align: left;
+}
+.crew-page .building li button:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline-offset: -1px;
+}
+.building button[aria-disabled="true"] {
+  cursor: default;
+}
+/* O poço: cabos correndo de cima a baixo e a cabine acesa no andar. */
+.shaft {
+  display: grid;
+  place-items: center;
+  border-right: 0.4em solid #2d2e2b;
+  background:
+    linear-gradient(90deg, transparent 47.5%, #3b3c38 48% 49%, transparent 49.5% 52%, #3b3c38 52.5% 53.5%, transparent 54%),
+    linear-gradient(90deg, #0b0b0a, #171815 50%, #0b0b0a);
+}
+.shaft b {
+  background: radial-gradient(circle at 50% 28%, #3a3b35, #171814 72%);
+  color: #b5b0a0;
+  font-size: min(1.5em, 3.6vh);
+}
+[data-on="true"] .shaft {
+  background: linear-gradient(90deg, #8a6226, #f3cf8d 50%, #8a6226);
+  box-shadow: inset 0 0 0 0.35em #5d625b, inset 0 0 2em #5b3506;
+}
+[data-on="true"] .shaft b {
+  background: radial-gradient(circle at 50% 42%, #ffe9b8, var(--lamp) 62%, #a8691c);
+  color: #2a1a04;
+  font-size: 2.3em;
+}
+.slab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  padding-inline: 1.8em;
+  background: 100% 34% / max(100%, 62em) auto no-repeat #000;
+}
+.slab::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #00000080;
+}
+.slab > * {
+  position: relative;
+}
+.slab > b {
+  font: 1.7em/1 var(--display);
+  text-shadow: 0 2px 5px #000;
+}
+.dweller {
+  display: none;
+}
+.building li button:hover .slab::before {
+  background: #00000038;
+}
+.building [data-on="true"] .slab::before,
+.building li button[aria-disabled="true"]:hover .slab::before {
+  background: none;
+}
+.building li:not([data-on="true"]) button[aria-disabled="true"]:hover .slab::before {
+  background: #00000080;
+}
+/* Aceso, o andar mostra o corredor inteiro e quem está nele. */
+[data-on="true"] .slab {
+  background-size: auto 128%;
+  background-position: 100% 30%;
+}
+[data-on="true"] .slab > b {
+  font-size: 3.6em;
+}
+[data-on="true"] .dweller {
+  display: grid;
+  gap: 0.3em;
+  max-width: 25em;
+  margin-top: 0.7em;
+  text-shadow: 0 1px 4px #000, 0 0 1em #000;
+}
+.dweller strong {
+  color: var(--blood-text);
+  font-size: 1.3em;
+}
+.dweller span {
+  font-size: 1.15em;
+  line-height: 1.4;
+}
+
+/* ——— Telas estreitas: a coluna de gestos fica mais fina ——— */
+@media (max-aspect-ratio: 3 / 2) {
+  .emotes {
+    grid-template-columns: repeat(2, auto);
+  }
+  .badge-card {
+    width: 4.2em;
+  }
+  .lobby > footer {
+    grid-template-columns: auto auto 13.5em;
+    gap: 1em;
+  }
+  .rack {
+    gap: 0.4em;
+  }
+  .crew-page .descent .go {
+    font-size: 2.6em;
+  }
+}
+/* Celular em pé: a pessoa em cima, a escolha embaixo. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .crew-page {
+    --edge: 1.2em;
+  }
+  .crew-page:not([data-step="in"]) .crew-stage {
+    inset: 0 0 46% 0;
+  }
+  .crew-page:not([data-step="in"])::after {
+    background: linear-gradient(transparent 32%, #060606 54%);
+  }
+  .door {
+    inset: auto 0 0;
+    align-content: end;
+    width: 100%;
+    max-height: 100%;
+    padding: 1.2em var(--edge) 1.6em;
+  }
+  .crew-page .door h1 {
+    font-size: 3.5em;
+  }
+  .visitor {
+    margin-top: 1.4em;
+  }
+  .visitor::before {
+    display: none;
+  }
+  .visitor-body {
+    grid-template-columns: 5.6em minmax(0, 1fr);
+    gap: 0 1.1em;
+    padding: 1em 1.1em;
+  }
+  .visitor input {
+    font-size: 2.3em;
+  }
+  .code-field b {
+    font-size: 4.2em;
+  }
+  .lobby > header {
+    top: 0.9em;
+    max-width: 72%;
+    gap: 0.9em;
+    align-items: start;
+  }
+  .room-code b {
+    font-size: 2.7em;
+  }
+  .leave {
+    top: 0.7em;
+  }
+  .leave kbd,
+  .emotes kbd {
+    display: none;
+  }
+  .lobby::before {
+    height: 32em;
+  }
+  .lobby > footer {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.9em;
+    bottom: 1.1em;
+  }
+  .emotes {
+    order: -1;
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .emotes button {
+    justify-content: center;
+    min-height: 3.1em;
+    padding: 0.3em;
+  }
+  .rack {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .badge-card {
+    width: 100%;
+  }
+  .badge-card strong {
+    font-size: 0.88em;
+  }
+  .descent {
+    grid-template-columns: 1.15fr 1fr;
+    align-items: stretch;
+  }
+  .building > header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5em 1em;
+  }
+  .building h2 {
+    font-size: 2em;
+  }
+  .building > header .go {
+    grid-area: 1 / 2;
+  }
+  .building > header p {
+    grid-column: 1 / -1;
+  }
+  .building li button {
+    grid-template-columns: 3.9em minmax(0, 1fr);
+  }
+  .slab {
+    padding-inline: 1.1em;
+    background-size: auto 150%;
+    background-position: 74% 40%;
+  }
+  [data-on="true"] .slab {
+    justify-content: end;
+    padding-bottom: 1em;
+    background-size: auto 64%;
+    background-position: 86% 0;
+  }
+  .building [data-on="true"] .slab::before {
+    background: linear-gradient(transparent 38%, #000 64%);
+  }
+}
+/* Celular deitado: tudo mais baixo. */
+@media (max-height: 480px) {
+  .crew-page .door h1 {
+    font-size: 3.1em;
+  }
+  .door {
+    gap: 0.8em;
+    width: 54%;
+    padding-block: 1em;
+  }
+  .door-foot {
+    margin-top: 0;
+  }
+  .visitor {
+    margin: 0.6em 0 0.7em;
+  }
+  .visitor::before,
+  .visitor::after {
+    display: none;
+  }
+  .visitor-top {
+    padding-block: 0.55em 0.4em;
+  }
+  .visitor-body {
+    grid-template-columns: 4.6em minmax(0, 1fr);
+    padding: 0.8em 1.2em;
+  }
+  .plates {
+    gap: 0.6em;
+  }
+  .plate {
+    padding-block: 0.8em 0.7em;
+  }
+  .plate b {
+    font-size: 2.1em;
+  }
+  .code-field {
+    width: 17em;
+  }
+  .code-field b {
+    font-size: 3.3em;
+  }
+  .lobby > header {
+    top: 0.8em;
+    max-width: 66%;
+  }
+  .lobby > header > div {
+    display: flex;
+    align-items: center;
+    gap: 1em;
+  }
+  .leave {
+    top: 0.5em;
+  }
+  .room-code b {
+    font-size: 2.5em;
+  }
+  .lobby::before {
+    height: 13em;
+  }
+  .lobby > footer {
+    bottom: 0.9em;
+    grid-template-columns: auto auto 14.5em;
+    gap: 1.1em;
+  }
+  .who {
+    gap: 0.5em;
+  }
+  .who p b {
+    font-size: 1.9em;
+  }
+  .who small {
+    display: inline;
+    margin-left: 0.6em;
+  }
+  .rack {
+    gap: 0.35em;
+  }
+  .badge-card {
+    width: 3.7em;
+  }
+  .badge-card strong {
+    font-size: 0.85em;
+  }
+  .emotes {
+    grid-template-columns: repeat(2, auto);
+    gap: 0.35em;
+  }
+  .emotes kbd {
+    display: none;
+  }
+  .emotes button {
+    justify-content: center;
+    min-height: 2.4em;
+    padding: 0.2em 0.7em;
+  }
+  .descent {
+    gap: 0.5em;
+  }
+  .floor-card {
+    padding-block: 0.45em;
+  }
+  .crew-page .descent .go {
+    font-size: 2.2em;
+  }
+  .building {
+    padding-block: 0.7em;
+  }
+  .building[open] {
+    gap: 0.6em;
+  }
+  .building h2 {
+    font-size: 2em;
+  }
+  .crew-page .building .go {
+    font-size: 1.4em;
+  }
+  [data-on="true"] .slab > b {
+    font-size: 2.2em;
+  }
+  [data-on="true"] .dweller {
+    max-width: 30em;
+    margin-top: 0.25em;
+    gap: 0.1em;
+  }
+  .slab > b {
+    font-size: 1.2em;
+  }
+}
+/* Sem teclado, não se fala em tecla. */
+@media (pointer: coarse) {
+  .crew-page kbd {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .badge-card {
+    transition: translate 0.16s;
+  }
+  .building li {
+    transition: flex-grow 0.34s cubic-bezier(0.3, 0.8, 0.3, 1);
+  }
+  /* O andar novo chega por baixo, como visto pela janela da cabine. */
+  .floor-view {
+    animation: pass 0.45s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  @keyframes pass {
+    from {
+      translate: 0 100%;
+    }
+  }
+  [data-on="true"] .dweller {
+    animation: lit 0.3s 0.16s backwards;
+  }
+  @keyframes lit {
+    from {
+      opacity: 0;
+    }
+  }
+}

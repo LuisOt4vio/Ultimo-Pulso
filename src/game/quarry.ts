@@ -2,7 +2,6 @@ import * as T from "three";
 import type { Statue } from "./carve";
 import type { Detail } from "./beast";
 import { creatures, cut } from "./creatures";
-import { ghouls } from "./ghoulBody";
 
 // Estoque de corpos esculpidos. A escultura roda numa thread à parte assim
 // que a página abre; quem pede uma malha recebe na hora um molde vazio, que é
@@ -141,9 +140,7 @@ export function quarry(floor = 0, detail: Detail = 2) {
   first = cut(floor, detail);
   return Promise.all(
     // A malha leve de quem está longe vem por último.
-    [first, "waif" as const, ...ghouls, cut(floor, 0)].map(
-      (name) => order(name).ready,
-    ),
+    [first, cut(floor, 0)].map((name) => order(name).ready),
   );
 }
 /** Com o andar já em jogo, adianta em silêncio o corpo do próximo. */

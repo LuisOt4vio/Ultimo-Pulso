@@ -24,8 +24,8 @@ export default function App() {
   const canvas = useRef<HTMLCanvasElement>(null),
     game = useRef<GameScene | null>(null);
   const stageMenu = useCallback(
-    (torches: number, close: boolean) =>
-      game.current?.stageMenu(torches, close),
+    (torches: number, close: boolean, covered: boolean) =>
+      game.current?.stageMenu(torches, close, covered),
     [],
   );
   const [ui, set] = useState(initial),

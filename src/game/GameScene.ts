@@ -4839,8 +4839,11 @@ export class GameScene {
   private close = 0;
   private closeTo = 0;
   private chest = new T.Vector3();
-  /** O que o menu mostra: quantas lanternas e se a câmera chega perto. */
-  stageMenu(torches: number, close: boolean) {
+  /** O multiplayer tem palco próprio por cima: o monstro do menu descansa. */
+  private covered = false;
+  /** O que o menu mostra: quantas lanternas, se a câmera chega perto e se algo o cobre. */
+  stageMenu(torches: number, close: boolean, covered = false) {
+    this.covered = covered;
     if (this.torches.light(torches)) this.score?.click(torches);
     this.closeTo = +close;
     // Com movimento reduzido o menu só é redesenhado quando muda.
@@ -5593,8 +5596,8 @@ export class GameScene {
         this.score = new MenuScore(prefs());
       this.score?.tick(this.floor, now * 0.001, this.reduceMotion);
       if (
-        !this.hidden ||
-        (!this.reduceMotion && !document.hidden)
+        !this.covered &&
+        (!this.hidden || (!this.reduceMotion && !document.hidden))
       ) {
         // O retrato parado só vale depois que o corpo dele ficou pronto.
         const ready = carved(this.body);

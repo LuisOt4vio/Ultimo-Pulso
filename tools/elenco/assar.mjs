@@ -2,6 +2,7 @@
 //   node tools/elenco/assar.mjs            todas as peças (a primeira vez demora: calcula a sombra de contato)
 //   node tools/elenco/assar.mjs kai maya   só estas
 // Rode um de cada vez; ele já grava três peças em paralelo.
+// A turma do multiplayer não sai daqui: ela vem de tools/turma/jogo.mjs.
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -13,7 +14,7 @@ const dir = import.meta.dirname,
   bundle = path.join(cache, "assar.out.mjs"),
   out = process.env.ELENCO_SAIDA ?? path.join(root, "public/cast"),
   all =
-    "bento duda nino cida teo jade kai guard first maya iris copy sleeper waker tankman tankwoman kai-arm first-arm maya-arm iris-arm cael-arm bento-arm duda-arm nino-arm cida-arm teo-arm jade-arm".split(
+    "kai guard first maya iris copy sleeper waker tankman tankwoman kai-arm first-arm maya-arm iris-arm cael-arm".split(
       " ",
     ),
   queue = process.argv.length > 2 ? process.argv.slice(2) : [...all];

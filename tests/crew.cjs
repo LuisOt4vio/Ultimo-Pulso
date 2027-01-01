@@ -388,28 +388,39 @@ async function until(people, what, test, limit = 15000) {
 }
 const same = (views, key) => views.every((v) => v[key] === views[0][key]);
 
+/** Do menu até as duas escolhas. As abas dividem o mesmo nome guardado. */
+async function introduce(p) {
+  await p.getByRole("button", { name: "Multiplayer" }).click();
+  await p.locator(".door").waitFor();
+  const other = p.getByRole("button", { name: "Trocar nome" });
+  if (await other.count()) await other.click();
+  await p.getByLabel("Como te chamam?").fill(p.nick);
+  await p.keyboard.press("Enter");
+  await p.getByRole("button", { name: /^Criar sala/ }).waitFor();
+}
+/** Entra com as quatro letras: a última já leva para dentro. */
+async function enter(p, code) {
+  await p.getByRole("button", { name: /^Entrar em uma sala/ }).click();
+  await p.getByLabel("Código da sala").fill(code);
+  await p.locator(".lobby").waitFor();
+}
 /** Entra pela tela: nome, criar, código e a lista de salas abertas. */
 async function gather({ people, shoot }) {
-  await all(people, async (p) => {
-    await p.getByRole("button", { name: "Multiplayer" }).click();
-    await p.getByLabel("Seu nome").fill(p.nick);
-  });
+  await all(people, introduce);
   const [host, ...guests] = people;
-  await host.getByRole("button", { name: "Criar sala" }).click();
+  await host.getByRole("button", { name: /^Criar sala/ }).click();
   const code = (await host.locator(".room-code b").textContent()).trim();
   assert.match(code, /^[A-Z]{4}$/);
   await shoot("porta");
   for (const [i, p] of guests.entries())
-    if (i === 1 && process.env.NP_LINK !== "web")
+    if (i === 1 && process.env.NP_LINK !== "web") {
       // Um deles entra pela lista, sem digitar nada. O site não tem lista.
+      await p.getByRole("button", { name: /^Entrar em uma sala/ }).click();
       await p.getByRole("button", { name: /Sala de Ana/ }).click();
-    else {
-      await p.getByLabel("Código da sala").fill(code.toLowerCase());
-      await p.getByRole("button", { name: "Entrar", exact: true }).click();
-    }
+    } else await enter(p, code.toLowerCase());
   await all(people, (p) =>
     p.waitForFunction(
-      (n) => document.querySelectorAll(".roster li:not(.empty)").length === n,
+      (n) => document.querySelectorAll(".palco-nome").length === n,
       people.length,
     ),
   );
@@ -418,7 +429,7 @@ async function gather({ people, shoot }) {
 /** Cada um no seu personagem. Quem ocupa o de outro passa para um livre. */
 async function dress(people, names) {
   const card = (p, name) =>
-      p.locator(".badge-card", { has: p.locator("strong", { hasText: name }) }),
+      p.locator(`.badge-card[aria-label^="${name},"]`),
     mine = async (p, name) => (await card(p, name).getAttribute("aria-pressed")) === "true";
   for (let round = 0; round < 12; round++) {
     let left = 0;
@@ -439,8 +450,15 @@ async function dress(people, names) {
 }
 async function descend(people, floor = 0) {
   const [host] = people;
-  if (floor)
+  if (floor) {
+    await host.locator(".floor-card").click();
     await host.getByRole("button", { name: new RegExp(`^Andar ${floor + 1},`) }).click();
+    await host.getByRole("button", { name: "Pronto" }).click();
+    // Os outros veem a escolha mudar.
+    await all(people, (p) =>
+      p.getByRole("button", { name: new RegExp(`^Começar no andar ${floor + 1},`) }).waitFor(),
+    );
+  }
   await host.getByRole("button", { name: "Descer" }).click();
 }
 const arrive = (people, n) =>
@@ -498,10 +516,26 @@ const parts = {
     await gather(t);
     await dress(people, ["Bento", "Jade", "Cida", "Téo"]);
     await duda.waitForFunction(
-      () => document.querySelectorAll(".badge-card .owner").length === 4,
+      () =>
+        document.querySelectorAll('.badge-card:is([aria-pressed="true"], [data-taken="true"])')
+          .length === 4,
     );
     await shoot("sala");
     console.log("OK sala: criar, código, lista aberta e quatro personagens");
+    // Dois gestos colados pelo teclado: só o primeiro vale, e chega a todos.
+    await beto.keyboard.press("2");
+    await beto.keyboard.press("3");
+    await all(people, (p) =>
+      p.waitForFunction(
+        () =>
+          window.testGame.room.view().seats.find((s) => s.nick === "Beto")
+            .emote?.kind === "dancar",
+        null,
+        { timeout: 3000 },
+      ),
+    );
+    await shoot("gesto");
+    console.log("OK gesto: um por segundo, visto por todos");
 
     await descend(people, 5);
     await ana.waitForTimeout(600);
@@ -694,10 +728,8 @@ const parts = {
     console.log("OK o anfitrião fecha a aba e a partida continua");
     const eva = await t.sit("Eva");
     people[0] = eva;
-    await eva.getByRole("button", { name: "Multiplayer" }).click();
-    await eva.getByLabel("Seu nome").fill("Eva");
-    await eva.getByLabel("Código da sala").fill(code);
-    await eva.getByRole("button", { name: "Entrar", exact: true }).click();
+    await introduce(eva);
+    await enter(eva, code);
     await eva.getByRole("button", { name: "Entrar na partida" }).click();
     views = await until(
       [eva, ...rest],

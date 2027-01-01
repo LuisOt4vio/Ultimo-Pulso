@@ -68,7 +68,7 @@ export default function MainMenu({
   archive?: number;
   session: number;
   /** Pede à cena quantas lanternas acender e se a câmera chega perto. */
-  stage: (torches: number, close: boolean) => void;
+  stage: (torches: number, close: boolean, covered: boolean) => void;
   /** Em que página abrir: quem volta de uma partida em grupo cai na sala. */
   first?: Page;
 }) {
@@ -84,7 +84,8 @@ export default function MainMenu({
   const game = saved(ui, session);
   const lit = torches(page, pointed),
     near = parent[page] === "solo" || page === "solo";
-  useEffect(() => stage(lit, near), [stage, lit, near]);
+  const covered = page === "crew";
+  useEffect(() => stage(lit, near, covered), [stage, lit, near, covered]);
   const entry = selected === null ? null : memories[selected];
   useLayoutEffect(() => {
     // A sala cuida do próprio foco.

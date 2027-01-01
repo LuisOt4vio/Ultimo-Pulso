@@ -850,12 +850,22 @@ async function audioAssets(page) {
     const timings = [],
       made = [];
     const original = c.createBufferSource;
+    // As batidas gravadas das mortes tocam todas por `hit`.
+    let struck = false;
+    audio.hit = (...args) => {
+      struck = true;
+      try {
+        return Object.getPrototypeOf(audio).hit.apply(audio, args);
+      } finally {
+        struck = false;
+      }
+    };
     c.createBufferSource = function () {
       const source = original.call(c);
       const start = source.start.bind(source);
       source.start = (...args) => {
-        // Os ruídos da cena saem do chiado; de voz, só pode haver o grito.
-        if (source.buffer !== audio.noise)
+        // Chiado e batidas gravadas são da cena; de voz, só pode haver o grito.
+        if (source.buffer !== audio.noise && !struck)
           timings.push([
             args[0] - c.currentTime,
             calmLimit[0].buffer === source.buffer,
@@ -884,6 +894,7 @@ async function audioAssets(page) {
       audio.strike(4, true);
     } finally {
       c.createBufferSource = original;
+      delete audio.hit;
       for (const name of spied) delete c[name];
       audio.hushStrike();
     }

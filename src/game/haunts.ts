@@ -1,4 +1,3 @@
-import type { Ghoul } from "./ghoulBody.ts";
 import { N, at, cell, index, open } from "./maze.ts";
 
 // Quem assombra cada andar, onde pode surgir e em que tempo. Sem DOM nem
@@ -14,7 +13,20 @@ export const haunts = [
   "mirror",
 ] as const;
 export type HauntKind = (typeof haunts)[number];
-export type Body = "girl" | Ghoul;
+/** A menina, o Seco, o Doutor, o Paciente e a cópia da Kai. */
+export const bodies = ["girl", "husk", "doctor", "hooded", "double"] as const;
+export type Body = (typeof bodies)[number];
+/** O corpo que faz cada susto. */
+export const PLAYER: Record<HauntKind, Body> = {
+  runner: "girl",
+  still: "girl",
+  streak: "husk",
+  peeker: "hooded",
+  turned: "doctor",
+  crawler: "husk",
+  follower: "hooded",
+  mirror: "double",
+};
 
 /** O susto próprio de cada andar. */
 export const MAIN: readonly HauntKind[] = [

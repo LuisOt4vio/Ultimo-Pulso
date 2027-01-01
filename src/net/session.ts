@@ -7,6 +7,7 @@ import {
   read,
   VERSION,
   write,
+  type Emote,
   type Packet,
   type Stage,
   type Way,
@@ -38,6 +39,8 @@ export interface Seat {
   away: boolean;
   /** Já está no andar; os outros ainda escolhem. */
   playing: boolean;
+  /** O gesto que está fazendo; `n` muda a cada pedido. */
+  emote?: { kind: Emote; n: number };
 }
 export interface OpenRoom {
   code: string;
@@ -95,6 +98,9 @@ export const SETTLE = 2.5;
  * travou ou caiu sem avisar, e sai da conta até dar notícia de novo.
  */
 export const SILENCE = 7;
+/** Um gesto de cada vez, e por quanto tempo ele é contado a quem chega. */
+export const EMOTE_GAP = 1;
+const EMOTE_TOLD = 4;
 /** Montando o andar o computador engasga; escondida, a aba quase não acorda. */
 const BUSY = 25,
   ASLEEP = 90;
@@ -160,6 +166,8 @@ export class Session {
   private awakeAt = -9;
   private beat = 0;
   private clashAt = 0;
+  private emoteAt = -9;
+  private emoteCount = 0;
   private hallNote = "";
   private dial: Dial;
   private clock: () => number;
@@ -227,6 +235,19 @@ export class Session {
     this.word.floor = floor;
     this.touch();
     this.show();
+  }
+
+  /** Faz um gesto na sala. Falso se ainda é cedo ou se a partida já corre. */
+  emote(kind: Emote) {
+    const now = this.clock();
+    if (this.phase !== "in" || this.playing || now - this.emoteAt < EMOTE_GAP)
+      return false;
+    this.emoteAt = now;
+    this.emoteCount = (this.emoteCount % 1e6) + 1;
+    this.word.emote = { kind, n: this.emoteCount };
+    this.touch();
+    this.show();
+    return true;
   }
 
   /** Escuta as salas abertas enquanto a pessoa está na tela do multiplayer. */
@@ -381,7 +402,7 @@ export class Session {
     w.life = "up";
     w.inside = w.safe = false;
     w.falls = w.pulse = 0;
-    w.raising = w.foes = w.pose = w.call = null;
+    w.raising = w.foes = w.pose = w.call = w.emote = null;
     w.raised = [];
     w.work = running(stage.how) ? gather(stage.n, []) : null;
     w.loading = running(stage.how);
@@ -453,6 +474,8 @@ export class Session {
         this.enact(next);
       } else this.stage = next;
     } else if (this.aboard && this.stage && !this.word.stage) this.enact(this.stage);
+    // Quem chega depois não vê de novo um gesto que já acabou.
+    if (this.word.emote && now - this.emoteAt > EMOTE_TOLD) this.word.emote = null;
     if (this.playing) this.judge(now);
     this.announce();
     this.post(now);
@@ -575,6 +598,7 @@ export class Session {
                 host: w.id === boss,
                 away: w.away,
                 playing: running(w.stage?.how),
+                ...(w.emote && !running(w.stage?.how) && { emote: w.emote }),
               })),
         floor: chair(this.seats)?.floor ?? this.word.floor,
         stage: this.stage,

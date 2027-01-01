@@ -1,104 +1,151 @@
-import { useEffect, useRef, useState } from "react";
-import * as T from "three";
-import { person } from "./game/actors";
-import { rehearse, seated } from "./game/troupe";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import "./stage.css";
+import { calmed } from "./calm";
 import { crew, portrait } from "./game/crew";
+import { EMOTES, type Emote } from "./game/lobbyAgenda";
+import { LobbyScene } from "./game/lobbyScene";
 
-export function LobbyStage({ faces }: { faces: number[] }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const [loaded, setLoaded] = useState("");
-  const key = faces.join(",");
+export { EMOTES, type Emote };
+export interface StageSeat {
+  id: string;
+  face: number;
+  nick: string;
+  me: boolean;
+  host: boolean;
+  away: boolean;
+  note?: string;
+  /** `n` muda a cada gesto pedido. */
+  emote?: { kind: Emote; n: number };
+}
+/**
+ * O saguão do elevador com a turma. Preenche o pai. Trocar de rosto, entrar e
+ * sair mexe só naquela pessoa: o palco nunca é refeito.
+ */
+export function LobbyStage({
+  seats,
+  onInvite,
+  onEmote,
+  quiet = false,
+}: {
+  seats: (StageSeat | null)[];
+  onInvite?: () => void;
+  /** Clicaram na própria pessoa. Sem isto, o gesto toca só aqui. */
+  onEmote?: (kind: Emote) => void;
+  quiet?: boolean;
+}) {
+  const host = useRef<HTMLDivElement>(null),
+    stage = useRef<LobbyScene | null>(null),
+    tags = useRef(new Map<string, HTMLElement>()),
+    latest = useRef(seats),
+    beat = useRef(0),
+    [state, setState] = useState<"wait" | "on" | "off">("wait"),
+    [free, setFree] = useState<number[]>([]);
   useEffect(() => {
-    const el = canvas.current;
-    if (!el) return;
-    const slots = key.split(",").map(Number);
-    let disposed = false, frame = 0;
-    const resources = new Set<{ dispose(): void }>();
-    function own<V extends { dispose(): void }>(value: V) {
-      resources.add(value);
-      return value;
+    let scene: LobbyScene;
+    try {
+      scene = new LobbyScene(host.current!, tags.current);
+    } catch (error) {
+      console.warn("Palco do lobby indisponível", error);
+      const timer = setTimeout(() => setState("off"));
+      return () => clearTimeout(timer);
     }
-    async function setup(surface: HTMLCanvasElement) {
-      await rehearse(slots.filter(i => i >= 0).map(i => crew[i].id));
-      if (disposed) return;
-      const renderer = own(new T.WebGLRenderer({canvas: surface, alpha: true, antialias: true}));
-      const scene = new T.Scene();
-      const camera = new T.OrthographicCamera(-1,1,1,0,.01,20);
-      camera.position.z = 5;
-      scene.add(new T.HemisphereLight(0xe1efff,0x87839a,1.65));
-      function light(color: number, intensity: number, x: number,y: number,z: number) {
-        const lamp = new T.DirectionalLight(color,intensity);
-        lamp.position.set(x,y,z);
-        scene.add(lamp);
-      }
-      light(0xffe6ce,2,3,5,5);
-      light(0x57eeff,4,-3,3,-3);
-      const actors = slots.map((face,i) => {
-        if (face < 0) return;
-        const actor = person(own,{ who: crew[face].id });
-        const pivot = new T.Group();
-        pivot.add(actor.root);
-        scene.add(pivot);
-        const box = new T.Box3().setFromObject(actor.root,true);
-        actor.root.position.y -= box.min.y;
-        pivot.rotation.y = (.5-(i+.5)/slots.length)*.5;
-        return {actor,pivot,height: box.max.y-box.min.y};
-      });
-      // A pintura do rosto e da roupa chega depois da malha: até lá fica o retrato.
-      while (!seated()) {
-        await new Promise(done => setTimeout(done,40));
-        if (disposed) return;
-      }
-      let last = -100;
-      const motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-      function draw(time: number) {
-        if (motion) frame = requestAnimationFrame(draw);
-        if (time-last < 40) return;
-        last = time;
-        actors.forEach((a,i) => {
-          if (!a) return;
-          const phase = time*.002+i*2;
-          a.actor.breathe(1,1+.005*Math.sin(phase),1);
-          a.pivot.rotation.z = .009*Math.sin(phase*.6);
-        });
-        renderer.render(scene,camera);
-      }
-      function resize() {
-        const w = surface.clientWidth, h = surface.clientHeight;
-        if (!w || !h) return;
-        renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-        renderer.setSize(w,h,false);
-        const ratio = w/h;
-        camera.right = ratio;
-        camera.left = 0;
-        camera.updateProjectionMatrix();
-        actors.forEach((a,i) => {
-          if (!a) return;
-          a.pivot.position.set((i+.5)*ratio/slots.length,.095,0);
-          a.pivot.scale.setScalar(Math.min(.68,ratio/slots.length*1.95)/a.height);
-        });
-        renderer.render(scene,camera);
-        setLoaded(key);
-      }
-      resize();
-      const observer = new ResizeObserver(resize);
-      observer.observe(surface);
-      own({dispose: () => observer.disconnect()});
-      draw(0);
-    }
-    setup(el).catch(error => {
-      if (!disposed) console.warn("Prévia da turma indisponível",error);
-    });
-    return () => {
-      disposed = true;
-      cancelAnimationFrame(frame);
-      resources.forEach(r => r.dispose());
+    stage.current = scene;
+    scene.calm = calmed();
+    scene.onReady = () => {
+      setState("on");
+      // Na escolha de personagem, os outros já ficam por perto.
+      if (latest.current.length === 1) setTimeout(() => scene.preload(), 1500);
     };
-  },[key]);
-  return <div className="stage-art" aria-hidden="true">
-    {faces.map((face,i) => <div key={i} data-filled={face >= 0}>
-      {face < 0 ? <span>+</span> : loaded !== key && <img src={portrait(crew[face].id)} alt="" />}
-    </div>)}
-    <canvas ref={canvas} style={{visibility: loaded === key ? "visible" : "hidden"}}/>
-  </div>;
+    return () => {
+      stage.current = null;
+      scene.dispose();
+    };
+  }, []);
+  useEffect(() => {
+    latest.current = seats;
+    const scene = stage.current;
+    if (!scene) return;
+    scene.calm = calmed();
+    scene.seat(seats);
+    const empty = scene.empty();
+    setFree((old) => (old.join() === empty.join() ? old : empty));
+  }, [seats]);
+
+  /** Prende um elemento à pessoa (ou ao lugar) de mesmo nome na cena. */
+  const tag = (key: string) => (el: HTMLElement | null) => {
+    if (el) tags.current.set(key, el);
+    return () => void tags.current.delete(key);
+  };
+  const people = seats.filter((s) => s !== null);
+  return (
+    <div className="palco" data-state={state} data-quiet={quiet} ref={host}>
+      {state === "off" && (
+        <div className="palco-plano" aria-hidden="true">
+          {people.map((s) => (
+            <img key={s.id} src={portrait(crew[s.face].id)} alt="" />
+          ))}
+        </div>
+      )}
+      <div className="palco-luz" aria-hidden="true" />
+      {!quiet && (
+        <div className="palco-marcas">
+          {people
+            .filter((s) => s.me)
+            .map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                className="palco-toque"
+                aria-label="Fazer um gesto"
+                ref={tag("toque-" + s.id)}
+                onClick={() => {
+                  const kind = EMOTES[beat.current++ % EMOTES.length];
+                  if (onEmote) onEmote(kind);
+                  else stage.current?.emote(s.id, kind);
+                }}
+              />
+            ))}
+          <ul aria-label="Quem está na sala">
+            {people.map((s) => (
+              <li
+                key={s.id}
+                className="palco-nome"
+                data-me={s.me}
+                data-away={s.away}
+                style={{ "--who": crew[s.face].color } as CSSProperties}
+                ref={tag(s.id)}
+              >
+                <span>
+                  {(s.note || s.away) && <small>{s.note || "saiu da tela"}</small>}
+                  <b>
+                    {s.host && (
+                      <svg viewBox="0 0 24 18" role="img" aria-label="Anfitrião">
+                        <path d="M2 16.5h20M2.6 13 1 3.4l6.1 4.3L12 1l4.9 6.7L23 3.4 21.4 13z" />
+                      </svg>
+                    )}
+                    <em>{s.nick}</em>
+                  </b>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {onInvite &&
+            free.map((i) => (
+              <button
+                key={i}
+                type="button"
+                className="palco-vazio"
+                aria-label="Convidar alguém para este lugar"
+                ref={tag("vazio-" + i)}
+                onClick={onInvite}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </button>
+            ))}
+        </div>
+      )}
+    </div>
+  );
 }

@@ -1,19 +1,22 @@
-import { LobbyStage } from "./LobbyStage";
-import "./stage.css";
 import {
   useEffect,
   useRef,
   useState,
   type CSSProperties,
   type FormEvent,
+  type ReactNode,
 } from "react";
+import { LobbyStage, type StageSeat } from "./LobbyStage";
 import { Key } from "./Marks";
+import { menuArrows } from "./menuKeyboard";
 import { invited, room, useRoom } from "./room";
 import { crew, portrait, tips } from "./game/crew";
 import { levels, sectors } from "./game/maze";
-import { CODE, cleanCode, inviteTo } from "./net/party";
-import { NICK, SEATS } from "./net/packet";
-import type { RoomView, Trouble } from "./net/session";
+import { served } from "./game/served";
+import { CODE, cleanCode, invitedTo, inviteTo } from "./net/party";
+import { emotes, NICK, SEATS, type Emote } from "./net/packet";
+import { EMOTE_GAP, type RoomView, type Trouble } from "./net/session";
+import "./lobby.css";
 
 const troubles: Record<Exclude<Trouble, "">, string> = {
   offline:
@@ -24,34 +27,16 @@ const troubles: Record<Exclude<Trouble, "">, string> = {
   full: "Essa sala já tem quatro pessoas.",
   lost: "A ligação com a sala caiu.",
 };
+const gestures: Record<Emote, string> = {
+  acenar: "Acenar",
+  dancar: "Dançar",
+  comemorar: "Comemorar",
+  rir: "Rir",
+  palmas: "Palmas",
+  ombros: "Sei lá",
+};
 const tint = (face: number) => ({ "--who": crew[face].color }) as CSSProperties;
-
-/** O botão de convite do próprio Claude, que o mostra quando dá para convidar. */
-const Invite = () => (
-  <claude-share hidden>
-    <button type="button">Convidar</button>
-  </claude-share>
-);
-
-function Nick() {
-  const [nick, setNick] = useState(room.nick);
-  return (
-    <label className="field">
-      <span>Seu nome</span>
-      <input
-        value={nick}
-        maxLength={NICK}
-        placeholder="Como te chamam?"
-        autoComplete="off"
-        spellCheck={false}
-        onChange={(e) => {
-          room.rename(e.target.value);
-          setNick(room.nick);
-        }}
-      />
-    </label>
-  );
-}
+const picture = (floor: number) => served(`andares/${floor + 1}.webp`);
 
 /** Verdadeiro quando a espera já passou do normal. */
 function useLate(waiting: boolean) {
@@ -66,242 +51,570 @@ function useLate(waiting: boolean) {
   }, [waiting]);
   return late;
 }
+/**
+ * Teclas da sala. Vem antes do menu, que com Esc sairia da tela inteira:
+ * `act` devolve verdadeiro quando a tecla já serviu para alguma coisa aqui.
+ */
+function useKeys(act: (event: KeyboardEvent) => boolean) {
+  const latest = useRef(act);
+  useEffect(() => {
+    latest.current = act;
+  });
+  useEffect(() => {
+    function down(event: KeyboardEvent) {
+      if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (!latest.current(event)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    window.addEventListener("keydown", down, true);
+    return () => window.removeEventListener("keydown", down, true);
+  }, []);
+}
 
-/** Antes da sala: dizer o nome, criar uma ou entrar em outra. */
-function Door({ view, back }: { view: RoomView; back: () => void }) {
-  const [code, setCode] = useState(invited);
-  const joining = view.phase === "joining",
-    late = useLate(joining);
+type Step = "name" | "choose" | "join";
+
+/** O nome, escrito à caneta num crachá de visitante do prédio. */
+function NameStep({ done, back }: { done: () => void; back: () => void }) {
+  const [nick, setNick] = useState(room.nick);
+  function go(event: FormEvent) {
+    event.preventDefault();
+    if (nick.trim()) done();
+  }
+  return (
+    <form className="door" onSubmit={go}>
+      <h1 id="name-title">Como te chamam?</h1>
+      <div className="visitor">
+        <span className="visitor-top" aria-hidden="true">
+          <b>AETHER</b>
+          <span>Visitante</span>
+        </span>
+        <span className="visitor-body">
+          <span className="visitor-photo">
+            <img src={portrait(crew[room.face].id)} alt="" draggable={false} />
+          </span>
+          <label>
+            <span>Nome</span>
+            <input
+              aria-labelledby="name-title"
+              value={nick}
+              maxLength={NICK}
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="go"
+              onChange={(e) => {
+                room.rename(e.target.value);
+                setNick(room.nick);
+              }}
+            />
+          </label>
+          <small>É o nome que seus amigos vão ver.</small>
+        </span>
+      </div>
+      <div className="door-foot">
+        <button className="go" disabled={!nick.trim()}>
+          Continuar
+        </button>
+        <button type="button" className="plain" onClick={back}>
+          Voltar <Key>Esc</Key>
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** Uma porta do prédio: a escolha inteira é o botão. */
+function Plate({
+  title,
+  children,
+  onClick,
+  main,
+}: {
+  title: string;
+  children: ReactNode;
+  onClick: () => void;
+  main?: boolean;
+}) {
+  return (
+    <button className="plate" data-main={main} onClick={onClick}>
+      <b>{title}</b>
+      <span>{children}</span>
+    </button>
+  );
+}
+
+/** As quatro letras: um campo só, desenhado como quatro casas. */
+function CodeField({
+  code,
+  change,
+  wrong,
+}: {
+  code: string;
+  change: (code: string) => void;
+  wrong: boolean;
+}) {
+  return (
+    <label className="code-field" data-wrong={wrong}>
+      <span className="sr-only">Código da sala</span>
+      <input
+        value={code}
+        autoComplete="off"
+        autoCapitalize="characters"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="go"
+        aria-invalid={wrong || undefined}
+        onChange={(e) => change(cleanCode(e.target.value))}
+        onPaste={(e) => {
+          // Colaram o convite inteiro: o código está dentro do endereço.
+          const link = /\?\S+/.exec(e.clipboardData.getData("text")),
+            inside = link && invitedTo(link[0]);
+          if (!inside) return;
+          e.preventDefault();
+          change(inside);
+        }}
+      />
+      {Array.from({ length: CODE }, (_, i) => (
+        <b key={i} aria-hidden="true" data-next={i === Math.min(code.length, CODE - 1)}>
+          {code[i] ?? ""}
+        </b>
+      ))}
+    </label>
+  );
+}
+
+/** Antes da sala: o nome, depois criar uma ou entrar em outra. */
+function Door({
+  view,
+  step,
+  go,
+  back,
+}: {
+  view: RoomView;
+  step: Step;
+  go: (step: Step) => void;
+  back: () => void;
+}) {
+  const [code, setCode] = useState(""),
+    [making, setMaking] = useState(false),
+    joining = view.phase === "joining",
+    late = useLate(joining),
+    // Quem só caiu pode voltar para a mesma sala.
+    again = view.trouble === "lost" ? view.code : "";
   useEffect(() => {
     void room.browse(true);
     return () => void room.browse(false);
   }, []);
-  function enter(event: FormEvent) {
-    event.preventDefault();
-    if (code.length === CODE) void room.join(code);
-  }
-  return (
-    <div className="menu-page door">
-      <h1>Multiplayer</h1>
-      <p>
-        Até quatro pessoas no mesmo prédio. Quem cai pode ser levantado, e o
-        elevador só desce com todo mundo dentro.
-      </p>
-      <Nick />
-      {joining ? (
+  const host = () => {
+    setMaking(true);
+    void room.host();
+  };
+  const join = (to: string) => {
+    setMaking(false);
+    void room.join(to);
+  };
+  if (step === "name")
+    return <NameStep done={() => go("choose")} back={back} />;
+  const trouble = !joining && view.trouble && (
+    <p className="trouble" role="alert">
+      {troubles[view.trouble]}
+    </p>
+  );
+  if (joining)
+    return (
+      <div className="door" key="wait">
+        <h1>{making ? "Abrindo a sala…" : `Procurando a sala ${view.code}…`}</h1>
         <p role="status">
-          Procurando a sala <b>{view.code}</b>…
-          {late &&
-            " Quando ninguém joga há um tempo, o servidor leva até um minuto para acordar."}
+          {late
+            ? "Quando ninguém joga há um tempo, o servidor leva até um minuto para acordar. Pode esperar."
+            : "Só um instante."}
         </p>
-      ) : (
-        view.trouble && (
-          <p className="trouble" role="alert">
-            {troubles[view.trouble]}
-          </p>
-        )
-      )}
-      <div className="choices">
-        {!joining && invited && (
-          <button onClick={() => void room.join(invited)}>
-            Entrar na sala {invited}
+        <div className="door-foot">
+          <button className="plain" onClick={room.leave}>
+            Cancelar <Key>Esc</Key>
           </button>
-        )}
-        {!joining && (
-          <button onClick={() => void room.host()}>Criar sala</button>
-        )}
-        {!joining &&
-          view.open.map((r) => (
-            <button
-              key={r.code}
-              disabled={r.players >= SEATS}
-              onClick={() => void room.join(r.code)}
-            >
-              Sala de {r.nick}
-              <small>
-                {r.players} de {SEATS}
-                {r.playing && ", já desceram"}
-              </small>
-            </button>
-          ))}
+        </div>
       </div>
-      {!joining && (
-        <form className="code-entry" onSubmit={enter}>
-          <label className="field">
-            <span>Código da sala</span>
-            <input
-              value={code}
-              placeholder="ABCD"
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              onChange={(e) => setCode(cleanCode(e.target.value))}
-            />
-          </label>
-          <div className="choices">
-            <button disabled={code.length !== CODE}>Entrar</button>
+    );
+  if (step === "join")
+    return (
+      <form
+        className="door"
+        key="join"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (code.length === CODE) join(code);
+        }}
+      >
+        <h1>Qual é o código?</h1>
+        <p>São quatro letras. Quem criou a sala vê o código no canto da tela.</p>
+        <CodeField
+          code={code}
+          wrong={view.trouble === "empty" && code === view.code}
+          change={(next) => {
+            setCode(next);
+            if (next.length === CODE && next !== code) join(next);
+          }}
+        />
+        {trouble}
+        {view.open.length > 0 && (
+          <div className="open-rooms">
+            <h2>Ou entre em uma sala aberta</h2>
+            <ul>
+              {view.open.map((r) => (
+                <li key={r.code}>
+                  <button
+                    type="button"
+                    disabled={r.players >= SEATS}
+                    onClick={() => join(r.code)}
+                  >
+                    <b>Sala de {r.nick}</b>
+                    <span>
+                      {r.players >= SEATS
+                        ? "cheia"
+                        : `${r.players} de ${SEATS}${r.playing ? ", já desceram" : ""}`}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
-        </form>
-      )}
-      <div className="choices">
-        <button onClick={joining ? room.leave : back}>
-          {joining ? "Cancelar" : "Voltar"} <Key>Esc</Key>
+        )}
+        <div className="door-foot">
+          <button className="go" disabled={code.length !== CODE}>
+            Entrar
+          </button>
+          <button type="button" className="plain" onClick={() => go("choose")}>
+            Voltar <Key>Esc</Key>
+          </button>
+        </div>
+      </form>
+    );
+  const open = view.open.length;
+  return (
+    <div className="door" key="choose">
+      <h1>Multiplayer</h1>
+      <p className="called">
+        Você é <b>{room.nick}</b>
+        <button className="plain" onClick={() => go("name")}>
+          Trocar nome
+        </button>
+      </p>
+      {trouble}
+      <div className="plates">
+        {(again || invited) && (
+          <Plate
+            main
+            title={
+              again ? `Voltar para a sala ${again}` : `Entrar na sala ${invited}`
+            }
+            onClick={() => join(again || invited)}
+          >
+            {again ? "Seus amigos podem estar lá ainda." : "Chamaram você para esta."}
+          </Plate>
+        )}
+        <Plate title="Criar sala" onClick={host}>
+          Você recebe um código e chama até três amigos.
+        </Plate>
+        <Plate title="Entrar em uma sala" onClick={() => go("join")}>
+          {open
+            ? `Com o código de um amigo. Há ${open === 1 ? "uma sala aberta" : `${open} salas abertas`} agora.`
+            : "Com o código de quatro letras de um amigo."}
+        </Plate>
+      </div>
+      <div className="door-foot">
+        <button className="plain" onClick={back}>
+          Voltar <Key>Esc</Key>
         </button>
       </div>
     </div>
   );
 }
 
-/** Copia um texto e diz, por um instante, que copiou. */
+/** Copia um texto e diz, por um instante, se deu certo. */
 function useCopy(text: string) {
-  const [copied, setCopied] = useState(false);
+  const [state, setState] = useState<"" | "done" | "fail">(""),
+    timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
   async function copy() {
+    let next: typeof state = "done";
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
     } catch {
-      // Sem permissão para copiar: as letras estão grandes na tela.
+      next = "fail";
     }
+    setState(next);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setState(""), 2600);
   }
-  return { copied, copy: () => void copy() };
-}
-function RoomCode({ code }: { code: string }) {
-  const { copied, copy } = useCopy(code);
-  return (
-    <button className="room-code" onClick={copy}>
-      <span>{copied ? "Copiado" : "Código da sala"}</span>
-      <b aria-label={[...code].join(" ")}>{code}</b>
-    </button>
-  );
-}
-/** No site, o convite é o próprio endereço, já com a sala. */
-function CopyInvite({ code }: { code: string }) {
-  const { copied, copy } = useCopy(inviteTo(code, location.href));
-  return (
-    <button className="crew-invite" onClick={copy}>
-      {copied ? "Convite copiado" : "Copiar convite"}
-    </button>
-  );
+  return { state, copy: () => void copy() };
 }
 
-/** Dentro da sala: o quadro de crachás, a turma e o andar. */
-function Board({ view }: { view: RoomView }) {
-  const me = view.seats.find((s) => s.me),
-    boss = view.seats.find((s) => s.host),
-    mine = crew[me?.face ?? 0],
-    playing = view.waiting;
+/** O corte do prédio: sete andares empilhados e o poço do elevador ao lado. */
+function Building({
+  view,
+  boss,
+  close,
+}: {
+  view: RoomView;
+  boss: string;
+  close: () => void;
+}) {
+  const box = useRef<HTMLDialogElement>(null),
+    free = view.host && !view.waiting;
+  useEffect(() => {
+    const dialog = box.current!,
+      from = document.activeElement as HTMLElement | null;
+    dialog.showModal();
+    // Quem não escolhe não tem andar para apertar: o foco vai para "Pronto".
+    (
+      dialog.querySelector<HTMLElement>(
+        '[aria-pressed="true"][aria-disabled="false"]',
+      ) ?? dialog.querySelector<HTMLElement>(".go")
+    )?.focus({ preventScroll: true });
+    return () => {
+      dialog.close();
+      from?.focus({ preventScroll: true });
+    };
+  }, []);
   return (
-    <div className="lobby">
+    <dialog
+      ref={box}
+      className="building"
+      aria-labelledby="building-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
+      onKeyDown={(e) => {
+        menuArrows(e);
+        e.stopPropagation();
+      }}
+    >
       <header>
-        <RoomCode code={view.code} />
+        <h2 id="building-title">Em que andar vocês começam?</h2>
         <p>
-          {view.seats.length === 1
-            ? (view.kind === "web"
-                ? "Mande o convite para os amigos: quem abre o link já chega nesta sala."
-                : "Passe as quatro letras para os amigos.") +
-              " Se quiser, desça sem esperar ninguém."
-            : `${view.seats.length} de ${SEATS} na sala.`}
-          {view.kind === "claude" &&
-            view.seats.length === 1 &&
-            " Só entra quem foi convidado pelo e-mail; o link público não basta."}
-          {view.kind === "tabs" &&
-            " Fora do Claude, a sala junta só as abas deste navegador."}
+          {free
+            ? "Depois dele, vocês descem um por um até o 7."
+            : view.waiting
+              ? "A partida já começou neste andar."
+              : `Quem escolhe é ${boss}.`}
         </p>
-        {view.kind === "web" ? <CopyInvite code={view.code} /> : <Invite />}
+        <button className="go" onClick={close}>
+          Pronto
+        </button>
       </header>
-
-      <div className="crew-stage">
-          <LobbyStage faces={Array.from({ length: SEATS }, (_, i) => view.seats[i]?.face ?? -1)} />
-          <ul className="roster" aria-label="Quem está na sala">
-          {Array.from({ length: SEATS }, (_, i) => {
-            const s = view.seats[i];
-            return s ? (
-              <li key={s.id} style={tint(s.face)} data-away={s.away}>
-                <b>{s.host && <span aria-label="Anfitrião">♛ </span>}{s.nick}</b>
-                <span>
-                  {s.away
-                    ? "saiu da tela"
-                    : s.playing
-                      ? "no andar"
-                      : s.host
-                        ? "anfitrião"
-                        : "na sala"}
-                </span>
-              </li>
-            ) : (
-              <li key={i} className="empty">
-                <span>lugar vazio</span>
-              </li>
-            );
-          })}
-        </ul>
-        </div>
-        <ul className="rack" aria-label="Escolha quem você vai ser">
-        {crew.map((c, face) => {
-          const owner = view.seats.find((s) => s.face === face);
+      <ol>
+        {sectors.map((name, i) => {
+          const on = i === view.floor;
           return (
-            <li key={c.id} style={tint(face)}>
+            <li key={name} data-on={on}>
               <button
-                className="badge-card"
-                aria-pressed={!!owner?.me}
-                aria-disabled={!!owner && !owner.me}
-                data-taken={!!owner && !owner.me}
-                onClick={() => room.choose(face)}
+                aria-label={`Andar ${i + 1}, ${name}. ${levels[i].name}: ${tips[i]}`}
+                aria-pressed={on}
+                aria-disabled={!free}
+                onClick={() => {
+                  if (!free) return;
+                  // O segundo toque no mesmo andar confirma.
+                  if (on) close();
+                  else room.pickFloor(i);
+                }}
               >
-                <span className="photo">
-                  <img src={portrait(c.id)} alt="" draggable={false} />
+                <span className="shaft" aria-hidden="true">
+                  <b>{i + 1}</b>
                 </span>
-                <strong>{c.name}</strong>
-                <small>{c.job}</small>
-                {owner && (
-                  <span className="owner">{owner.me ? "Você" : owner.nick}</span>
-                )}
+                <span
+                  className="slab"
+                  aria-hidden="true"
+                  style={{ backgroundImage: `url("${picture(i)}")` }}
+                >
+                  <b>{name}</b>
+                  <span className="dweller">
+                    <strong>{levels[i].name}</strong>
+                    <span>{tips[i]}</span>
+                  </span>
+                </span>
               </button>
             </li>
           );
         })}
-      </ul>
+      </ol>
+    </dialog>
+  );
+}
 
-      <p className="gift" style={tint(me?.face ?? 0)}>
-        <b>{mine.name}</b> {mine.gift}
-      </p>
+/** Dentro da sala: a turma no palco e, nas bordas, o que dá para fazer. */
+function Board({
+  view,
+  invite,
+  copied,
+  floors,
+  setFloors,
+}: {
+  view: RoomView;
+  invite: () => void;
+  copied: "" | "done" | "fail";
+  floors: boolean;
+  setFloors: (open: boolean) => void;
+}) {
+  const me = view.seats.find((s) => s.me),
+    boss = view.seats.find((s) => s.host)?.nick ?? "alguém",
+    alone = view.seats.length === 1,
+    [pointed, point] = useState<number | null>(null),
+    [doing, setDoing] = useState<Emote | null>(null),
+    shown = pointed ?? me?.face ?? 0,
+    owner = view.seats.find((s) => s.face === shown && !s.me),
+    timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  function perform(kind: Emote) {
+    if (!room.emote(kind)) return;
+    setDoing(kind);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setDoing(null), EMOTE_GAP * 1000);
+  }
+  useKeys((event) => {
+    if (floors) {
+      if (event.key !== "Escape") return false;
+      setFloors(false);
+      return true;
+    }
+    const at = /^(?:Digit|Numpad)([1-6])$/.exec(event.code);
+    if (!at || event.shiftKey) return false;
+    perform(emotes[+at[1] - 1]);
+    return true;
+  });
+  const hint =
+    copied === "done"
+      ? view.kind === "web"
+        ? "Convite copiado. Cole na conversa com seus amigos."
+        : "Código copiado."
+      : copied === "fail"
+        ? `Não deu para copiar. Passe as letras: ${[...view.code].join(" ")}.`
+        : !alone
+          ? `${view.seats.length} de ${SEATS} na sala.`
+          : (view.kind === "web"
+              ? "Quem abre o convite já chega nesta sala."
+              : view.kind === "claude"
+                ? "Passe as quatro letras. Só entra quem foi convidado pelo e-mail; o link público não basta."
+                : "Aqui a sala junta só as abas deste navegador.");
+  return (
+    <div className="lobby">
+      <h1 className="sr-only">Sala {view.code}</h1>
 
-      <div className="lobby-foot">
-        
-        <div className="descent">
-          <p>
-            Começar no andar {view.floor + 1}, {sectors[view.floor]}. O{" "}
-            {levels[view.floor].name} está lá.
-          </p>
-          <div className="floors" role="group" aria-label="Andar de partida">
-            {sectors.map((name, i) => (
-              <button
-                key={name}
-                aria-label={`Andar ${i + 1}, ${name}`}
-                aria-pressed={i === view.floor}
-                disabled={!view.host || playing}
-                onClick={() => room.pickFloor(i)}
-              >
-                {i + 1}
+      <header>
+        <button className="room-code" onClick={invite} title="Copiar">
+          <span>Sala</span>
+          <b aria-label={[...view.code].join(" ")}>{view.code}</b>
+        </button>
+        <div>
+          {view.kind === "claude" ? (
+            // O botão de convite do próprio Claude, que o mostra quando dá.
+            <claude-share hidden>
+              <button type="button" className="invite">
+                Convidar
               </button>
-            ))}
-          </div>
-          <p className="tip">{tips[view.floor]}</p>
-        </div>
-        <div className="choices">
-          {playing ? (
-            <button onClick={room.board}>Entrar na partida</button>
-          ) : view.host ? (
-            <button onClick={room.start}>Descer</button>
+            </claude-share>
           ) : (
-            <p role="status">Esperando {boss?.nick ?? "alguém"} começar…</p>
+            <button className="invite" onClick={invite}>
+              {view.kind === "web" ? "Copiar convite" : "Copiar código"}
+            </button>
           )}
-          <button onClick={room.leave}>
-            Sair da sala <Key>Esc</Key>
-          </button>
+          <p role="status">{hint}</p>
         </div>
-      </div>
+      </header>
+      <button className="plain leave" onClick={room.leave}>
+        Sair da sala <Key>Esc</Key>
+      </button>
+
+      <footer>
+        <section className="who" aria-label="Quem você é">
+          <p style={tint(shown)}>
+            <b>{crew[shown].name}</b> <span>{crew[shown].job}</span>
+            <small>{owner ? `${owner.nick} já pegou.` : crew[shown].gift}</small>
+          </p>
+          <ul className="rack" onPointerLeave={() => point(null)}>
+            {crew.map((c, face) => {
+              const taken = view.seats.find((s) => s.face === face && !s.me);
+              return (
+                <li key={c.id} style={tint(face)}>
+                  <button
+                    className="badge-card"
+                    aria-label={`${c.name}, ${c.job}. ${taken ? `${taken.nick} já pegou.` : c.gift}`}
+                    aria-pressed={me?.face === face}
+                    aria-disabled={!!taken}
+                    data-taken={!!taken}
+                    onClick={() => room.choose(face)}
+                    onPointerEnter={(e) => e.pointerType === "mouse" && point(face)}
+                    onFocus={() => point(face)}
+                    onBlur={() => point(null)}
+                  >
+                    <span className="photo">
+                      <img src={portrait(c.id)} alt="" draggable={false} />
+                    </span>
+                    <strong>{taken ? taken.nick : c.name}</strong>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        <div className="emotes" role="group" aria-label="Gestos" data-busy={!!doing}>
+          {emotes.map((kind, i) => (
+            <button
+              key={kind}
+              aria-keyshortcuts={String(i + 1)}
+              data-on={doing === kind}
+              onClick={() => perform(kind)}
+            >
+              <Key>{i + 1}</Key> {gestures[kind]}
+            </button>
+          ))}
+        </div>
+
+        <div className="descent">
+          <button
+            className="floor-card"
+            aria-haspopup="dialog"
+            aria-label={`Começar no andar ${view.floor + 1}, ${sectors[view.floor]}. ${view.host && !view.waiting ? "Trocar" : "Ver"}`}
+            onClick={() => setFloors(true)}
+          >
+            {/* A troca de andar refaz o quadro, e ele desce como o elevador. */}
+            <span
+              key={view.floor}
+              className="floor-view"
+              style={{ backgroundImage: `url("${picture(view.floor)}")` }}
+            />
+            <b>{view.floor + 1}</b>
+            <span>
+              <strong>{sectors[view.floor]}</strong>
+              <small>
+                {view.host && !view.waiting ? "Trocar andar" : "Ver andares"}
+              </small>
+            </span>
+          </button>
+          <p className="sr-only" role="status">
+            {!view.host &&
+              `${boss} escolheu o andar ${view.floor + 1}, ${sectors[view.floor]}.`}
+          </p>
+          {view.waiting ? (
+            <button className="go" onClick={room.board}>
+              Entrar na partida
+            </button>
+          ) : view.host ? (
+            <button className="go" onClick={room.start}>
+              Descer
+            </button>
+          ) : (
+            <p className="hold-on" role="status">
+              Esperando <span>{boss}</span> começar…
+            </p>
+          )}
+        </div>
+      </footer>
+      {floors && (
+        <Building view={view} boss={boss} close={() => setFloors(false)} />
+      )}
     </div>
   );
 }
@@ -309,22 +622,99 @@ function Board({ view }: { view: RoomView }) {
 export default function Lobby({ back }: { back: () => void }) {
   const view = useRoom(),
     inside = view.phase === "in",
-    area = useRef<HTMLDivElement>(null);
+    area = useRef<HTMLDivElement>(null),
+    [step, go] = useState<Step>(room.nick.trim() ? "choose" : "name"),
+    [named, setNamed] = useState(!!room.nick.trim()),
+    [floors, setFloors] = useState(false),
+    { state: copied, copy } = useCopy(
+      view.kind === "web" ? inviteTo(view.code, location.href) : view.code,
+    );
+  // Quem sai da sala volta para a escolha, não para o código que digitou.
+  if (inside && step !== "choose") go("choose");
+  if (!inside && floors) setFloors(false);
+  useKeys((event) => {
+    if (event.key !== "Escape" || view.phase !== "off" || step === "choose")
+      return false;
+    if (step === "name" && !named) return false;
+    go("choose");
+    return true;
+  });
+  // Trocar o nome volta para a escolha; quem nunca teve um volta ao menu.
+  function move(next: Step) {
+    if (next === "choose") setNamed(true);
+    go(next);
+  }
   // Trocou de tela: o foco vai para a escolha principal dela.
   useEffect(() => {
-    area.current
-      ?.querySelector<HTMLElement>(
-        inside
-          ? '.badge-card[aria-pressed="true"]'
-          : room.nick
-            ? ".choices button:enabled"
-            : "input",
-      )
-      ?.focus({ preventScroll: true });
-  }, [inside]);
+    const find = (what: string) =>
+      area.current?.querySelector<HTMLElement>(what);
+    (inside
+      ? (find(".descent .go") ?? find(".floor-card"))
+      : (find(".door input, .plate") ?? find(".door .plain"))
+    )?.focus({ preventScroll: true });
+  }, [inside, step, view.phase]);
+
+  // O corpo de quem está aqui é sempre o mesmo lugar no palco: criar a sala ou
+  // entrar nela não o refaz.
+  const seats: (StageSeat | null)[] = inside
+    ? Array.from({ length: SEATS }, (_, i) => {
+        const s = view.seats[i];
+        if (!s) return null;
+        const { face, nick, me, host, away, emote } = s;
+        return {
+          id: me ? "eu" : s.id,
+          face,
+          nick,
+          me,
+          host,
+          away,
+          note: away ? "saiu da tela" : s.playing ? "no andar" : undefined,
+          emote,
+        };
+      })
+    : [
+        {
+          id: "eu",
+          face: room.face,
+          nick: room.nick,
+          me: true,
+          host: false,
+          away: false,
+        },
+      ];
+  function invite() {
+    const share = area.current?.querySelector<HTMLElement>(
+      "claude-share:not([hidden]) button",
+    );
+    if (share) share.click();
+    else copy();
+  }
   return (
-    <div ref={area} className="crew-page">
-      {inside ? <Board view={view} /> : <Door view={view} back={back} />}
+    <div ref={area} className="crew-page" data-step={inside ? "in" : step}>
+      <div className="crew-stage">
+        <LobbyStage
+          seats={seats}
+          onInvite={invite}
+          onEmote={(kind) => room.emote(kind)}
+          quiet={!inside}
+        />
+      </div>
+      {inside ? (
+        <Board
+          view={view}
+          invite={invite}
+          copied={copied}
+          floors={floors}
+          setFloors={setFloors}
+        />
+      ) : (
+        <Door
+          view={view}
+          step={step}
+          go={move}
+          back={step === "name" && named ? () => go("choose") : back}
+        />
+      )}
     </div>
   );
 }

@@ -1,0 +1,91 @@
+// Jade, grafiteira, ~24: Female_Adult_12 com o cabelo tingido de verde, camiseta por baixo do moletom, calça da Female_Adult_09 no lugar do short, tinta e respirador.
+import { pintar, recorte, gravar, SAIDA } from "./comum.mjs";
+import * as O from "./oficina.mjs";
+const { lim, suave, mistura, luz, nuvem } = O, saida = process.argv[2] ?? SAIDA + "jade.glb", rascunho = process.env.RASCUNHO, L = 2048;
+
+const ela = await O.pessoa("Female_Adult_12"), outra = await O.pessoa("Female_Adult_09"), ossos = ela.ossos;
+let cabeca = ela.partes.head, fios = ela.partes.opacity, corpo = ela.partes.body; const colo = O.filtrar(cabeca, (a, b, c, m) => m[1] < 143 || Math.hypot(m[0], m[2] + 4.5) < 9); // pescoço e colo, sem o rabo de cavalo
+
+// --- malha: sai o short com a perna nua, entra a calça comprida (mesmo esqueleto e mesma região da textura)
+const perna = (o, v0) => (a, b, c, m) => { const u = (o.uv[a * 2] + o.uv[b * 2] + o.uv[c * 2]) / 3, v = (o.uv[a * 2 + 1] + o.uv[b * 2 + 1] + o.uv[c * 2 + 1]) / 3; return m[1] < 106 && Math.abs(m[0]) < 40 && v < v0 && (u < 0.318 || u > 0.682); };
+const fc = await O.daBase("Female_Adult_12", "body_color"), noPeito = (a, b, c, m) => { if (m[1] < 125 || Math.abs(m[0]) > 16) return false; const i = Math.floor(((corpo.uv[a * 2 + 1] + corpo.uv[b * 2 + 1] + corpo.uv[c * 2 + 1]) / 3) * L) * L + Math.floor(((corpo.uv[a * 2] + corpo.uv[b * 2] + corpo.uv[c * 2]) / 3) * L); return fc.d[i * 3] - fc.d[i * 3 + 2] > 36; }; // pele do decote: a camiseta toma o lugar
+const semPerna = O.cortar(((f) => O.filtrar(corpo, (...t) => !f(...t) && !noPeito(...t)))(perna(corpo, 0.512)), (p) => (p[1] > 40 ? 1 : 9.8 - p[1])); // o cano do tênis sai: quem cobre é a barra da calça
+let calca = O.reossar(O.filtrar(outra.partes.body, perna(outra.partes.body, 0.47)), ossos);
+calca = O.mover(calca, (p, n) => O.soma(p, [n[0], 0, n[2]], suave(22, 8, p[1]) * 0.9 - suave(86, 94, p[1]) * 0.9));
+const moletom = O.arredondar(semPerna, { folga: 0.16, voltas: 1, onde: (p) => Math.abs(p[0]) < 49 && p[1] > 12 }); calca = O.arredondar(calca, { folga: 0.18, voltas: 1 }); corpo = O.juntar(moletom, calca);
+
+const golaY = (z) => 146.0 - 0.3 * (z + 2) - 0.22 * Math.max(0, z + 1), decote = (p) => golaY(p[2]) - p[1];
+let camiseta = O.inflar(O.cortar(O.filtrar(colo, (a, b, c, m) => m[1] < 151 && m[2] > -12 && Math.hypot(m[0], m[2] + 4) < 16), decote), 0.16);
+cabeca = O.cortar(O.filtrar(cabeca, () => true), (p) => (p[2] < -11 ? 1 : p[1] - golaY(p[2]) + 1.2));
+{ const [c, olhos] = O.separarOlhos(cabeca); cabeca = O.juntar(O.arredondar(c, { folga: 0.065, voltas: 2 }), olhos); }
+fios = O.inflar(O.arredondar(fios, { folga: 0.06, voltas: 1 }), (p) => (p[2] > 3 && p[1] < 162.6 ? 0 : 0.08));
+O.luzDaCabeca(fios, cabeca, 0.7);
+const noCabelo = (p) => (p[2] < 1 && p[1] > 164) || p[1] > 168.5;
+fios = O.juntar(fios, O.fiapos(cabeca, { qtd: 54, vale: (p, n) => noCabelo(p) && n[1] > -0.3, rumo: (p) => [-p[0] * 0.05, -0.25, -1], uv: [0.53, 0.06, 0.65, 0.21], comp: [3.5, 7], larg: [1.8, 3], sobe: [0.15, 0.7], semente: 9 }));
+
+// --- cabeça
+const cor = await O.daBase("Female_Adult_12", "head_color"), rel = O.verde(await O.daBase("Female_Adult_12", "head_normal")), mc = O.mapa(cabeca, L, { folga: 18 });
+const cl = O.classes(cor, mc, (i, u, v, c, x, y, z) => { const l = luz(...c), a = Math.abs(x); if (v < 0.33 && u > 0.48) return 1; if (u > 0.285 && u < 0.45 && v < 0.225) return 0; const topo = y > 162.6 + 0.12 * a && !(a < 5.3 && a > 0.9 && y < 163.1), lado = a > 4.3 && (y > 149 || z < -4), nuca = z < -5; if ((!topo && !lado && !nuca) || (a < 6 && y > 158.8 && y < 163.1 && z > 0)) return 0; const orelha = a > 6.6 && y > 155.5 && y < 162.4 && z > -7 && z < 0.3; return orelha || (nuca && y < 159) ? 1 - suave(40, 64, l) : 1 - suave(topo ? 70 : 62, topo ? 120 : 108, l); });
+const tinta = (l, y, z, x) => { // raiz escura, meio verde-garrafa, ponta desbotada
+  l = y < 160 && z > -11 ? Math.min(l, 62) : l; const rabo = suave(-11, -14, z), g = mistura(suave(172.2, 167.5, y + (nuvem(x * 1.3, 2, z * 1.3, 2) - 0.5) * 3), 0.45 + 0.55 * suave(160, 138, y), rabo), k = lim((l / 50) ** 0.8, 0.25, 2), m = nuvem(x * 1.1, y * 0.25, z * 1.1, 3), verdeE = [34 + 12 * m, 70, 50], verdeC = [66 + 30 * m, 108, 70], f = g * 0.72 + 0.24; const q = [0, 1, 2].map((n) => mistura(verdeE[n], verdeC[n], lim(g * 0.8 + (k - 1) * 0.25)) * k ** 0.95), raiz = [l * 1.02, l * 0.92, l * 0.8]; return q.map((v, n) => mistura(raiz[n], v, lim(f))); };
+let soma = [0, 0, 0], ns = 0;
+for (let i = 0; i < L * L; i++) { if (!mc.tem[i] || cl.tipo[i]) continue; const q = i * 3, u = (i % L) / L, v = i / L / L, [r, g, b] = [cor.d[q], cor.d[q + 1], cor.d[q + 2]], x = mc.P[q], y = mc.P[q + 1], z = mc.P[q + 2], a = Math.abs(x), l = luz(r, g, b), cab = cl.cab[i]; if (u > 0.285 && u < 0.45 && v < 0.225) continue; // argolinha do lábio
+  const m = (nuvem(x * 0.9, y * 0.9, z * 0.9, 4) - 0.5) * 0.1, [dg, sg] = O.graos(x * 2.9, y * 2.9, z * 2.9), zona = Math.exp(-(((a - 2.6) / 2.2) ** 2) - ((y - 158.4) / 1.3) ** 2) * suave(3, 5, z), sarda = sg > 0.45 ? suave(0.36, 0.12, dg) * zona * (sg - 0.3) : 0, rubor = Math.exp(-(((a - 3.9) / 1.5) ** 2) - ((y - 157.6) / 1.4) ** 2) * suave(2, 4, z), olheira = Math.exp(-(((a - 3) / 1.5) ** 2) - ((y - 159.8) / 0.5) ** 2) * suave(2, 4, z);
+  const p = [r * 0.97 * (1 + m) * (1 - sarda * 0.3) + rubor * 3, g * 0.935 * (1 + m) * (1 - sarda * 0.42) * (1 - rubor * 0.05) * (1 - olheira * 0.06), b * 0.93 * (1 + m) * (1 - sarda * 0.5) * (1 - rubor * 0.04) + olheira * 3], ouro = v < 0.3 && u > 0.93, c = ouro ? [l * 0.35, l * 0.35, l * 0.36] : tinta(l * 1.15, y, z, x);
+  for (let n = 0; n < 3; n++) cor.d[q + n] = mistura(p[n], c[n], cab); if (cab < 0.05 && z > 3 && y > 155.5 && y < 159 && a > 2.5) { soma = soma.map((s, n) => s + cor.d[q + n]); ns++; } }
+for (const [x0, y0, r, c] of [[4.55, 156.2, 0.2, [72, 118, 84]], [4.95, 155.65, 0.1, [72, 118, 84]], [4.2, 155.5, 0.07, [196, 190, 178]], [-3.9, 152.3, 0.12, [196, 190, 178]]]) for (let i = 0; i < L * L; i++) if (mc.tem[i] && mc.P[i * 3 + 2] > 1 && Math.abs(mc.P[i * 3] - x0) < 0.5 && Math.abs(mc.P[i * 3 + 1] - y0) < 0.5) { const t = suave(r * 1.12, r * 0.85, Math.hypot(mc.P[i * 3] - x0, (mc.P[i * 3 + 1] - y0) * 0.9) + (O.ruido(mc.P[i * 3] * 9, mc.P[i * 3 + 1] * 9, 1) - 0.5) * 0.1) * 0.85; for (let n = 0; n < 3; n++) cor.d[i * 3 + n] = mistura(cor.d[i * 3 + n], c[n], t); } // pingos secos de tinta
+const alvo = soma.map((s) => s / ns);
+O.palpebras(cor, rel, cabeca, { borda: [44, 30, 28] }); O.avivarBoca(cor); O.avivarOlho(cor, { iris: [88, 78, 42], rosado: 0.6 }); O.relevoFios(rel, cor, cl.cab, 0.014);
+const bri = O.brilhoCabeca(cor, mc, cl, { pele: 0.55, fio: 0.64 }); for (let y = 0; y < 0.23 * L; y++) for (let x = Math.round(0.29 * L); x < 0.45 * L; x++) if (!O.noOlho(x / L, y / L)) { const i = (y * L + x) * 3; bri.d[i + 1] = 70; bri.d[i + 2] = 240; }
+const fi = O.limiarFios(O.cilios(O.sangrar(await O.daBase("Female_Adult_12", "opacity_color"), 150, 0.05), fios), 45, 165), mf = O.mapa(fios, L, { folga: 30 });
+for (let i = 0; i < L * L; i++) { const q = i * 4, l = luz(fi.d[q], fi.d[q + 1], fi.d[q + 2]), v = i / L / L, ehCilio = v < 0.135 && i % L < 0.5 * L; if (ehCilio) continue; const c = mf.tem[i] ? tinta(l * 1.1, mf.P[i * 3 + 1], mf.P[i * 3 + 2], mf.P[i * 3]) : tinta(l * 1.1, 150, -14, 0); for (let n = 0; n < 3; n++) fi.d[q + n] = c[n];
+  if (mf.tem[i] && mf.P[i * 3 + 2] > -2 && Math.abs(mf.P[i * 3]) < 7) { const y = mf.P[i * 3 + 1], x = mf.P[i * 3]; fi.d[q + 3] *= suave(-0.12, 0.12, O.ruido(x * 7, y * 0.5, 3) * 0.7 + O.ruido(x * 17, y * 0.9, 8) * 0.3 - suave(163.7, 165.2, y) * 1.02); } } // a raiz da franja some em fios, sem linha reta
+O.colar(fi, await O.desenhoFiapos(245, 310, [62, 100, 66], 11, 18), Math.round(0.53 * L), Math.round(0.06 * L));
+
+// --- roupa: junta as duas texturas e pinta
+const fr = O.verde(await O.daBase("Female_Adult_12", "body_normal")), oc = await O.daBase("Female_Adult_09", "body_color"), or = O.verde(await O.daBase("Female_Adult_09", "body_normal")), mm = O.mapa(moletom, L), ml = O.mapa(calca, L, { folga: 12 }), fb = O.lisa(L, 3, [255, 220, 0]);
+const ehPele = (q) => suave(24, 42, fc.d[q] - fc.d[q + 2]) * suave(60, 90, fc.d[q]); let mh = [0, 0, 0], nh = 0; for (let i = 0; i < L * L; i++) if (mm.tem[i] && Math.abs(mm.P[i * 3]) > 49 && ehPele(i * 3) > 0.9) { for (let k = 0; k < 3; k++) mh[k] += fc.d[i * 3 + k]; nh++; } mh = mh.map((x) => x / nh);
+const CORES = [[196, 190, 178], [64, 112, 82], [176, 132, 58], [96, 78, 116], [58, 104, 110]];
+const respingo = (x, y, z, dens) => { let a = 0, c = CORES[0]; for (const [e, lm] of [[0.5, 0.78], [1.2, 0.72], [2.6, 0.76]]) { const [d, s] = O.graos(x * e + 7, y * e + 3, z * e), r = (s - lm) * 1.1; if (s > lm + 0.06 + (1 - dens) * 0.28) { const k = suave(r + 0.1, r + 0.04, d + (O.ruido(x * e * 5, y * e * 5, z * e * 5) - 0.5) * 0.16); if (k > a) { a = k; c = CORES[Math.floor(s * 997) % CORES.length]; } } } return [a * 0.88, c]; }, bando = (x, y, z) => suave(0.5, 0.72, nuvem(x * 0.11 + 5, y * 0.11, z * 0.11, 3)); // os respingos vêm em bandos, não espalhados por igual
+for (let i = 0; i < L * L; i++) { const q = i * 3, daCalca = ml.tem[i] && !(mm.tem[i] === 1), M = daCalca ? ml : mm, x = M.P[q], y = M.P[q + 1], z = M.P[q + 2], a = Math.abs(x), s = M.tem[i] ? nuvem(x * 0.15, y * 0.15, z * 0.15, 5) : 0.5; let c, as = 0.86, dens = 0;
+  if (daCalca) { for (let n = 0; n < 3; n++) fr.d[q + n] = or.d[q + n]; const l = luz(oc.d[q], oc.d[q + 1], oc.d[q + 2]), puido = suave(0.45, 0.8, nuvem(x * 0.3, y * 0.12, z * 0.3, 4)) * suave(0.1, 0.8, M.N[q + 2]), k = (l * 1.35 + 17 + puido * 13) * (1 + (O.ruido(x * 20, y * 20, z * 20) - 0.5) * 0.14); c = [k * 0.93, k * 0.96, k * 1.04]; dens = 0.75 * suave(0, 0.6, M.N[q + 2]) * suave(25, 55, y); as = 0.95; }
+  else { const [r, g, b] = [fc.d[q], fc.d[q + 1], fc.d[q + 2]], l = luz(r, g, b), pl = ehPele(q), roxo = suave(18, 50, Math.min(r, b) - g), verdeT = suave(25, 60, g - Math.max(r, b)); c = [l * 1.12 + 5, l * 1.12 + 5, l * 1.14 + 7]; dens = y > 70 ? 0.7 * suave(30, 45, a) + 0.55 * suave(122, 104, y) * (a < 16 ? 1 : 0) * suave(0, 0.5, M.N[q + 2]) : 0.6;
+    if (roxo) { const gasto = 0.55 + 0.45 * suave(0.35, 0.6, nuvem(x * 1.5, y * 1.5, z * 1.5, 4)); c = c.map((v, n) => mistura(v, mistura(v, [176, 168, 152][n], gasto), roxo)); } if (verdeT) c = c.map((v, n) => mistura(v, (g / 150) * [52, 98, 66][n], verdeT));
+    if (y < 12) { if (l > 120 && y > 5.5) { c = [24, 25, 27]; as = 0.75; } else if (l > 120) { const suj = suave(0.3, 0.7, s); c = [l * 0.8, l * 0.79, l * 0.74].map((v) => v * mistura(1, 0.72, suj)); as = 0.7; } else as = 0.7; }
+    if (pl && a < 16) { c = [158, 155, 148].map((v) => v * (l / 165) ** 0.3); dens = 0.3; }
+    else if (pl && y < 30) c = [24, 25, 27];
+    else if (pl) { const mm2 = (nuvem(x * 0.8, y * 0.8, z * 0.8, 4) - 0.5) * 0.12, suja = suave(0.5, 0.72, nuvem(x * 0.9 + 3, y * 0.9, z * 0.9, 4)) * suave(102, 97, y) * 0.55; c = c.map((v, n) => mistura(v, mistura(alvo[n] * ([r, g, b][n] / mh[n]) ** 1.2 * 0.97 * (1 + mm2), [58, 88, 66][n], suja), pl)); as = 0.58; dens = 0.75; } }
+  if (M.tem[i]) { const [t, k] = dens > 0.02 ? respingo(x, y, z, lim(dens * (0.25 + 1.1 * bando(x, y, z)))) : [0, CORES[0]]; if (t) { c = c.map((v, n) => mistura(v, k[n] * (0.85 + 0.3 * s), t)); as = mistura(as, 0.45, t); } const nevoa = suave(0.56, 0.8, nuvem(x * 0.12 + 9, y * 0.12, z * 0.12 + 2, 3)) * dens * 0.28; c = c.map((v, n) => mistura(v, CORES[1][n] * 0.9, nevoa)); }
+  if (y < 26 && M.tem[i]) { const p = suave(26, 2, y) * suave(0.42, 0.7, nuvem(x * 0.35, y * 0.25, z * 0.35, 5)) * 0.4; c = c.map((v, n) => mistura(v, [98, 91, 81][n], p)); }
+  for (let n = 0; n < 3; n++) fc.d[q + n] = c[n]; fb.d[q + 1] = lim(as + (s - 0.5) * 0.1) * 255; }
+
+// --- camiseta e respirador pendurado no pescoço
+for (let i = 0; i < camiseta.n; i++) { camiseta.uv[i * 2] = mistura(0.02, 0.48, lim(camiseta.pos[i * 3] / 26 + 0.5)); camiseta.uv[i * 2 + 1] = mistura(0.02, 0.48, lim((149 - camiseta.pos[i * 3 + 1]) / 21)); } for (const f of camiseta.alvos) f.fill(0);
+const pecas = [camiseta]; { const n = 40, anel = []; for (let k = 0; k < n; k++) { const g = (k / n) * Math.PI * 2, d = [Math.sin(g), 0, Math.cos(g)]; let y = 146, h; for (let t = 0; t < 5; t++) { h = O.raio(colo, O.soma([0, y, -5.5], d, 30), O.soma([0, 0, 0], d, -1)) ?? h; y = mistura(y, golaY(h.p[2]), 0.7); } anel.push(O.soma([h.p[0], y, h.p[2]], d, 0.34)); } pecas.push(O.tubo(ossos, anel, [0.17, 0.7], [0.02, 0.545, 0.48, 0.56], colo, { lados: 6, fecha: true })); }
+{ const frente = O.juntar(moletom, camiseta), a = O.apoio(frente, 0, 134.2, 7, 6, 0.2), ez = O.unit([0, -0.12, 1]), ey = O.unit([0, 1, 0.12]), ex = [1, 0, 0], c = O.soma(a.p, ez, -0.2), pr = { juntas: [["Bip01_Spine2", 1]] }, P = (x, y, z) => O.soma(O.soma(O.soma(c, ex, x), ey, y), ez, z), ns2 = 26, an = 9, pts = [], fs = [];
+  // casca de borracha: larga embaixo (queixo), estreita em cima (nariz), com aba de vedação
+  const casca = [[0.9, 0.0, 1], [1.06, 0.1, 1], [1.08, 0.35, 1], [0.98, 0.7, 0.98], [0.93, 1.5, 0.92], [0.84, 2.6, 0.86], [0.66, 3.6, 0.78], [0.42, 4.2, 0.7], [0.0, 4.35, 0.7]];
+  casca.forEach(([r, h], q) => { for (let k = 0; k <= ns2; k++) { const g = (k / ns2) * Math.PI * 2, s = Math.sin(g), co = Math.cos(g), larg = mistura(4.5, 2.5, suave(-0.7, 1, s)), x = co * larg * r, y = s * (s > 0 ? 5 : 3.9) * r - 0.25 * h * (s > 0 ? s : 0), z = h + (q < 4 ? 0.5 * s * s * (s > 0 ? 1 : 0.5) - 0.35 * co * co : 0.25 * s); pts.push({ p: P(x, y, z + 0.4), t: [mistura(0.54, 0.96, 0.5 + co * r * 0.45), mistura(0.04, 0.46, 0.5 - s * r * 0.45)] }); } if (q) for (let k = 0; k < ns2; k++) { const i = (q - 1) * (ns2 + 1) + k, j = i + ns2 + 1; fs.push(i, i + 1, j, i + 1, j + 1, j); } });
+  pecas.push(O.peca(ossos, pts, fs, pr, 50));
+  const disco = (o2, n, r, pf, uv, l2 = 20) => { const z = O.unit(n), y = O.unit(O.soma(ey, z, -O.ponto(ey, z))), x = O.cruz(y, z); pecas.push(O.torno(ossos, o2, [x, y, z], pf.map(([a2, b2]) => [a2 * r, b2]), uv, pr, { lados: l2 })); };
+  disco(P(0, -0.9, 4.1), O.unit([0, -0.25, 1]), 1.45, [[1, 0], [1, 0.75], [0.9, 0.95], [0.55, 1.0], [0, 1.0]], [0.54, 0.54, 0.74, 0.74]); // válvula
+  for (const s of [-1, 1]) { const dir = O.unit(O.soma(O.soma(O.soma([0, 0, 0], ex, s * 0.86), ez, 0.5), ey, -0.12)), o2 = P(s * 2.9, -0.7, 2.0); disco(o2, dir, 1.5, [[1, 0], [1, 0.9]], [0.54, 0.54, 0.74, 0.74], 14); disco(O.soma(o2, dir, 0.8), dir, 3.0, [[0.62, 0], [0.96, 0.05], [1, 0.25], [1, 1.5], [0.95, 1.75], [0.86, 1.8], [0.84, 1.66], [0, 1.66]], [0.76, 0.54, 0.96, 0.74], 24); }
+  const pesc = (g, y, f) => { const d = [Math.sin(g), 0, Math.cos(g)], h = O.raio(colo, O.soma([0, y, -5], d, 34), O.soma([0, 0, 0], d, -1)); return O.soma(h.p, d, f); };
+  for (const s of [-1, 1]) { // tira elástica: sobe pela camiseta, encosta no pescoço e some atrás, debaixo do capuz
+    const pe = [[s * 5.0, 139.6], [s * 5.9, 143.2]].map(([x, y]) => { const h = O.raio(frente, [x, y, 60], [0, 0, -1]); return O.soma(h.p, h.n, 0.22); }), cam = O.curva([P(s * 3.9, 1.1, 0.9), ...pe, pesc(s * 1.25, 146.9, 0.75), pesc(s * 1.9, 148.3, 0.75), pesc(s * 2.6, 149, 0.75), pesc(s * 3.14, 149.2, 0.75)], 22);
+    pecas.push(O.tubo(ossos, cam, [0.1, 0.42], [0.54, 0.78, 0.74, 0.96], frente, { lados: 6, cima: (i, p) => { const q = O.unit([p[0], 0, p[2] + 5]), t = O.soma(cam[Math.min(21, i + 1)], cam[Math.max(0, i - 1)], -1); return O.cruz(O.unit(t), q); } })); }
+}
+const acessorio = O.juntar(...pecas), TX = 1024;
+const ac = await O.svg(`<rect width="1024" height="1024" fill="#2b2d2e"/><rect width="512" height="620" fill="#9f9d97"/><g stroke="#77756f" stroke-width="3">${Array.from({ length: 50 }, (_, i) => `<path d="M0 ${530 + i * 2}h512" opacity=".2"/>`).join("")}</g>
+ <rect x="532" y="20" width="470" height="470" fill="#4a4d4e"/><rect x="540" y="540" width="230" height="230" fill="#25272a"/><circle cx="655" cy="655" r="86" fill="#2f3235"/><g stroke="#15171a" stroke-width="7">${Array.from({ length: 9 }, (_, i) => `<path d="M${588 + i * 17} 596v118"/>`).join("")}</g>
+ <rect x="770" y="540" width="230" height="230" fill="#8d8f8b"/><circle cx="881" cy="655" r="90" fill="#5b5f5f"/><g stroke="#3a3d3d" stroke-width="5">${Array.from({ length: 11 }, (_, i) => `<path d="M${796 + i * 17} 570v170"/>`).join("")}${Array.from({ length: 11 }, (_, i) => `<path d="M796 ${570 + i * 17}h170"/>`).join("")}</g><rect x="540" y="790" width="230" height="210" fill="#1d1e20"/>`, TX);
+const ab = O.lisa(TX, 3, [255, 200, 0]); for (let y = 0; y < TX; y++) for (let x = 0; x < TX; x++) { const i = (y * TX + x) * 3, n = nuvem(x / 40, y / 40, 1, 4) - 0.5, pano = x < 512, j = (y * TX + x) * 4; ab.d[i + 1] = pano ? 225 : 135 + n * 90; const t = (1 + n * 0.25) * (pano ? 1 + (O.ruido(x / 2, y / 2, 4) - 0.5) * 0.12 : 1); for (let k = 0; k < 3; k++) ac.d[j + k] *= t; const [d, s] = O.graos(x / 46, y / 46, 3), r = suave((s - 0.6) * 0.8, (s - 0.6) * 0.65, d + (O.ruido(x / 9, y / 9, 3) - 0.5) * 0.2) * (s > 0.72 ? 1 : 0), nv = pano ? 0 : suave(0.5, 0.8, nuvem(x / 130, y / 130, 7, 4)) * 0.5, cc = CORES[Math.floor(s * 997) % 5]; for (let k = 0; k < 3; k++) ac.d[j + k] = mistura(mistura(ac.d[j + k], CORES[1][k], nv), cc[k], r * 0.85); }
+
+// --- monta
+const mat = O.montar(ela, { body: corpo, acessorio }, { head: cabeca, opacity: fios }), d = ela.doc;
+if (rascunho) { await O.espiar(cor, rascunho + "/jade_rosto.jpg", 1400); await O.espiar(fc, rascunho + "/jade_roupa.jpg", 1400); await O.espiar(fi, rascunho + "/jade_fios.jpg"); }
+await pintar(d, mat("head"), "cor", await O.png(cor), { lado: 2048, q: 80 }); await pintar(d, mat("head"), "relevo", await O.png(rel), { lado: 1024, q: 82 }); await pintar(d, mat("head"), "brilho", await O.png(bri), { lado: 512, q: 80 });
+await pintar(d, mat("body"), "cor", await O.png(fc), { lado: 1536, q: 78 }); await pintar(d, mat("body"), "relevo", await O.png(fr), { lado: 1024, q: 80 }); await pintar(d, mat("body"), "brilho", await O.png(fb), { lado: 512, q: 78 });
+await pintar(d, mat("opacity"), "cor", await O.png(fi), { lado: 1024, q: 84 }); recorte(mat("opacity"), 0.4).setRoughnessFactor(0.66);
+await pintar(d, mat("acessorio"), "cor", await O.png(ac), { lado: 512, q: 86 }); await pintar(d, mat("acessorio"), "brilho", await O.png(ab), { lado: 256, q: 82 });
+await gravar(d, saida);

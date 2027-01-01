@@ -12,12 +12,6 @@ export const CUT: Record<string, number> = {
   "maya-arm": 0.3,
   "kai-arm": 0.4,
   "cael-arm": 0.33,
-  "bento-arm": 0.4,
-  "duda-arm": 0.4,
-  "nino-arm": 0.4,
-  "cida-arm": 0.4,
-  "teo-arm": 0.4,
-  "jade-arm": 0.4,
 };
 /** O osso do antebraço: depois da palma e dos quinze dos dedos. */
 export const WRIST = 16;

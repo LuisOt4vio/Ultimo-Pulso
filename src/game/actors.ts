@@ -2,8 +2,9 @@ import * as T from "three";
 import type { Vec } from "./cast";
 import { flesh } from "./flesh";
 import {
+  DRAWN,
   bends,
-  BODY,
+  bound,
   fingers,
   first,
   fold,
@@ -44,8 +45,9 @@ const lamp = (to: T.Vector4, color?: number) => {
 };
 function skinOf(own: Own, look: Pick<Look, "who" | "lit" | "pallor" | "lamp" | "murky">) {
   const { material, mood } = flesh(undefined, look.murky, look.who);
-  // Corpo inteiro é fechado: pintar o avesso só gastaria a placa à toa.
-  material.side = T.FrontSide;
+  // Corpo inteiro é fechado: pintar o avesso só gastaria a placa à toa. Cabelo e
+  // barra de casaco da turma são folhas soltas, vistas dos dois lados.
+  material.side = DRAWN.includes(look.who) ? T.DoubleSide : T.FrontSide;
   own(material);
   lamp(mood.right, look.lit?.right);
   lamp(mood.left, look.lit?.left ?? (look.who === "kai" ? GLASS : undefined));
@@ -60,13 +62,17 @@ function dress(
   bones: T.Bone[],
   geo: T.BufferGeometry,
   material: T.Material,
+  /** Da malha para cada osso, quando a pessoa já traz isso pronto. */
+  ready?: T.Matrix4[],
 ) {
   root.updateMatrixWorld(true);
   const mesh = new T.SkinnedMesh(geo, material),
     back = root.matrixWorld.clone().invert(),
-    inverses = bones.map((b) =>
-      new T.Matrix4().multiplyMatrices(back, b.matrixWorld).invert(),
-    );
+    inverses =
+      ready ??
+      bones.map((b) =>
+        new T.Matrix4().multiplyMatrices(back, b.matrixWorld).invert(),
+      );
   mesh.bind(own(new T.Skeleton(bones, inverses)), new T.Matrix4());
   mesh.castShadow = mesh.receiveShadow = !material.transparent;
   // A pose muda sempre: a esfera de recorte da pose de montagem não serve.
@@ -90,7 +96,7 @@ export function person(own: Own, look: Look) {
     [a, b] = rig.reach;
   const { material, mood } = skinOf(own, look);
   strike(rig, joints);
-  const mesh = dress(own, root, rig.bones, mold(look.who), material);
+  const mesh = dress(own, root, rig.bones, mold(look.who), material, bound(look.who));
   rest(rig);
   root.scale.setScalar(look.scale ?? 1);
   // Os meios-ossos seguem os ossos inteiros toda vez que a pose é lida.
@@ -104,7 +110,7 @@ export function person(own: Own, look: Look) {
   const grab = (i: number, amount: Curl, index = first(amount), thumb = first(amount)) =>
     fold(arms[i].digits, amount, index, thumb);
   if (look.curl !== undefined) for (const i of [0, 1]) grab(i, look.curl);
-  const { knee, hip, ankle } = BODY,
+  const { hips: waist, knee, hip, ankle } = rig.body,
     thighLong = hip[1] - knee[1],
     shinLong = knee[1] - ankle[1];
   /** Assenta o quadril para o pé mais baixo tocar o chão. */
@@ -115,7 +121,7 @@ export function person(own: Own, look: Look) {
       return thighLong * Math.cos(t) + shinLong * Math.cos(k);
     });
     hips.position.y =
-      BODY.hips - (thighLong + shinLong) + Math.max(...down);
+      waist - (thighLong + shinLong) + Math.max(...down);
   };
   return {
     root,
@@ -129,6 +135,8 @@ export function person(own: Own, look: Look) {
     legs,
     grab,
     ground,
+    /** Altura do quadril em pé, da qual saem as outras poses. */
+    waist,
     /** Malha leve para quem está longe; as duas dividem os mesmos vértices. */
     lighten(on: boolean) {
       mesh.geometry = on ? light : whole;
@@ -288,7 +296,7 @@ export function person(own: Own, look: Look) {
         shin.rotation.x = 1.45;
         foot.rotation.x = 0.05;
       }
-      hips.position.y = 0.52;
+      hips.position.y = 0.52 * (waist / 0.9);
     },
   };
 }
@@ -325,8 +333,8 @@ export const FIST = {
    */
   torch: {
     radius: 0.0125,
-    curl: [0.54, 0.8, 0.78, 0.74],
-    thumb: 0.87,
+    curl: [0.47, 0.78, 0.77, 0.74],
+    thumb: 0.7,
     /** Viés do cabo na palma, em radianos, e o ponto dela por onde ele passa. */
     slant: 0.65,
     seat: [0, -0.032, -0.066],
@@ -340,7 +348,7 @@ export function arm(own: Own, look: ArmLook) {
   root.add(base);
   const digits = fingers(base, side),
     { chain } = digits;
-  const { material } = flesh(look.also),
+  const { material } = flesh(look.also, false, bends(`${look.who}-arm`) ? (look.who as Role) : undefined),
     piece = `${look.who}-arm` as const,
     // Só a turma dobra o punho; nos outros, mão e antebraço são uma peça.
     wrist = bends(piece) ? new T.Bone() : undefined;

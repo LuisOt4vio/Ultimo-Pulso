@@ -1,88 +1,206 @@
-.home-screen .lobby:has(.crew-stage) {
-  width: min(100%, 82em);
-  gap: .85em;
-}
-.crew-stage {
-  position: relative;
-  isolation: isolate;
-  height: clamp(14em, 42vh, 32em);
+/* O palco do lobby: a cena 3D e o que a acompanha (nomes, convites). */
+.palco {
+  position: absolute;
+  inset: 0;
   overflow: hidden;
+  isolation: isolate;
   background:
-    linear-gradient(180deg, #030a11, transparent 65%, #081820 66%, #02080f),
-    repeating-linear-gradient(90deg,#0c1e27 0 3px,#132d38 4px 6px,#07151f 7px 40px);
-  border-block: 1px solid #77dfee42;
+    radial-gradient(ellipse 46% 52% at 50% 44%, #2c2115, transparent 75%),
+    linear-gradient(#0a0908, #100e0b 70%, #070605);
 }
-.stage-art, .stage-art canvas {
+.palco > canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  opacity: 0;
+  transition: opacity 1.1s ease;
+}
+.palco[data-state="on"] > canvas {
+  opacity: 1;
+}
+/* As bordas escurecem; enquanto carrega, a luz do saguão respira. */
+.palco-luz {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 78% 82% at 50% 46%, transparent 52%, #050403b8),
+    linear-gradient(transparent 74%, #05040375);
+}
+.palco[data-state="wait"] .palco-luz {
+  background: radial-gradient(
+    ellipse 22% 30% at 50% 34%,
+    #ffbe7829,
+    transparent 80%
+  );
+  animation: palco-espera 2.6s ease-in-out infinite alternate;
+}
+@keyframes palco-espera {
+  from {
+    opacity: 0.35;
+  }
+}
+.palco-plano {
+  position: absolute;
+  inset: 0;
   display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2%;
+}
+.palco-plano img {
+  width: min(22%, 17em);
+  filter: saturate(0.8) brightness(0.85);
+  mask: linear-gradient(#000 60%, transparent);
+}
+.palco-marcas {
+  position: absolute;
+  inset: 0;
   pointer-events: none;
 }
-.stage-art > div {
-  flex: 1;
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-width: 0;
-  color: #85c2cc55;
-  background: radial-gradient(ellipse at 50% 80%, #25778c25, transparent 70%);
-}
-.stage-art > div::after {
-  content: "";
-  position: absolute;
-  bottom: 9.5%;
-  transform: translateY(50%);
-  width: 85%;
-  height: 8%;
-  border-radius: 50%;
-  border: 1px solid currentColor;
-  box-shadow: inset 0 0 10px currentColor, 0 4px 0 #051217, 0 5px 0 currentColor;
-}
-.stage-art [data-filled=true] {
-  color: #87f6ff;
-  background: radial-gradient(ellipse at center bottom, #58e5ff55, transparent 76%);
-}
-.stage-art [data-filled=true]::after {
-  background: #66e6ff45;
-  filter: drop-shadow(0 0 9px #29deff);
-}
-.stage-art img {width: 85%; position: relative; z-index: 1}
-.stage-art span {font: 200 2em monospace}
-.crew-stage ul.roster {
-  position: absolute;
-  inset: 0 0 auto;
-  display: flex;
-  gap: 0;
+.palco-marcas ul {
   margin: 0;
   padding: 0;
+  list-style: none;
 }
-.crew-stage .roster li {
-  flex: 1;
-  min-width: 0;
-  display: block;
+.palco-nome,
+.palco-vazio,
+.palco-toque {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+.palco-nome > span {
+  display: grid;
+  justify-items: center;
+  gap: 0.25em;
+  translate: -50% -100%;
+  max-width: min(15em, 42vw);
+  font-size: clamp(13px, 0.92em, 21px);
+  line-height: 1.15;
   text-align: center;
-  background: none;
-  border: none;
-  padding: .5em .1em;
+  color: var(--bone);
+  text-shadow:
+    0 0 0.35em #000,
+    0 0.08em 0.15em #000;
 }
-.crew-stage .roster li > * {
-  display: block;
+/* O ponto que a cena coloca é o centro do elemento: a largura é do texto. */
+.palco-nome {
+  width: max-content;
+  height: 0;
+}
+.palco-nome b {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  max-width: 100%;
+  padding-bottom: 0.14em;
+  border-bottom: 2px solid var(--who);
+  font-weight: 600;
+}
+.palco-nome em {
   overflow: hidden;
-  white-space: nowrap;
+  font-style: normal;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.crew-stage .roster li.empty {opacity: .55}
-.lobby:has(.crew-stage) .lobby-foot {grid-template-columns: 1fr auto}
-.lobby:has(.crew-stage) .rack .photo {max-height: 8vh}
-@media(max-width: 700px) {
-  .crew-stage {height: clamp(10em, 43vw, 16em)}
-  .crew-stage .roster li {font-size: .7em}
-  .lobby:has(.crew-stage) .lobby-foot {grid-template-columns: 1fr}
+.palco-nome[data-me="true"] b {
+  font-size: 1.16em;
 }
-.home-screen:has(.crew-stage) {padding-block: 1vh; overflow-y: auto}
-.lobby:has(.crew-stage) {margin-block: auto}
-@media(min-width: 701px) {
-  .lobby:has(.crew-stage) .crew-stage {height: clamp(12em, 38vh, 32em)}
+.palco-nome svg {
+  flex: none;
+  width: 1.15em;
+  fill: var(--lamp);
+  stroke: var(--lamp);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 2px #000);
+}
+.palco-nome small {
+  font-size: 0.86em;
+  color: #d6d0c0;
+}
+.palco-nome[data-away="true"] b {
+  color: var(--dim);
+  border-color: color-mix(in srgb, var(--who) 45%, #333);
+}
+.palco-toque {
+  translate: -50% -50%;
+  border: 0;
+  border-radius: 40%;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.palco-toque:focus-visible {
+  outline: 2px solid #e8e4d866;
+  outline-offset: -4px;
+}
+.palco-vazio {
+  display: grid;
+  place-items: center;
+  width: 3.5em;
+  min-width: 48px;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  padding: 0;
+  border: 1.5px solid #e8e4d85c;
+  border-radius: 50%;
+  background: #14110dad;
+  color: var(--bone);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.palco-vazio::after {
+  content: "";
+  position: absolute;
+  inset: -0.55em;
+  border: 1px solid #e8e4d81f;
+  border-radius: 50%;
+  transition:
+    inset 0.35s ease,
+    border-color 0.35s ease;
+}
+.palco-vazio svg {
+  width: 42%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.palco-vazio:hover,
+.palco-vazio:focus-visible {
+  border-color: var(--lamp);
+  background: #2a2013d9;
+  color: #ffe3b4;
+  outline: none;
+}
+.palco-vazio:hover::after,
+.palco-vazio:focus-visible::after {
+  inset: -0.8em;
+  border-color: #efb14870;
+}
+@media (prefers-reduced-motion: reduce) {
+  .palco[data-state="wait"] .palco-luz {
+    animation: none;
+  }
+}
+/* O convite espera a pessoa que saiu se desfazer. */
+.palco-vazio {
+  animation: palco-surge 0.5s 0.9s ease backwards;
+}
+/* Em pé, quatro nomes dividem a largura de um celular. */
+@media (max-aspect-ratio: 1) {
+  .palco-nome > span {
+    max-width: 31vw;
+  }
+}
+@keyframes palco-surge {
+  from {
+    opacity: 0;
+    scale: 0.8;
+  }
 }
