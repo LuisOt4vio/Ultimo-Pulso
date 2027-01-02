@@ -2,11 +2,10 @@ import * as T from "three";
 import type { Vec } from "./cast";
 import { flesh } from "./flesh";
 import {
-  DRAWN,
-  bends,
   bound,
   fingers,
   first,
+  clench,
   fold,
   jointsOf,
   LOOSE,
@@ -36,6 +35,8 @@ export interface Look {
   /** Só é visto através de água ou vidro sujo: dispensa poro e trama. */
   murky?: boolean;
 }
+/** Fechados por fora, sem cabelo solto nem barra de casaco: o avesso não aparece. */
+const CLOSED: readonly Role[] = ["guard", "tankman", "tankwoman"];
 /** O olho de vidro da Kai, no lado esquerdo dela. */
 const GLASS = 0x3fe8ff;
 const lamp = (to: T.Vector4, color?: number) => {
@@ -45,9 +46,9 @@ const lamp = (to: T.Vector4, color?: number) => {
 };
 function skinOf(own: Own, look: Pick<Look, "who" | "lit" | "pallor" | "lamp" | "murky">) {
   const { material, mood } = flesh(undefined, look.murky, look.who);
-  // Corpo inteiro é fechado: pintar o avesso só gastaria a placa à toa. Cabelo e
-  // barra de casaco da turma são folhas soltas, vistas dos dois lados.
-  material.side = DRAWN.includes(look.who) ? T.DoubleSide : T.FrontSide;
+  // Pintar o avesso de um corpo fechado só gastaria a placa à toa. Cabelo e barra
+  // de casaco são folhas soltas, vistas dos dois lados.
+  material.side = CLOSED.includes(look.who) ? T.FrontSide : T.DoubleSide;
   own(material);
   lamp(mood.right, look.lit?.right);
   lamp(mood.left, look.lit?.left ?? (look.who === "kai" ? GLASS : undefined));
@@ -199,6 +200,40 @@ export function person(own: Own, look: Look) {
       grab(i, 0.26 * (1 - k) + 0.03 * k);
     },
     /**
+     * Leva o punho até `wrist` com o cotovelo para o lado de `elbow` (os dois
+     * no mundo) e a mão em linha com o antebraço: é como um golpe gravado chega.
+     */
+    bend(i: number, wrist: T.Vector3, elbow: T.Vector3, k = 1) {
+      if (k <= 0) return;
+      const { upper, fore, hand } = arms[i];
+      root.updateMatrixWorld(true);
+      const to = torso.worldToLocal(wrist.clone()).sub(upper.position),
+        pole = torso.worldToLocal(elbow.clone()).sub(upper.position),
+        far = Math.min(a + b - 0.004, Math.max(0.12, to.length())),
+        open = (a * a + far * far - b * b) / (2 * a * far);
+      to.normalize();
+      const out = pole.addScaledVector(to, -pole.dot(to)).normalize(),
+        up = to
+          .clone()
+          .multiplyScalar(-open)
+          .addScaledVector(out, -Math.sqrt(1 - open * open)),
+        front = to.addScaledVector(up, -to.dot(up)).normalize();
+      upper.quaternion.slerp(
+        new T.Quaternion().setFromRotationMatrix(
+          new T.Matrix4().makeBasis(new T.Vector3().crossVectors(up, front), up, front),
+        ),
+        k,
+      );
+      fore.quaternion.slerp(
+        new T.Quaternion().setFromAxisAngle(
+          new T.Vector3(1, 0, 0),
+          Math.acos((a * a + b * b - far * far) / (2 * a * b)) - Math.PI,
+        ),
+        k,
+      );
+      hand.quaternion.slerp(new T.Quaternion(), k);
+    },
+    /**
      * Fecha a mão em volta de algo: o vão do punho vai até `at` e o que ela
      * segura corre por `along` (os dois no mundo), saindo pelo lado do polegar.
      * `elbow` diz para onde o cotovelo pende, no espaço do tronco; `how`, por
@@ -318,12 +353,12 @@ export type Arm = ReturnType<typeof arm>;
  * Vão do punho fechado, no espaço da mão, e a dobra que abraça um cabo roliço
  * sem que os dedos entrem nele. Medido no modelo (tests/pinch.test.mjs).
  */
-export const HOLLOW: Vec = [0, -0.027, -0.068];
+export const HOLLOW: Vec = [0, -0.032, -0.076];
 export const FIST = {
   /** Alavanca ou fone, de 25 mm. */
-  thick: { radius: 0.0125, curl: 0.64, thumb: 1.25 },
+  thick: { radius: 0.0125, curl: [0.78, 0.78, 0.74, 0.54], thumb: 1.1 },
   /** Puxador, de 19 mm. */
-  thin: { radius: 0.0095, curl: 0.72, thumb: 1.1 },
+  thin: { radius: 0.0095, curl: [0.82, 0.8, 0.78, 0.6], thumb: 0.9 },
   /** Polegar esticado ao longo do cabo, em vez de fechado por cima. */
   along: -0.13,
   /**
@@ -348,18 +383,17 @@ export function arm(own: Own, look: ArmLook) {
   root.add(base);
   const digits = fingers(base, side),
     { chain } = digits;
-  const { material } = flesh(look.also, false, bends(`${look.who}-arm`) ? (look.who as Role) : undefined),
+  const { material } = flesh(look.also, false, look.who),
     piece = `${look.who}-arm` as const,
-    // Só a turma dobra o punho; nos outros, mão e antebraço são uma peça.
-    wrist = bends(piece) ? new T.Bone() : undefined;
-  if (wrist) base.add(wrist);
+    wrist = new T.Bone();
+  base.add(wrist);
   material.color.setScalar(look.shade ?? 1);
   own(material);
   // A mão dela está na frente de tudo: pintada primeiro, poupa o que ela cobre.
   dress(
     own,
     root,
-    wrist ? [base, ...chain, wrist] : [base, ...chain],
+    [base, ...chain, wrist],
     mold(piece, false, look.right),
     material,
   ).renderOrder = -200;
@@ -382,12 +416,16 @@ export function arm(own: Own, look: ArmLook) {
     curl(amount: Curl, index = first(amount), thumbs = first(amount)) {
       fold(digits, amount, index, thumbs);
     },
+    /** Cruza o polegar sobre os dedos fechados, depois de `curl`. */
+    clench(k: number) {
+      clench(digits, k);
+    },
     /** Dobra o punho, em radianos: para o lado do mindinho e para o dorso. */
     cock(angle: number, back = 0) {
-      if (wrist) wrist.rotation.set(-back, -side * angle, 0, "YXZ");
+      wrist.rotation.set(-back, -side * angle, 0, "YXZ");
     },
     /** O antebraço, que segue a mão até onde `cock` manda. */
-    fore: wrist ?? base,
+    fore: wrist,
     point,
     press,
     pad,

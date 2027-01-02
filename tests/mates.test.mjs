@@ -35,7 +35,7 @@ source.read = async (piece) => {
   const b = readFileSync(new URL(`../public/cast/${piece}.bin`, import.meta.url));
   return b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
 };
-await rehearse([...CREW, ...CREW.map((who) => who + "-arm")]);
+await rehearse([...CREW, ...CREW.map((who) => who + "-arm"), "kai-arm"]);
 
 const v = (...a) => new T.Vector3(...a),
   /** Um amigo em pé a dois metros, de frente para +Z. */
@@ -191,7 +191,7 @@ test("Quem cai no meio do gesto larga o crachá", () => {
 
 test("Na primeira pessoa, a mão é direita, humana e fecha no cabo", () => {
   const hand = new Viewhand();
-  for (const who of CREW) {
+  for (const who of [...CREW, "kai"]) {
     assert.ok(hand.wear(who));
     assert.ok(!hand.wear(who), "a mesma mão não se refaz");
     hand.frame({

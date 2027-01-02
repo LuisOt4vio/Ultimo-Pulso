@@ -14,6 +14,8 @@ import {
   WALK,
 } from "./recall";
 import { shroud, type Shroud } from "./shroud";
+import { fracture } from "./fracture";
+import { POUND, retime, sample, SMASH } from "./strikes";
 
 /**
  * Encenação das sete memórias, sempre pelos olhos de quem viveu cada uma. Cada
@@ -88,6 +90,9 @@ export const TUCKED: Record<
     },
   },
 };
+/** A mão vai de uma dobra só à do punho, em que cada dedo tem a dele. */
+const clench = (from: number, to: readonly [number, number, number, number], k: number) =>
+  to.map((v) => mix(from, v, k)) as [number, number, number, number];
 /** Anda por uma linha no chão: o passo sai da distância, então o pé não desliza. */
 function tread(p: Person, line: T.CatmullRomCurve3, meters: number) {
   const u = clamp(meters / line.getLength()),
@@ -140,6 +145,79 @@ const cutAt = (t: number, at: number, w = 0.13) =>
   clamp(1.6 - Math.abs(t - at) / w);
 const flicker = (t: number, calm: boolean) =>
   calm ? 1 : Math.sin(t * 43) * Math.sin(t * 17.3) > -0.55 ? 1 : 0.35;
+
+/** Tranco de um golpe: bate de uma vez e morre tremendo. */
+const thud = (t: number, at: number, calm: boolean, time = 0.16) =>
+  t < at || calm
+    ? 0
+    : Math.exp(-(t - at) / time) * Math.cos((t - at) * 46) * ease(t, at - 1e-3, at + 0.018);
+/** Um risco que corre de uma vez a cada golpe e depois ainda anda, aos estalos. */
+const crawl = (t: number, steps: [at: number, to: number][]) => {
+  let r = 0;
+  steps.forEach(([at, to], i) => {
+    if (t <= at) return;
+    const since = Math.min(t, steps[i + 1]?.[0] ?? Infinity) - at;
+    r += (to - r) * ease(t, at, at + 0.07) + 0.012 * Math.floor(Math.min(since, 2.4) / 0.4);
+  });
+  return r;
+};
+/**
+ * Murros no vidro, pelos olhos de quem bate. O movimento é de captura (strikes.ts):
+ * aqui ele só ganha força e é levado até o ponto em que a mão encosta.
+ */
+const still = new T.Quaternion();
+const blow = {
+  wrist: new T.Vector3(),
+  arm: new T.Vector3(),
+  side: new T.Vector3(),
+  back: new T.Vector3(),
+  turn: new T.Quaternion(),
+  frame: new T.Matrix4(),
+};
+function pound(
+  h: ReturnType<Kit["arm"]>,
+  i: number,
+  row: number[],
+  /** Onde a mão encosta, visto da câmera. */
+  at: Vec,
+  force: number,
+  drop: number,
+) {
+  const o = i * 6,
+    { wrist, arm, side, back, turn, frame } = blow,
+    // Recuo da mão em relação à parede, maior do que na gravação.
+    away = Math.max(0, 0.392 - row[o + 2]) * 1.9 * force,
+    lag = clamp(away / 0.14);
+  // Da gravação (+X à esquerda, +Z à frente) para a câmera.
+  arm
+    .set(-(row[o] - row[o + 3]), row[o + 1] - row[o + 4], -(row[o + 2] - row[o + 5]))
+    .normalize();
+  side.set(0, -0.3, -1).addScaledVector(arm, -side.dot(arm)).normalize();
+  // O punho arma para trás e chega estalando, com o lado do mindinho na frente.
+  const snap = mix(0.24, -0.34, lag),
+    s = i ? 1 : -1;
+  back.copy(arm).multiplyScalar(-Math.cos(snap)).addScaledVector(side, -Math.sin(snap));
+  side.addScaledVector(back, -side.dot(back)).normalize().multiplyScalar(s);
+  turn.setFromRotationMatrix(
+    frame.makeBasis(side, new T.Vector3().crossVectors(back, side), back),
+  );
+  wrist
+    .set(s * 0.044, -0.022, -0.056)
+    .applyQuaternion(turn)
+    .negate();
+  const mean = i ? [-0.2, 0.065] : [0.12, 0.1];
+  h.root.position.set(
+    at[0] + wrist.x - (row[o] - mean[0]) * 1.2,
+    at[1] + wrist.y + (row[o + 1] - mean[1]) * 1.5 - drop,
+    at[2] + wrist.z + away,
+  );
+  h.root.quaternion.copy(turn);
+  // O antebraço aponta para o cotovelo gravado; a mão é que dobra.
+  h.fore.quaternion.setFromUnitVectors(
+    back.set(0, 0, 1),
+    arm.negate().applyQuaternion(turn.invert()),
+  );
+}
 
 /** Fio espiral de telefone entre dois pontos do mundo, com a barriga do peso. */
 function coil(k: Kit, m: T.Material) {
@@ -545,8 +623,8 @@ function signature({
       n = keys.filter((at) => t >= at).length;
     // Indicador esticado para discar; a mão se abre e fecha em volta do fone.
     right.curl(
-      mix(mix(0.75, 0.3, grab), FIST.thick.curl, close),
-      mix(mix(0.05, 0.3, grab), FIST.thick.curl, close),
+      clench(mix(0.75, 0.3, grab), FIST.thick.curl, close),
+      mix(mix(0.05, 0.3, grab), FIST.thick.curl[0], close),
       mix(mix(0.6, 0.2, grab), FIST.along, close),
     );
     if (grab === 0) {
@@ -752,47 +830,24 @@ function tank(s: Stage): Play {
     k.glass(0x7fe0d4, 0.1),
     [0, 1.45, 0],
   );
-  const crackTex = k.paint(256, 256, (p, r) => {
-    p.clearRect(0, 0, 256, 256);
-    p.strokeStyle = "rgba(205,245,240,0.5)";
-    for (let i = 0; i < 15; i++) {
-      let x = 128,
-        y = 128,
-        a = (i / 15) * Math.PI * 2 + r() * 0.4;
-      p.lineWidth = 0.7 + r() * 0.5;
-      p.beginPath();
-      p.moveTo(x, y);
-      for (let n = 0; n < 5; n++) {
-        a += (r() - 0.5) * 0.8;
-        x += Math.cos(a) * (9 + r() * 20);
-        y += Math.sin(a) * (9 + r() * 20);
-        p.lineTo(x, y);
-      }
-      p.stroke();
-    }
-  });
-  const cracks = [
-    [-0.14, 1.5],
-    [0.13, 1.56],
-    [0.0, 1.44],
-  ].map(([x, y], i) => {
-    const m = k.own(
-      new T.MeshBasicMaterial({
-        map: crackTex,
-        transparent: true,
-        depthWrite: false,
-      }),
+  // Cada punho bate sempre no mesmo lugar, e é dali que o vidro abre.
+  const WALL = 0.688,
+    onGlass = (x: number, y: number): Vec => [x, y, -Math.sqrt(WALL * WALL - x * x)],
+    MARK = [onGlass(-0.15, 1.43), onGlass(0.18, 1.45)],
+    cracks = MARK.map((at, i) =>
+      fracture(k, at, { size: [0.74, 0.66][i], seed: 4 + i * 3, round: WALL }),
     );
-    return k.put(new T.PlaneGeometry(0.34, 0.34), m, [x, y, -0.69], undefined, [
-      0,
-      0,
-      i * 1.3,
-    ]);
-  });
   // Bolhas subindo rente ao rosto.
   const r = dice(21),
     mine = 70,
     n = mine + 60,
+    /** Ar que cada murro solta do vidro. */
+    puffs = Array.from({ length: 70 }, (_, i) => ({
+      hit: i % 5,
+      to: [(r() - 0.5) * 0.3, (r() - 0.35) * 0.22, 0.02 + r() * 0.12] as Vec,
+      big: 0.4 + r() * r(),
+      last: 0.5 + r() * 0.9,
+    })),
     seeds = Array.from({ length: n }, (_, i) => {
       const spot = others[i % 4].root.position,
         a = r() * 6.3,
@@ -826,7 +881,7 @@ function tank(s: Stage): Play {
           depthWrite: false,
         }),
       ),
-      n,
+      n + puffs.length,
     ),
     place = new T.Matrix4(),
     spot = new T.Vector3(),
@@ -853,24 +908,30 @@ function tank(s: Stage): Play {
   const flare = torch(k, kai, 1, 2.6),
     held = new T.Vector3();
   const hits = [8, 8.7, 9.4, 10.4, 11.6],
+    strong = [1, 1, 0.9, 0.62, 0.36],
+    /** Relógio da cena para o da gravação: cada murro cai no seu instante. */
+    beatAt = [[7.2, 8.1], [7.73, 8.25], [8, 8.52], [8.12, 8.64], [8.43, 8.71], [8.7, 8.98], [8.85, 9.13], [9.13, 9.16], [9.4, 9.43], [9.55, 9.56], [10.13, 9.59], [10.4, 9.86], [10.6, 9.92], [11.25, 9.95], [11.6, 10.22], [11.8, 10.25]] as const,
+    was = new T.Vector3(),
+    wasTurn = new T.Quaternion(),
     TOUCH: Vec = [-0.17, 1.5, -0.68],
     contact = new T.Vector3(TOUCH[0], TOUCH[1], -0.725);
   return (t, calm) => {
     const near = ease(t, 0.6, 2.2) - ease(t, 4.2, 5.2),
       far = ease(t, 4.4, 5.4) - ease(t, 6.6, 7.4),
-      strong = [1, 1, 0.9, 0.6, 0.4],
-      jolt = Math.max(0, ...hits.map((at, i) => strong[i] * hop(t, at, 0.22)));
+      jolt = hits.reduce((sum, at, i) => sum + strong[i] * thud(t, at, calm), 0),
+      // Encosta no vidro para bater e só depois cansa e recua.
+      lean = ease(t, 6.9, 7.8) - ease(t, 12, 13.2);
     const meet = ease(t, 16.1, 16.7);
     eye(
       c,
       [
         breath(t * 0.6, calm, 2),
         1.5 + breath(t, calm, 2),
-        0.02 - 0.05 * jolt - 0.06 * meet,
+        0.02 - 0.2 * lean - 0.022 * jolt - 0.06 * meet,
       ],
       0.72 * near - 0.62 * far,
-      -0.03 - 0.02 * jolt,
-      calm ? 0 : 0.045 * Math.sin(t * 0.8) + 0.03 * jolt,
+      -0.03 - 0.016 * jolt,
+      calm ? 0 : 0.045 * Math.sin(t * 0.8) + 0.02 * jolt,
     );
     others.forEach((p, i) => {
       // Peito sobe em falso; as mãos tateiam o vidro e as pernas pendem.
@@ -911,31 +972,50 @@ function tank(s: Stage): Play {
       );
       bubbles.setMatrixAt(i, place);
     });
+    puffs.forEach(({ hit, to, big, last }, i) => {
+      const age = t - hits[hit],
+        live = age > 0 && age < last,
+        out = 1 - Math.exp(-age * 7),
+        at = MARK[hit % 2],
+        r = live ? 0.0062 * big * strong[hit] * Math.min(1, (last - age) * 6) : 0;
+      place.compose(
+        spot.set(at[0] + to[0] * out, at[1] + to[1] * out + 0.22 * age * age + 0.05 * age, at[2] + 0.015 + to[2] * out),
+        c.quaternion,
+        size.set(r, r, r),
+      );
+      bubbles.setMatrixAt(n + i, place);
+    });
     bubbles.instanceMatrix.needsUpdate = true;
-    // Palmas batendo no vidro, cada vez mais fracas; depois, uma só, parada.
-    const beatNow = hits.findIndex((at) => t < at + 0.25),
-      up = ease(t, 7.2, 7.8);
+    // Os murros são os de alguém de verdade numa parede (strikes.ts). Depois a força
+    // acaba: as mãos abrem e escorrem pelo vidro. No fim, uma só palma, parada.
+    const row = sample(POUND, retime(beatAt, t)),
+      force = retime(hits.map((at, i) => [at, strong[i]] as const), t),
+      tired = ease(t, 11.95, 12.5),
+      slide = ease(t, 12.1, 13.3);
     hands.forEach((h, i) => {
-      const side = i ? 1 : -1,
-        mine = (beatNow < 0 ? 4 : beatNow) % 2 === i,
-        near = Math.max(
-          0,
-          ...hits.map((at, j) =>
-            j % 2 === i ? strong[j] * clamp(1 - Math.abs(t - at) / 0.2) : 0,
-          ),
-        ),
-        tired = ease(t, 11.9, 12.8);
+      const side = i ? 1 : -1;
+      if (t < 14) {
+        const at = seen(c, MARK[i]);
+        h.curl(mix(0.98, 0.12, tired), undefined, mix(1.3, 0.15, tired));
+        h.clench(1 - tired);
+        pound(h, i, row, at, force, 0.6 * (1 - ease(t, 7.1, 7.75)));
+        if (tired > 0) {
+          was.copy(h.root.position);
+          wasTurn.copy(h.root.quaternion);
+          const [x, y, z] = MARK[i];
+          h.touch([h.pad], seen(c, [x, y - 0.5 * slide * slide, z + 0.012]), 1.4, side * 0.12, side * 0.1);
+          h.root.position.lerpVectors(was, h.root.position, tired);
+          h.root.quaternion.copy(wasTurn.slerp(h.root.quaternion, tired));
+          h.fore.quaternion.slerp(still, tired);
+        }
+        return;
+      }
       const open = i ? 0 : ease(t, 15.6, 16.3);
-      h.curl(mix(0.2 - 0.14 * near, 0.04, open), undefined, 0.15);
+      h.fore.quaternion.copy(still);
+      h.curl(mix(0.2, 0.04, open), undefined, 0.15);
       h.place(
-        [
-          side * mix(0.17, 0.13, open),
-          mix(-0.62, -0.09 - (mine ? 0 : 0.05), up) -
-            0.5 * tired * (1 - open) +
-            0.06 * open,
-          -0.38 - 0.15 * near - 0.07 * open,
-        ],
-        mix(1.12 + 0.28 * near, 1.45, open),
+        [side * mix(0.17, 0.13, open), mix(-0.62, -0.03, open), -0.38 - 0.07 * open],
+        mix(1.12, 1.45, open),
         side * mix(-0.12, -0.05, open),
         side * mix(0.12, 0.05, open),
       );
@@ -945,26 +1025,30 @@ function tank(s: Stage): Play {
         h.root.position.set(...blend(from, h.root.position.toArray(), open));
       }
     });
-    cracks.forEach((m, i) => {
-      m.visible = t > hits[i] && t < 40;
-      m.scale.setScalar(
-        0.5 +
-          0.5 * ease(t, hits[i], hits[i] + 0.05) +
-          0.25 * i * ease(t, hits[i + 2], hits[i + 2] + 0.05),
-      );
-    });
+    const strobe =
+        t > 7.4 && t < 12.6 && !calm
+          ? Math.sin(t * 5.2) > -0.2
+            ? 1
+            : 0.12
+          : 1,
+      night = ease(t, 12.4, 13);
+    cracks[0].set(crawl(t, [[8, 0.38], [9.4, 0.66], [11.6, 0.8]]), strobe * (1 - 0.55 * night));
+    cracks[1].set(crawl(t, [[8.7, 0.42], [10.4, 0.72]]), strobe * (1 - 0.55 * night));
     // Meses em segundos: passam pelo corredor entre um lampejo e outro.
-    walkers.forEach(({ body, line, from }) => {
+    walkers.forEach(({ body, line, from }, n) => {
       const k = (t - from) / 3.4;
-      body.root.visible = k > 0 && k < 1;
+      // No preto do começo todos são desenhados uma vez: ninguém trava ao entrar.
+      body.root.visible = (k > 0 && k < 1) || t < 0.1;
       if (!body.root.visible) return;
       tread(body, line, k * line.getLength());
       [0, 1].forEach((i) =>
         body.reach(i, 0.3 * body.legs[1 - i].thigh.rotation.x * -1, 0.02, 0.3),
       );
+      // Indo embora, Maya ainda olha para trás por cima do ombro.
+      if (n === 2) body.head.rotation.y = -1.15 * hop(t, 11.1, 2.3);
     });
     // Kai acende a lanterna no escuro e vem até o vidro.
-    kai.root.visible = t > 12.9;
+    kai.root.visible = t > 12.9 || t < 0.1;
     tread(kai, path, WALK.rescue(t));
     if (t > 15.3) kai.walk(STEP * WALK.rescue(t), 1 - ease(t, 15.5, 16.1));
     flare.material.opacity = ease(t, 13, 13.15) * (1 - 0.93 * ease(t, 14.6, 16));
@@ -973,13 +1057,6 @@ function tank(s: Stage): Play {
     // As duas palmas se encontram no mesmo ponto, uma de cada lado do vidro.
     kai.palm(0, contact, meet);
     const beat = Math.max(...[17, 17.85, 18.7].map((at) => hop(t, at, 0.5)), 0);
-    const strobe =
-        t > 7.4 && t < 12.6 && !calm
-          ? Math.sin(t * 5.2) > -0.2
-            ? 1
-            : 0.12
-          : 1,
-      night = ease(t, 12.4, 13);
     s.scene.fog!.color.setHex(0x061412);
     lamp.color.setHex(0xffffff).multiplyScalar(mix(0.95, 0.32, night) * strobe);
     ambient.intensity = (0.5 - 0.28 * night) * strobe + 0.1 * beat;
@@ -1346,7 +1423,7 @@ function triage(s: Stage): Play {
         gone = ease(t, 14.15, 14.6);
       // Em volta do puxador, que é uma barra em pé: polegar para cima.
       right.curl(
-        mix(0.5, FIST.thin.curl, hold),
+        clench(0.5, FIST.thin.curl, hold),
         undefined,
         mix(0.45, FIST.thin.thumb, hold),
       );
@@ -1479,54 +1556,25 @@ function mirror(s: Stage): Play {
   // Espelho troca os lados: o olho de vidro, que é o esquerdo dela, aparece à
   // esquerda da tela, e a mão que encosta na minha direita é a direita.
   twin.root.scale.x = -1;
-  const shards = k.paint(512, 512, (p, r) => {
-    p.clearRect(0, 0, 512, 512);
-    p.strokeStyle = "rgba(220,242,250,0.7)";
-    for (let i = 0; i < 29; i++) {
-      let a = (i / 29) * Math.PI * 2,
-        x = 256,
-        y = 256;
-      p.lineWidth = 0.6 + r() * 1.1;
-      p.beginPath();
-      p.moveTo(x, y);
-      for (let n = 0; n < 6; n++) {
-        a += (r() - 0.5) * 0.5;
-        x += Math.cos(a) * (18 + r() * 34);
-        y += Math.sin(a) * (18 + r() * 34);
-        p.lineTo(x, y);
-      }
-      p.stroke();
-    }
-    // Anéis quebrados em arcos soltos.
-    for (const q of [20, 34, 56, 92, 140])
-      for (let a = 0; a < 6.2; a += 0.22) {
-        if (r() < 0.45) continue;
-        const u = q * (0.86 + r() * 0.28);
-        p.beginPath();
-        p.moveTo(256 + Math.cos(a) * u, 256 + Math.sin(a) * u);
-        p.lineTo(256 + Math.cos(a + 0.22) * u, 256 + Math.sin(a + 0.22) * u);
-        p.stroke();
-      }
-  });
   const PANE = 1.6,
     /** Onde a mão dela bate, ao lado do rosto. */
     CRACK = M[2] - 0.2,
-    mine = new T.Vector3();
-  const broken = k.put(
-    new T.PlaneGeometry(1.5, 1.5),
-    k.own(
-      new T.MeshBasicMaterial({
-        map: shards,
-        transparent: true,
-        depthWrite: false,
-      }),
-    ),
-    [1.585, 1.5, CRACK],
-    undefined,
-    [0, -Math.PI / 2, 0],
-  );
+    mine = new T.Vector3(),
+    fist = new T.Vector3(),
+    elbow = new T.Vector3(),
+    /** Dois socos da mesma gravação: o que trinca e o que atravessa. */
+    FIRST = 15.4,
+    LAST = 16.5,
+    swing = [[14.5, 2.05], [14.84, 2.25], [FIRST, 2.84], [15.52, 2.9], [15.97, 2.25], [LAST, 2.84], [16.6, 2.9]] as const,
+    landed = sample(SMASH, 2.84);
   const right = k.arm({ who: "kai", right: true });
   c.add(right.root);
+  const broken = fracture(
+    k,
+    [1.585, 1.5, CRACK],
+    { size: 1.7, seed: 12, through: () => [right.root] },
+    [0, -Math.PI / 2, 0],
+  );
   /** Gesto dela em um instante: 0 punho no alto, 1 palma no vidro. */
   const gesture = (t: number) => ({
     halt: ease(t, 1.7, 2.1) - ease(t, 4.6, 5.2),
@@ -1538,16 +1586,18 @@ function mirror(s: Stage): Play {
       close = ease(t, 9.4, 11.6);
     const z = mix(1.6, -1.3, run) - WALK.cross(t),
       bob = calm ? 0 : gait(WALK.chase(t), 0.03) + gait(WALK.cross(t), 0.018);
+    const jolt = thud(t, FIRST, calm) + 1.5 * thud(t, LAST, calm),
+      flinch = ease(t, FIRST + 0.03, FIRST + 0.22);
     eye(
       c,
       [
-        mix(-0.15, 0.98, close) + breath(t, calm),
+        mix(-0.15, 0.98, close) + breath(t, calm) - 0.07 * flinch - 0.015 * jolt,
         1.6 + bob + breath(t, calm),
         z,
       ],
       (-Math.PI / 2) * turn + 0.12 * (ease(t, 4.4, 4.8) - ease(t, 5.4, 6)),
-      -0.04,
-      calm ? 0 : 0.02 * Math.sin(t * 6.2) * (1 - run),
+      -0.04 + 0.014 * jolt,
+      calm ? 0 : 0.02 * Math.sin(t * 6.2) * (1 - run) + 0.02 * jolt,
     );
     const me = gesture(t),
       ahead = gesture(t + 2);
@@ -1578,6 +1628,9 @@ function mirror(s: Stage): Play {
       right.root.position.set(
         ...blend(from, right.root.position.toArray(), me.touch),
       );
+      // O susto tira a minha mão do vidro; a dela fica.
+      right.root.position.y -= 0.16 * flinch;
+      right.root.position.z += 0.13 * flinch;
     }
     // A equipe para com o punho dela e volta a andar com a voz do rádio.
     const go = 1.9 * pace(t, 0, 2.2) + 9 * pace(t, 6.2, 10.5);
@@ -1596,9 +1649,13 @@ function mirror(s: Stage): Play {
     // O reflexo faz tudo dois segundos antes; no fim, sozinho, bate no vidro.
     twin.root.visible = t > 7.5;
     twin.root.position.z = mix(M[2] - 0.4, c.position.z, ease(t, 9, 10.5));
+    const arm = ease(t, 14.5, 14.8),
+      past = ease(t, LAST, LAST + 0.13),
+      hit = sample(SMASH, retime(swing, t));
+    // O corpo inteiro entra no soco: recua para armar e vai junto com o braço.
     twin.root.position.x =
-      M[0] + mix(0.95, 0.4, ease(t, 11, 13)) - 0.06 * ease(t, 15, 15.3);
-    const slam = ease(t, 15.1, 15.4);
+      M[0] + mix(0.95, 0.4, ease(t, 11, 13)) + arm * (0.3 * (landed[2] - hit[2]) - 0.02) - 0.1 * past;
+    twin.torso.rotation.set(arm * (hit[9] + 0.06), -arm * hit[10], -0.5 * arm * hit[11]);
     twin.reach(
       0,
       0.1 + 1.5 * ahead.touch,
@@ -1606,17 +1663,25 @@ function mirror(s: Stage): Play {
       0.2 + 0.75 * ahead.touch,
       0.02,
     );
-    twin.reach(1, 0.08 + 1.5 * slam, 0.05, 0.2 + 0.75 * slam, 0.05);
+    twin.reach(1, 0.08, 0.05, 0.2, 0.05);
+    // O punho sai da gravação e chega com os nós dos dedos no ponto da trinca.
+    fist.set(PANE + 0.1 - 0.36 * past, 1.5, CRACK - 0.02);
+    twin.root.updateMatrixWorld(true);
+    twin.root.worldToLocal(fist);
+    fist.x -= hit[0] - landed[0];
+    fist.y += hit[1] - landed[1];
+    fist.z += hit[2] - landed[2];
+    elbow.set(fist.x - (hit[3] - hit[0]), fist.y + hit[4] - hit[1], fist.z + hit[5] - hit[2]);
+    twin.bend(1, twin.root.localToWorld(fist), twin.root.localToWorld(elbow), arm);
+    twin.grab(1, mix(0.26, 1, arm));
     // A palma dela já espera, do outro lado do vidro, onde a minha vai tocar.
     twin.palm(0, mine.set(PANE + 0.03, 1.5, c.position.z + 0.2), ahead.touch);
-    twin.palm(1, mine.set(PANE + 0.03, 1.5, CRACK), slam);
     twin.head.rotation.x = 0.1 - 0.05 * ahead.touch;
+    twin.head.rotation.y = 0.6 * arm * hit[10];
     twin.head.rotation.z = 0.28 * ease(t, 13.8, 14.6);
-    broken.visible = t > 15.4;
-    broken.scale.setScalar(
-      0.4 + 0.6 * ease(t, 15.4, 15.5) + 0.3 * ease(t, 16.5, 16.6),
-    );
     const f = flicker(t, calm);
+    broken.set(crawl(t, [[FIRST, 0.55], [LAST, 1]]), 0.5 + 0.5 * f);
+    broken.burst((t - LAST) / 0.9);
     ambient.intensity = 0.3 - 0.12 * turn;
     light(
       key,
@@ -1635,7 +1700,7 @@ function mirror(s: Stage): Play {
       c.position.z - 0.6,
     ]);
     light(rim, 0xff3020, 7, [0, 2.5, mix(-4, -7, turn)]);
-    return { black: Math.max(1 - ease(t, 0, 0.6), ease(t, 16.75, 16.9)) };
+    return { black: Math.max(1 - ease(t, 0, 0.6), ease(t, 16.95, 17.1)) };
   };
 }
 
@@ -1651,9 +1716,9 @@ export const PINCH = {
   /** Faces de trás e da frente da placa, em unidades dela. */
   back: -0.03,
   front: 0.08,
-  curl: [0.86, 0.78, 0.32] as const,
+  curl: [0.86, 0.5, 0.4] as const,
   face: [1, -0.05, 0] as Vec,
-  depth: 0.0441,
+  depth: 0.04369,
   at: [-0.28, -0.6] as const,
   lean: 0.36,
 };
@@ -1667,11 +1732,11 @@ export const BLADE = {
   tall: 0.015,
   ahead: 0.02,
   behind: 0.096,
-  curl: [0.82, 0.58, 0.2] as const,
+  curl: [0.82, 0.58, 0.3] as const,
   face: [-1, -0.25, 0] as Vec,
   tilt: 0.96,
   shift: 0.004,
-  depth: 0.0561,
+  depth: 0.05564,
 };
 /** Do estilete (lâmina em -Z, face larga em X) para a mão direita. */
 export function wielded(press: T.Vector3) {
@@ -1692,9 +1757,9 @@ export const CLIP = {
   size: 1,
   back: -0.004,
   front: 0.0058,
-  curl: [0.7, 0.6, 0.28] as const,
+  curl: [0.75, 0.76, 0.34] as const,
   face: [1, 0, 0.2] as Vec,
-  depth: 0.0253,
+  depth: 0.0269,
   at: [-0.0955, -0.06] as const,
   lean: 0.785,
 };
@@ -2283,7 +2348,7 @@ function bridge(s: Stage): Play {
         const side = i ? 1 : -1;
         a.root.visible = t < 5.15;
         a.curl(
-          mix(0.22, FIST.thick.curl, hold),
+          clench(0.22, FIST.thick.curl, hold),
           undefined,
           mix(0.15, FIST.thick.thumb, hold),
         );

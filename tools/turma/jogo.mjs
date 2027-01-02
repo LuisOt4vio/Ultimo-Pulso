@@ -1,11 +1,13 @@
-// A turma dentro do jogo: lê public/turma/<id>.glb e grava em public/cast
+// As pessoas dentro do jogo: lê public/turma/<id>.glb (a turma) ou
+// TURMA_BASE/historia/<id>.glb (a história, feita por tools/historia) e grava em public/cast
 //   <id>.bin          corpo, com a versão de longe nos mesmos vértices
 //   <id>-arm.bin      o braço esquerdo dela em primeira pessoa (o direito é o reflexo)
 //   <id>.webp         cor de todos os materiais em uma folha só
 //   <id>-relevo.webp  R e G: relevo; B: aspereza; transparência: quanto é pele, de
 //                     meio a inteiro. Nos fios de cabelo, a folha é o recorte deles
 //
-//   node tools/turma/jogo.mjs            os seis
+//   node tools/turma/jogo.mjs            os seis da turma
+//   node tools/turma/jogo.mjs historia   todos da história
 //   node tools/turma/jogo.mjs cida teo   só estes (com --malha, sem regravar a pintura)
 //
 // Precisa de @gltf-transform/core, @gltf-transform/extensions, meshoptimizer e sharp,
@@ -48,7 +50,14 @@ const out = process.env.TURMA_SAIDA ?? path.join(root, "public/cast"),
   SHEET = 2048,
   CELL = SHEET / 2,
   FAR = 3600,
-  KIND = { painted: 12, cut: 13, eye: 14 };
+  KIND = { painted: 12, cut: 13, eye: 14, right: 8, left: 9, lamp: 7 },
+  /** Da história: quem existe e de quem se vê o braço em primeira pessoa. Do Cael, só ele. */
+  STORY = ["kai", "copy", "sleeper", "waker", "first", "maya", "iris", "guard", "cael", "tankman", "tankwoman"],
+  ARMS = [...CREW, "kai", "first", "maya", "iris", "cael"],
+  /** A cópia acordada no leito é a mesma que fica em pé: uma pintura só. */
+  SAME = { waker: "copy" },
+  /** Vistos através de água turva: folha menor. */
+  SMALL = ["tankman", "tankwoman"];
 mkdirSync(out, { recursive: true });
 const V = (...a) => new T.Vector3(...a),
   ss = (a, b, x) => T.MathUtils.smoothstep(x, a, b),
@@ -56,7 +65,7 @@ const V = (...a) => new T.Vector3(...a),
 
 /** Tudo do GLB em listas simples, em metros, na pose em que a pessoa foi modelada. */
 async function read(id) {
-  const doc = await io.read(path.join(root, `public/turma/${id}.glb`)),
+  const doc = await io.read(CREW.includes(id) ? path.join(root, `public/turma/${id}.glb`) : path.join(process.env.TURMA_BASE, `historia/${SAME[id] ?? id}.glb`)),
     R = doc.getRoot(),
     at = new Map(R.listNodes().map((n) => [n.getName(), new T.Matrix4().fromArray(n.getWorldMatrix())])),
     m = { pos: [], nor: [], uv: [], skin: [], mat: [], idx: [] },
@@ -421,12 +430,13 @@ async function paint(id, m, cells, spot) {
   m.pos.forEach((_, v) => m.mat[v] === headMat && named(v, /Cheek|MNose|Masseter/) > 0.5 && probe.push(v));
   const px = (v) => [0, 1, 2].map((k) => color[(Math.floor(spot[v][1] * SHEET) * SHEET + Math.floor(spot[v][0] * SHEET)) * 3 + k]),
     mid = (l) => l.sort((a, b) => a - b)[l.length >> 1],
-    tone = [0, 1, 2].map((k) => mid(probe.map((v) => px(v)[k]))),
+    // Ninguém à vista dentro da farda: nada ali é pele.
+    tone = probe.length ? [0, 1, 2].map((k) => mid(probe.map((v) => px(v)[k]))) : [0, 255, 0],
     hue = ([r, g, b]) => [Math.log((r + 4) / (g + 4)), Math.log((g + 4) / (b + 4))],
     lum = ([r, g, b]) => 0.3 * r + 0.59 * g + 0.11 * b,
     [h0, h1] = hue(tone),
     l0 = lum(tone),
-    flesh = chunk(m.idx).filter((t) => m.mat[t[0]] === headMat || (m.mats[m.mat[t[0]]].getName() === "body" && t.every((v) => named(v, /Hand|Finger|Neck|Head|Forearm|Clavicle|Calf|Foot|Jaw/) > 0.5))),
+    flesh = chunk(m.idx).filter((t) => m.mat[t[0]] === headMat || m.mats[m.mat[t[0]]].getName() === "pes" || (m.mats[m.mat[t[0]]].getName() === "body" && t.every((v) => named(v, /Hand|Finger|Neck|Head|Forearm|Clavicle|Calf|Foot|Jaw/) > 0.5))),
     done = new Uint8Array(SHEET * SHEET);
   cover(flesh, spot, (x, y) => {
     const i = y * SHEET + x;
@@ -439,9 +449,10 @@ async function paint(id, m, cells, spot) {
     relief[i * 4 + 3] = 128 + 127 * (1 - ss(0.75, 1.5, far)) * ss(0.3, 0.55, l) * (1 - ss(1.7, 2.3, l));
   });
   const raw = { raw: { width: SHEET, height: SHEET, channels: 3 } };
-  if (meshOnly) return { tone, metal };
-  await sharp(color, raw).webp({ quality: 84, smartSubsample: true, effort: 6 }).toFile(path.join(out, `${id}.webp`));
-  await sharp(relief, { raw: { ...raw.raw, channels: 4 } }).webp({ quality: 82, alphaQuality: 70, smartSubsample: true, effort: 6 }).toFile(path.join(out, `${id}-relevo.webp`));
+  if (meshOnly || SAME[id]) return { tone, metal };
+  const fit = (s) => (SMALL.includes(id) ? s.resize(SHEET / 2, SHEET / 2, { kernel: "lanczos3" }) : s);
+  await fit(sharp(color, raw)).webp({ quality: 84, smartSubsample: true, effort: 6 }).toFile(path.join(out, `${id}.webp`));
+  await fit(sharp(relief, { raw: { ...raw.raw, channels: 4 } })).webp({ quality: 82, alphaQuality: 70, smartSubsample: true, effort: 6 }).toFile(path.join(out, `${id}-relevo.webp`));
   return { tone, metal };
 }
 
@@ -524,7 +535,9 @@ function save(piece, m, bones, light, metal, spot, far, bind) {
     });
     planes.normal.set(octa(...m.nor[v].toArray()), i * 2);
     planes.tint.set([g, g, g, metal[Math.floor(spot[v][1] * SHEET) * SHEET + Math.floor(spot[v][0] * SHEET)]], i * 4);
-    planes.kind.set([cut(i) ? KIND.cut : eye ? KIND.eye : KIND.painted, 0], i * 2);
+    const name = m.mats[m.mat[v]].getName(),
+      pupil = m.story ? (m.pos[v].x < 0 ? KIND.right : KIND.left) : KIND.eye;
+    planes.kind.set([cut(i) ? KIND.cut : eye ? pupil : name === "visor" ? KIND.lamp : KIND.painted, 0], i * 2);
     uv.set(spot[v].map((x) => Math.round(Math.max(0, Math.min(1, x)) * 65535)), i * 2);
   }
   const label = { verts: n, near: idx.length, far: lean.length, min: lo, size, drawn: true, ...(bind && { bind }) },
@@ -551,7 +564,7 @@ function toes(m, M) {
           mid = (Math.min(...xs) + Math.max(...xs)) / 2;
         return (i ? mid - tip.x : tip.x - mid) > 0.002;
       }),
-    angle = [0.14, 0.11, 0.08, 0.05, 0.02, 0, -0.03, -0.06, -0.1].find(ok);
+    angle = [0.14, 0.11, 0.08, 0.05, 0.02, 0, -0.03, -0.06, -0.1, 0.18, 0.22, 0.26, 0.3].find(ok);
   if (angle === undefined) return console.warn("  ! a ponta do sapato está do lado do mindinho");
   for (const i of [0, 1]) M[BONE.leg(i) + 4] = new T.Matrix4().makeRotationY((i ? -1 : 1) * angle).multiply(M[BONE.leg(i) + 4]);
 }
@@ -600,6 +613,14 @@ function sleeve(id, m, M, J, light, metal, spot) {
         sum = r.reduce((x, y) => x + y[1], 0);
       return r.map(([o, k]) => [o, k / sum]);
     });
+  // A jaqueta dela é larga: de perto, o punho da manga acompanha o braço.
+  if (id === "kai")
+    for (const v of used) {
+      const p = P[v],
+        k = 1 - 0.27 * T.MathUtils.smoothstep(p.z, -0.05, 0.005) * (1 - T.MathUtils.smoothstep(p.z, 0.05, 0.26));
+      p.x = 0.005 + (p.x - 0.005) * k;
+      p.y = 0.002 + (p.y - 0.002) * k;
+    }
   hug(P, bones, used, id);
   // A manga segue para trás até sair do quadro: ninguém vê onde o braço acaba.
   let end = -9;
@@ -669,11 +690,11 @@ function hug(P, bones, used, id) {
 const words = process.argv.slice(2),
   meshOnly = words.includes("--malha"),
   names = words.filter((w) => !w.startsWith("--")),
-  asked = names.length ? names : CREW;
+  asked = names[0] === "historia" ? STORY : names.length ? names : CREW;
 let bins = 0;
 for (const id of asked) {
-  if (!CREW.includes(id)) throw Error(`Pessoa desconhecida: ${id}`);
-  const raw = await read(id),
+  if (!CREW.includes(id) && !STORY.includes(id)) throw Error(`Pessoa desconhecida: ${id}`);
+  const raw = { ...(await read(id)), story: STORY.includes(id) },
     { M, J, B } = rig(id, raw.at),
     spotOf = (m, cells) =>
       m.uv.map(([u, v], i) => {
@@ -699,11 +720,13 @@ for (const id of asked) {
       const e = x.elements;
       return [0, 1, 2].map((r) => [0, 4, 8, 12].map((c) => +e[c + r].toFixed(6))).flat();
     });
-  save(id, body, body.bones, shade(body), metal, spotOf(body, cells), FAR, bind);
+  if (id !== "cael") save(id, body, body.bones, shade(body), metal, spotOf(body, cells), FAR, bind);
+  if (!ARMS.includes(id)) continue;
   // De perto, a mão ganha quatro vezes mais pontos.
   const near = ready(round({ ...raw, bones: undefined }, (t) => t.some((v) => named(raw, v, /L_(Hand|Finger|Forearm|UpperArm)/) > 0.3)));
   sleeve(id, near, M, J, shade(near), metal, spotOf(near, cells));
 }
-for (const id of CREW) for (const p of [id, `${id}-arm`]) bins += statSync(path.join(out, `${p}.bin`), { throwIfNoEntry: false })?.size ?? 0;
-console.log(`Malhas da turma: ${(bins / 1048576).toFixed(2)} MB`);
+const lot = STORY.includes(asked[0]) ? STORY : CREW;
+for (const id of lot) for (const p of [id, `${id}-arm`]) bins += statSync(path.join(out, `${p}.bin`), { throwIfNoEntry: false })?.size ?? 0;
+console.log(`Malhas da ${lot === CREW ? "turma" : "história"}: ${(bins / 1048576).toFixed(2)} MB`);
 await vite.close();

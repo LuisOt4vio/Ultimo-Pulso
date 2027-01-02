@@ -1,9 +1,9 @@
 import * as T from "three";
-import { CUT, hinge, mend } from "./sleeve";
+import { hinge } from "./sleeve";
 import { served } from "./served";
 
 /**
- * O elenco humano: malhas prontas (public/cast, feitas por tools/elenco) e o
+ * O elenco humano: malhas prontas (public/cast, feitas por tools/turma/jogo.mjs) e o
  * esqueleto que as move. Toda pessoa olha para +Z: a DIREITA dela fica em -X e
  * a ESQUERDA em +X. Nos vetores de pares, 0 é a direita e 1 é a esquerda.
  */
@@ -26,6 +26,8 @@ export type Role =
   | "tankwoman";
 /** De quem é o braço visto em primeira pessoa. Na turma, o de cada um. */
 export type Sleeve = Member | "kai" | "first" | "maya" | "iris" | "cael";
+/** Quem tem pintura própria; do Cael só se vê o braço. */
+export type Painted = Role | "cael";
 export type Piece = Role | `${Sleeve}-arm`;
 type V3 = readonly [number, number, number];
 
@@ -34,7 +36,7 @@ export interface Joints {
   shoulder: V3;
   elbow: V3;
   wrist: V3;
-  /** O resto do corpo, só para quem tem proporções próprias (senão, BODY). */
+  /** O resto do corpo; sem isto, as alturas de BODY. */
   build?: Build;
 }
 export interface Build {
@@ -44,19 +46,9 @@ export interface Build {
   knee: V3;
   ankle: V3;
 }
-const slim: Joints = {
-    shoulder: [0.146, 1.352, -0.028],
-    elbow: [0.217, 1.092, -0.036],
-    wrist: [0.251, 0.868, 0.022],
-  },
-  armored: Joints = {
-    shoulder: [0.166, 1.366, -0.026],
-    elbow: [0.243, 1.092, -0.034],
-    wrist: [0.285, 0.858, 0.022],
-  };
 /**
- * A turma tem corpo de gente de verdade (public/turma), com as juntas onde elas
- * estão na pessoa. tools/turma/jogo.mjs confere estes números com o modelo.
+ * Todos têm corpo de gente de verdade (tools/turma e tools/historia), com as
+ * juntas onde elas estão na pessoa. tools/turma/jogo.mjs confere estes números com o modelo.
  */
 const man: Joints = {
     shoulder: [0.195, 1.327, -0.023],
@@ -82,20 +74,15 @@ const man: Joints = {
       ankle: [0.115, 0.097, -0.026],
     },
   };
-const REAL: Partial<Record<Role, Joints>> = {
-  // Ombros mais largos que os dos outros dois.
-  bento: { ...man, shoulder: [0.211, 1.327, -0.024], elbow: [0.403, 1.143, -0.018], wrist: [0.562, 0.972, 0.075] },
-  nino: man,
-  teo: man,
-  duda: woman,
-  cida: woman,
-  jade: woman,
-};
-export const jointsOf = (who: Role) =>
-  REAL[who] ?? (who === "kai" || who === "guard" ? armored : slim);
+/** Quem usa o corpo de homem; a guarda, pela farda blindada. */
+const MEN: readonly string[] = ["nino", "teo", "guard", "tankman", "cael"],
+  // Ombros mais largos que os dos outros.
+  BROAD: Joints = { ...man, shoulder: [0.211, 1.327, -0.024], elbow: [0.403, 1.143, -0.018], wrist: [0.562, 0.972, 0.075] };
+export const jointsOf = (who: Painted): Joints =>
+  who === "bento" ? BROAD : MEN.includes(who) ? man : woman;
 /** Altura dos olhos no molde, de onde sai a escala de cada pessoa. */
 export const EYES = 1.567;
-/** Alturas do resto do corpo, iguais para todos. */
+/** Alturas do resto do corpo no molde. */
 export const BODY = {
   hips: 0.9,
   neck: [0, 1.45, -0.02],
@@ -200,6 +187,19 @@ export function fold(
   );
   chain[13].rotation.set(-0.1 - 0.65 * thumb, side * 0.1, 0);
   chain[14].rotation.set(-0.1 - 0.54 * thumb, 0, 0);
+}
+
+/** Punho de soco: o polegar cruza por cima dos dedos já fechados. */
+export function clench({ chain, side }: Fingers, k: number) {
+  const pose = [
+    [-1.115, -0.655, -1.728],
+    [-0.838, 0.1, 0],
+    [-0.77, 0, 0],
+  ];
+  pose.forEach(([x, y, z], i) => {
+    const r = chain[12 + i].rotation;
+    r.set(r.x + (x - r.x) * k, r.y + (side * y - r.y) * k, r.z + (side * z - r.z) * k);
+  });
 }
 
 const still = new T.Quaternion();
@@ -347,8 +347,6 @@ export interface Label {
    */
   bind?: readonly (readonly number[])[];
 }
-/** Quem tem pintura própria: a turma, com cor e relevo só dela. */
-export const DRAWN: readonly Role[] = CREW;
 /** Bytes por vértice: posição, normal, tinta, tipo, ossos e pesos. */
 const PLANES = [
   ["skinIndex", 4],
@@ -547,7 +545,7 @@ function blank() {
   return geo;
 }
 interface Item extends Omit<Mold, "bind"> {
-  /** Da malha para cada osso; só a turma traz. Preenchidas quando o arquivo chega. */
+  /** Da malha para cada osso; os braços avulsos não trazem. Preenchidas quando o arquivo chega. */
   bind?: T.Matrix4[];
   /** Versões da mão direita, feitas quando alguém pede. */
   right?: Pick<Mold, "near" | "far">;
@@ -605,7 +603,7 @@ function order(piece: Piece): Item {
     far: blank(),
     done: false,
     ready: Promise.resolve(),
-    ...((CREW as readonly string[]).includes(piece) && {
+    ...(!piece.endsWith("-arm") && {
       bind: Array.from({ length: BONE.count }, () => new T.Matrix4()),
     }),
   };
@@ -614,10 +612,8 @@ function order(piece: Piece): Item {
       .read(piece)
       .then(open)
       .then((bytes) => {
-        const made = unpack(bytes),
-          cut = CUT[piece];
-        if (cut) for (const k of ["near", "far"] as const) made[k] = mend(made[k], cut);
-        if (bends(piece)) for (const k of ["near", "far"] as const) hinge(made[k]);
+        const made = unpack(bytes);
+        if (piece.endsWith("-arm")) for (const k of ["near", "far"] as const) hinge(made[k]);
         made.bind?.forEach((m, i) =>
           fresh.bind?.[i].fromArray([...m, 0, 0, 0, 1]).transpose(),
         );
@@ -639,9 +635,6 @@ function order(piece: Piece): Item {
   stock.set(piece, item);
   return item;
 }
-/** O braço de quem joga em grupo dobra o punho: é ele que aponta a lanterna. */
-export const bends = (piece: Piece) =>
-  CREW.some((who) => piece === `${who}-arm`);
 type Pending = { done: boolean };
 /** O que uma cena já pediu e desde quando. */
 const wanted = new Map<Pending, number>();

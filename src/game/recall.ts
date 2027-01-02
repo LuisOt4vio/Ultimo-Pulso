@@ -225,6 +225,7 @@ export const reels: Reel[] = [
       [8.4, "door"],
       [13.55, "glass"],
       [15.4, "glass"],
+      [16.5, "glass"],
       [16.5, "slam"],
     ],
   ),

@@ -5,6 +5,11 @@ import { flashlight, GLASS } from "./flashlight";
 import { crew } from "./crew";
 import type { Member } from "./troupe";
 
+/** Quem segura a lanterna: a Kai, na história, ou alguém da turma. */
+type Bearer = Member | "kai";
+/** O anel da lanterna dela é de latão velho; o da turma tem a cor da pessoa. */
+const BRASS = "#6f5a34";
+
 /** O que a mão precisa saber neste quadro. */
 export interface Grip {
   dt: number;
@@ -26,14 +31,14 @@ export interface Grip {
 const ease = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);
 
 /**
- * A mão direita de quem joga em grupo, com a lanterna. A luz já saía dali; agora
- * se vê de onde. O braço é o da pessoa escolhida, com a manga e a luva dela.
+ * A mão direita de quem joga, com a lanterna. A luz já saía dali; agora se vê de
+ * onde. O braço é o da Kai ou o da pessoa escolhida, com a manga e a luva dela.
  */
 export class Viewhand {
   /** Filho da câmera. */
   readonly rig = new T.Group();
   private uniforms = { spill: { value: 0 } };
-  private who?: Member;
+  private who?: Bearer;
   private hand?: Arm;
   private lamp?: { group: T.Group; lens: T.MeshBasicMaterial };
   private owned: { dispose(): void }[] = [];
@@ -46,7 +51,7 @@ export class Viewhand {
     this.rig.visible = false;
   }
   /** Troca de pessoa. Devolve verdadeiro se há algo novo para a placa. */
-  wear(who: Member) {
+  wear(who: Bearer) {
     if (who === this.who) return false;
     this.drop();
     this.who = who;
@@ -57,7 +62,7 @@ export class Viewhand {
         behind(s);
       },
       hand = arm(own, { who, right: true, also: { key: "torch-hand", patch } }),
-      { body, glass } = flashlight(crew.find((c) => c.id === who)!.color),
+      { body, glass } = flashlight(crew.find((c) => c.id === who)?.color ?? BRASS),
       shell = own(new T.MeshLambertMaterial({ vertexColors: true })),
       lens = own(new T.MeshBasicMaterial({ color: GLASS.on, toneMapped: false })),
       group = new T.Group();
@@ -71,7 +76,8 @@ export class Viewhand {
     group.position.z = -0.016;
     this.hand = hand;
     this.lamp = { group, lens };
-    this.hold(ROLL, ...COCK);
+    const [side, back] = who === "kai" ? CUFF : COCK;
+    this.hold(ROLL, side, back);
     this.rig.add(hand.root, group);
     this.rig.traverse((o) => {
       o.castShadow = o.receiveShadow = false;
@@ -160,6 +166,8 @@ const AT = new T.Vector3(0.235, -0.215, -0.42),
    * um pouco para o dorso: o braço entra pelo canto de baixo, à direita.
    */
   COCK = [0.63, 0.62] as const,
+  /** A manga grossa da jaqueta da Kai faria um joelho no punho: ela dobra menos. */
+  CUFF = [0.45, 0.45] as const,
   TILT = new T.Quaternion(),
   BEND = new T.Euler();
 

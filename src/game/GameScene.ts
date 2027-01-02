@@ -23,7 +23,8 @@ import { FramePacer } from "./framePacer";
 import { memories, unlocked, remember } from "./memories";
 import { narrator, reels, type RecallClock } from "./recall";
 import { Theatre } from "./theatre";
-import { billing, rehearse, seated } from "./troupe";
+import { billing, rehearse, seated, type Painted } from "./troupe";
+import { unload } from "./flesh";
 import { senses, mind, detect, HINT } from "./perception";
 import { Dialogue } from "./dialogue";
 import { poseAt, shots, type IntroClock } from "./prologue";
@@ -596,7 +597,7 @@ export class GameScene {
     const scene = this.scene;
     // A mão da Kai e as assombrações vão junto: também aparecem de surpresa.
     this.badges.rig.visible = true;
-    this.viewhand.rig.visible = !!this.coop;
+    this.viewhand.rig.visible = true;
     const ghosts = this.haunting.roots.map((body) => ({
       body,
       visible: body.visible,
@@ -923,7 +924,12 @@ export class GameScene {
   private setup() {
     // O elenco da memória deste andar chega enquanto ela joga.
     const c = this.coop;
-    if (!c) void rehearse(["kai-arm", ...billing[this.floor], "copy"]);
+    if (!c) {
+      void rehearse(["kai-arm", ...billing[this.floor], "copy"]);
+      this.viewhand.wear("kai");
+      // As pinturas de quem não é deste andar saem da placa de vídeo.
+      unload(["kai", "copy", ...billing[this.floor].map((p) => p.replace("-arm", "") as Painted)]);
+    }
     this.film = this.kill = undefined;
     for (const f of this.foes) if (f) f.state.maul = undefined;
     this.strike06();
@@ -5204,7 +5210,7 @@ export class GameScene {
       this.coop.mates.cards(this.badges);
       this.drawHand(t, power, cut);
       this.finishBadges(t);
-    }
+    } else this.drawHand(t, power, cut);
     this.drawFrame(this.view);
   }
   /**
@@ -5375,10 +5381,10 @@ export class GameScene {
     );
   }
   private handLag = new T.Quaternion();
-  /** A mão com a lanterna, só em grupo e só de quem está em pé. */
+  /** A mão com a lanterna, enquanto quem joga está em pé e no comando. */
   private drawHand(t: number, power: number, cut: boolean) {
     const u = this.ui,
-      c = this.coop!,
+      word = this.coop?.word,
       dt = T.MathUtils.clamp(t - this.crewStride, 0, 0.1);
     this.crewStride = t;
     this.view.updateMatrixWorld();
@@ -5394,14 +5400,17 @@ export class GameScene {
       lag: this.handLag,
       lit: u.torch && !cut,
       power: u.torch && !cut ? power : 0,
-      lowered: !!u.task || !!u.terminal || !!c.word.raising || !!this.boardingAt,
+      lowered: !!u.task || !!u.terminal || !!word?.raising || !!this.boardingAt,
       aspect: this.view.aspect,
       hidden:
         !this.crewParade &&
         (!!this.film ||
           !!this.haunting.close ||
           u.status !== "play" ||
-          c.word.life !== "up"),
+          u.opening ||
+          u.scene ||
+          u.recall ||
+          (!!word && word.life !== "up")),
       calm: this.reduceMotion,
     });
   }

@@ -32,7 +32,8 @@ function poke(cover, tuck) {
   tuck(p);
   p.root.updateMatrixWorld(true);
   const arm = new Set(
-      [0, 1].flatMap((i) => Array.from({ length: 19 }, (_, n) => BONE.arm(i) + 1 + n)),
+      // O antebraço também segue o osso do giro do punho.
+      [0, 1].flatMap((i) => [BONE.twist(i), ...Array.from({ length: 19 }, (_, n) => BONE.arm(i) + 1 + n)]),
     ),
     { position, skinIndex, skinWeight } = p.mesh.geometry.attributes,
     mesh = new T.Mesh(shroud(cover), new T.MeshBasicMaterial({ side: T.DoubleSide })),

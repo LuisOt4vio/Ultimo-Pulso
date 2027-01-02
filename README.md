@@ -193,8 +193,9 @@ src/net/        Multiplayer: sala, resumo de cada jogador e ligação
 server/         O servidor: entrega o jogo e repassa os resumos em cada sala
 public/         Imagens, texturas e sons
 tests/          Testes de lógica e de campanha
-tools/elenco/   Escultura dos personagens humanos (gera public/cast)
-tools/turma/    As seis pessoas do multiplayer (gera public/turma, public/cast e public/crew)
+tools/historia/ As pessoas da história: Kai, Íris, Maya, Cael, guardas e cópias (gera os modelos)
+tools/turma/    As seis pessoas do multiplayer, e a conversão de todos para o jogo (gera public/turma, public/cast e public/crew)
+tools/elenco/   Escultura antiga dos personagens; só enxuga.ts ainda é usado
 tools/sustos/   As assombrações (gera public/sustos)
 tools/sons/     Montagem dos efeitos sonoros (gera public/audio/efeitos.mp3 e fundos.mp3)
 assets.json     Origem das imagens e vozes geradas (usado nos testes)
@@ -215,13 +216,14 @@ Por onde começar em `src/game`:
 - `coop.ts`, `mates.ts` e `crew.ts`: as regras em grupo, os amigos na tela e os seis personagens. Em `src/net`, `link.ts` liga as pessoas (`web.ts` pelo servidor do jogo), `packet.ts` é o resumo que cada uma manda, `session.ts` cuida da sala e `party.ts` das decisões, que todos os computadores calculam igual: o servidor só repassa.
 - `story.ts`: diálogos, memórias e a escolha do final.
 - `recall.ts` e `recallSets.ts`: roteiro e encenação das memórias; `cabinSet.ts` é a cabine do elevador.
+- `strikes.ts` e `fracture.ts`: os golpes no vidro e o vidro que trinca e estilhaça. O primeiro é gerado de capturas de movimento por `tools/historia/golpes.mjs`.
 - `clips.ts` e `screening.ts`: a lista e o projetor da sala de cenas; a tela está em `src/SceneRoom.tsx`.
 - `props.ts`, `dressing.ts` e `lamps.ts`: objetos, marcas nas paredes e iluminação.
 - `badgePlan.ts`, `badgeStands.ts` e `badges.ts`: onde fica cada crachá, no que ele está preso e a mão que o arranca (a de Kai ou, em grupo, a de quem joga).
 - `mates.ts`, `viewhand.ts` e `flashlight.ts`: o corpo dos amigos, a mão de quem joga em grupo e a lanterna que todos seguram. A altura de cada pessoa é a dos olhos (`eyes`, em `crew.ts`) e vale para o corpo e para a câmera.
 - `sculpt.ts`: a escultura dos corpos. Cada Firewall tem o seu arquivo (`sentinel.ts`, `hound.ts`, `warden.ts`, `mimic.ts`, `watcher.ts`, `reaper.ts` e `archon.ts`).
 - Cada Firewall tem três pesos de malha (até cerca de 45, 90 e 160 mil triângulos), que seguem o ajuste de texturas; longe da câmera vale sempre o mais leve. Os lados são sempre os de quem o encara: no Sentinel, marreta à direita, garra e perna manca à esquerda.
-- `troupe.ts`, `flesh.ts` e `actors.ts`: os personagens humanos das cenas (Kai, Íris, Maya, os guardas, a Sessão 01, as cópias e as almas): carga e esqueleto, acabamento e movimento. As malhas ficam em `public/cast` e são geradas por `node tools/elenco/assar.mjs`. O olho de vidro da Kai é o esquerdo dela; a mão dourada do Cael, a direita dele.
+- `troupe.ts`, `flesh.ts` e `actors.ts`: os personagens humanos das cenas (Kai, Íris, Maya, os guardas, a Sessão 01, as cópias e as almas): carga e esqueleto, acabamento e movimento. As malhas ficam em `public/cast` e são geradas por `node tools/turma/jogo.mjs historia`, a partir dos modelos de `tools/historia`. O olho de vidro da Kai é o esquerdo dela; a mão dourada do Cael, a direita dele.
 - `works.ts`: as peças que eles dividem (metais, lona, lentes, engrenagens, mãos de aço) e como as luzes piscam.
 - `pelt.ts` e `dermis.ts`: o acabamento de metal, pano e pele e as texturas dele.
 - `gait.ts` e `crawl.ts`: o jeito de andar, com dois pés ou com quatro patas ou mais.
@@ -238,4 +240,4 @@ Por onde começar em `src/game`:
 
 Criado por **Luís Otávio** ([@LuisOt4vio](https://github.com/LuisOt4vio)).
 
-As imagens das memórias são quadros das cenas do próprio jogo. As texturas de base foram geradas com Higgsfield, e as vozes, com ElevenLabs. Portas, mecanismos, batidas e fundos foram montados a partir do pacote [Must Have Horror Sound Effects](https://yourpalrob.itch.io/must-have-horror-sound-effects), de YourPalRob; o pacote original não acompanha o projeto, porque a licença não permite redistribuir os arquivos soltos. As pessoas do multiplayer, as assombrações e os movimentos delas partem da biblioteca [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (licença MIT, em `public/turma/LICENCA.txt` e `public/sustos/LICENCA.txt`), modificada para o jogo. Os detalhes estão em `assets.json`, que ainda lista a origem das ilustrações antigas das memórias; duas delas viraram fotos de crachá.
+As imagens das memórias são quadros das cenas do próprio jogo. As texturas de base foram geradas com Higgsfield, e as vozes, com ElevenLabs. Portas, mecanismos, batidas e fundos foram montados a partir do pacote [Must Have Horror Sound Effects](https://yourpalrob.itch.io/must-have-horror-sound-effects), de YourPalRob; o pacote original não acompanha o projeto, porque a licença não permite redistribuir os arquivos soltos. As pessoas da história e do multiplayer, as fotos dos crachás, as assombrações e os movimentos delas partem da biblioteca [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (licença MIT, em `public/cast/LICENCA.txt`, `public/turma/LICENCA.txt` e `public/sustos/LICENCA.txt`), modificada para o jogo. Os murros no tanque e o soco no espelho são movimentos de gente de verdade: os dados usados neste projeto foram obtidos de [mocap.cs.cmu.edu](http://mocap.cs.cmu.edu), base criada com apoio da NSF EIA-0196217, livre para uso comercial. Os detalhes estão em `assets.json`, que ainda lista a origem das ilustrações antigas das memórias.
